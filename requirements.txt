@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+jinja2
+python-dotenv
+google-genai==2.19.0
+openai==3.5.0
+httpx>=0.27,<1
+reportlab
+python-multipart
+psycopg[binary]>=3.2,<4
+psycopg-pool>=3.2,<4

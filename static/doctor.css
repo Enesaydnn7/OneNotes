@@ -1,0 +1,133 @@
+/* Doktor paneli, yonetici paneliyle ayni duzeni kullanir (style.css + admin.css).
+   Bu dosya yalnizca doktora ozel parcalari ekler: COMED is listesi kartlari,
+   bildirim seridi ve doktor giris sayfasi. */
+
+:root{--navy:#09253a;--teal:#078d83;--mint:#e8f6f3;--line:#dbe7e8;--ink:#102a3a;--muted:#637b84;--bg:#f4f8f8}
+
+/* ---- COMED is listesi ---- */
+.worklist-section{margin-bottom:22px}
+.rec-head-worklist{grid-template-columns:1fr auto !important}
+/* COMED'in kendi is listesi gibi satir satir tablo. */
+.wl-table{margin-top:10px;border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.wl-head,.wl-row{display:grid;grid-template-columns:minmax(190px,2.1fr) 110px 130px minmax(150px,1.6fr) minmax(140px,1.3fr) 170px;align-items:center;gap:14px;padding:11px 16px;text-align:left}
+.wl-head{background:#f3f8f8;border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}
+.wl-row{width:100%;border:0;border-top:1px solid #edf3f3;background:#fff;color:var(--ink);font:inherit;cursor:pointer;transition:background .12s ease,box-shadow .12s ease}
+.wl-row:first-of-type{border-top:0}
+.wl-row:hover{background:#f6fbfb}
+.wl-row.selected{background:var(--mint);box-shadow:inset 3px 0 0 var(--teal)}
+.wl-row:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+
+.wl-name{display:flex;align-items:center;gap:8px;min-width:0}
+.wl-name i{flex:0 0 auto;color:var(--teal)}
+.wl-name b{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wl-name em{flex:0 0 auto;color:var(--muted);font-size:11.5px;font-style:normal;font-variant-numeric:tabular-nums}
+.wl-no,.wl-protocol{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.wl-task,.wl-doctor{font-size:12.5px;color:#3d5a63;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wl-state{display:flex;justify-content:flex-start}
+
+.wl-tag{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.wl-tag.wait{background:#f1f5f6;color:#6b7f88}
+.wl-tag.ready{background:#e9f1fd;color:#2f5fb8}
+.wl-tag.busy{background:#fdf2e0;color:#9a6208}
+.wl-tag.review{background:#fdeaf0;color:#ad3660}
+.wl-tag.ok{background:#e6f5ec;color:#1d7a46}
+
+/* Dar ekranda tablo satiri kart gibi yigilir ama yine liste duzeninde kalir. */
+@media(max-width:1060px){
+  .wl-head{display:none}
+  .wl-row{grid-template-columns:1fr auto;gap:6px 12px;padding:13px 15px}
+  .wl-name{grid-column:1;order:1}
+  .wl-state{grid-column:2;grid-row:1;order:2;justify-content:flex-end}
+  .wl-no,.wl-protocol,.wl-task,.wl-doctor{grid-column:1/-1;order:3}
+  .wl-no::before{content:"Hasta no: "}
+  .wl-protocol::before{content:"Protokol: "}
+  .wl-doctor::before{content:"Doktor: "}
+}
+
+/* ---- kayit listesi: COMED is listesi gorunumu ----
+   Satirlar tek tek kart yerine bitisik bir tablo gibi dizilir ve bir beyaz
+   bir grimsi olur; boylece iki kayit birbirine karismaz. Hasta adi da
+   COMED'deki gibi ilk sutunlarda durur. */
+.rec-head-doctor,#rec-list .rec-row{grid-template-columns:62px minmax(170px,1.5fr) 150px minmax(160px,2fr) 72px 260px !important}
+.rec-head-doctor{padding-left:16px;padding-right:16px}
+
+#rec-list .rec-item{margin-bottom:0;border-radius:0;border-bottom:0;border-color:#dde8e8}
+#rec-list .rec-item:first-of-type{border-top-left-radius:12px;border-top-right-radius:12px}
+#rec-list .rec-item:last-of-type{border-bottom:1px solid #dde8e8;border-bottom-left-radius:12px;border-bottom-right-radius:12px}
+/* Zebra: bir beyaz bir grimsi (COMED'deki gibi). Sira JS'ten gelir, cunku
+   suzgec seridi de listenin cocugu ve nth-child sayimini kaydiriyor. */
+#rec-list .rec-item[data-zebra="1"] .rec-row{background:#eff5f5}
+#rec-list .rec-item:hover{border-color:#a9d6d2}
+#rec-list .rec-item:hover .rec-row{background:var(--mint)}
+/* Detay acikken satir belirgin dursun */
+#rec-list .rec-item:has(.rec-detail:not(.hidden)){box-shadow:inset 3px 0 0 var(--teal);border-color:#bcdedb}
+
+.rec-patient{display:flex;align-items:center;gap:9px;min-width:0}
+.rp-avatar{flex:0 0 32px;width:32px;height:32px;border-radius:10px;background:var(--mint);color:var(--teal);display:grid;place-items:center;font-size:11.5px;font-weight:800;letter-spacing:.3px}
+.rp-avatar.none{background:#f0f4f5;color:#9fb0b5}
+.rp-copy{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.rp-copy b{font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-copy small{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-empty{color:#9fb0b5;font-weight:600;font-style:italic}
+
+/* kayit listesi suzgec seridi */
+.rec-filter{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;padding:10px 14px;background:var(--mint);border:1px solid #bfe3de;border-radius:12px;font-size:13px;color:#0b5d57}
+.rec-filter span{display:flex;align-items:center;gap:7px}
+
+@media(max-width:1060px){
+  .rec-head-doctor{display:none}
+  #rec-list .rec-row{grid-template-columns:1fr auto !important;gap:6px 12px}
+  .rec-patient{grid-column:1;order:1}
+  .rec-act{grid-column:2;grid-row:1;order:2}
+  .rec-no,.rec-date,.rec-ozet,.rec-audio{grid-column:1/-1;order:3}
+}
+
+/* ---- COMED tarzi ust serit ----
+   COMED'in is listesi basliginda once arama kutusu, yaninda tarih araligi
+   ve yenileme durur. Panel de ayni sirayi izler; sayim/maliyet seridi
+   (.stat-strip-foot) sayfanin en altina alindi. */
+.comed-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.comed-bar .search-wrap{flex:1 1 280px}
+
+.date-range{display:flex;align-items:center;gap:6px;flex:0 0 auto;
+  background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.date-range>.bi{color:var(--muted);font-size:14px}
+.date-range input{border:0;background:transparent;font:inherit;font-size:13px;color:var(--ink);
+  font-variant-numeric:tabular-nums;padding:2px;min-width:122px;color-scheme:light}
+.date-range input:focus{outline:none;color:var(--teal-2)}
+.date-range .dash{color:var(--muted);font-weight:700}
+.date-range .date-clear{border:0;background:transparent;color:var(--muted);cursor:pointer;
+  padding:3px 4px;border-radius:6px;line-height:1;font-size:11px}
+.date-range .date-clear:hover{background:var(--mint);color:var(--teal-2)}
+.date-range:focus-within{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
+
+.stat-strip-foot{margin:20px 0 0}
+
+@media (max-width:760px){
+  .comed-bar{gap:8px}
+  .comed-bar .search-wrap{flex:1 1 100%}
+  .date-range{flex:1 1 100%;justify-content:space-between}
+  .date-range input{min-width:0;flex:1}
+}
+
+/* ---- bildirim ---- */
+#toast{position:fixed;right:24px;bottom:24px;max-width:420px;padding:13px 18px;background:var(--navy);color:#fff;border-radius:12px;box-shadow:0 10px 30px #0003;transform:translateY(160%);transition:.2s;z-index:50}
+#toast.show{transform:none}
+#toast.error{background:#a62c33}
+
+/* ---- doktor giris sayfasi ---- */
+.login-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(150deg,#e7f5f3,#f8fbfb)}
+.login-card{width:min(430px,100%);background:#fff;padding:36px;border:1px solid var(--line);border-radius:24px;box-shadow:0 20px 60px #163f4b1c;text-align:center}
+.login-card .brand-mark{margin:auto;width:66px;height:66px;border-radius:20px;background:var(--teal);color:#fff;display:grid;place-items:center;font-size:30px;font-weight:900}
+.login-card h1{margin-bottom:4px}
+.login-card p{color:var(--muted)}
+.login-card form{display:grid;gap:14px;text-align:left;margin:24px 0 16px}
+.login-card label{font-weight:700}
+.login-card input{display:block;width:100%;margin-top:6px;padding:13px;border:1px solid #b8cbce;border-radius:11px;font:inherit}
+.login-card button{width:100%;border:0;border-radius:12px;padding:13px;background:var(--teal);color:#fff;font:inherit;font-weight:750;cursor:pointer}
+.login-card .alert{padding:12px;background:#fff0f0;color:#9d2931;border-radius:10px}
+/* "Beni hatirla": doktor her gun yeniden giris yapmak zorunda kalmasin. */
+.login-card .remember-row{display:flex;align-items:flex-start;gap:10px;margin:-4px 0 2px;font-weight:600;cursor:pointer}
+.login-card .remember-row input{width:18px;height:18px;flex:0 0 auto;margin:2px 0 0;accent-color:var(--teal);cursor:pointer}
+.login-card .remember-row span{display:flex;flex-direction:column;gap:2px;font-size:13.5px;color:var(--ink)}
+.login-card .remember-row small{font-weight:500;font-size:11.5px;color:var(--muted)}

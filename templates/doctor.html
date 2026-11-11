@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doktor · Klinik Görüşme Kayıtları</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="/static/style.css" rel="stylesheet">
+  <link href="/static/admin.css?v={{ version }}" rel="stylesheet">
+  <link href="/static/doctor.css?v={{ version }}" rel="stylesheet">
+  <link href="/static/doctor_recorder.css?v={{ version }}" rel="stylesheet">
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" style="background:none;padding:0;overflow:hidden"><img src="/static/onenotes-logo.png" alt="OneNotes" style="width:100%;height:100%;border-radius:inherit;display:block"></span>
+        <div>
+          <div class="brand-name">Doktor · Görüşme Kayıtları</div>
+          <div class="brand-sub">COMED iş listesi · ses kayıtları · raporlar</div>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span class="pill"><i class="bi bi-person-badge"></i> {{ user.display_name }}</span>
+        <a class="pill pill-out" href="/doctor/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap wrap-wide">
+
+    <!-- COMED'in is listesi basligi gibi: once arama ve tarih araligi,
+         sonra liste. Sayim ve maliyet seridi sayfanin altina alindi. -->
+    <div class="comed-bar">
+      <div class="search-wrap">
+        <i class="bi bi-search"></i>
+        <input id="q" type="text" placeholder="İş listesi / kayıtlarda ara (hasta, tanı, şikayet, kayıt no)...">
+      </div>
+      <div class="date-range" title="Görüşme kayıtlarını tarihe göre süz">
+        <i class="bi bi-calendar3"></i>
+        <input id="date-from" type="date" aria-label="Başlangıç tarihi">
+        <span class="dash">–</span>
+        <input id="date-to" type="date" aria-label="Bitiş tarihi">
+        <button class="date-clear" id="date-clear" title="Tarih süzgecini kaldır" type="button">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+      <button class="btn-ghost" id="refresh"><i class="bi bi-arrow-clockwise"></i> Yenile</button>
+    </div>
+
+    <section class="worklist-section">
+      <div class="rec-head rec-head-worklist"><span>COMED iş listesi</span><span class="ta-r" id="worklist-count">0 hasta</span></div>
+      <div id="worklist"><div class="empty-box">Yükleniyor…</div></div>
+      <div id="bos-worklist" class="empty-box hidden">Aramaya uyan hasta yok.</div>
+    </section>
+
+    <!-- Mobildeki gibi: is listesinden hasta secilir, gorusme buradan
+         kaydedilir, analiz edilir ve kayit o hastaya baglanir. -->
+    <section class="recorder" id="recorder" data-version="{{ version }}" aria-live="polite"></section>
+
+    <div class="rec-head rec-head-doctor">
+      <span>No</span><span>Hasta bilgileri</span><span>Tarih / Saat</span>
+      <span>Özet (tanı / şikayet)</span><span>Ses</span><span class="ta-r">İşlem</span>
+    </div>
+
+    <div id="rec-list"><div class="empty-box">Yükleniyor…</div></div>
+    <div id="bos-arama" class="empty-box hidden">Aramaya uyan kayıt yok.</div>
+
+    <div class="stat-strip stat-strip-foot">
+      <div class="stat-box"><div class="s-lbl">COMED hastası</div><div class="s-val" id="stat-worklist">0</div></div>
+      <div class="stat-box"><div class="s-lbl">Görüşme raporu</div><div class="s-val" id="stat-records">0</div></div>
+      <div class="stat-box"><div class="s-lbl">Toplam token</div><div class="s-val" id="stat-token">0</div></div>
+      <div class="stat-box"><div class="s-lbl">Toplam maliyet</div><div class="s-val val-teal" id="stat-cost">$0.0000</div></div>
+      <div class="stat-box" title="Ses dökümü: {{ stt_provider }}"><div class="s-lbl">Model</div><div class="s-val s-sm">{{ provider }}</div></div>
+    </div>
+
+    <div class="db-note"><i class="bi bi-info-circle"></i>
+      Yalnızca size atanmış görüşmeler listelenir. COMED aktarımında son kontrol, kayıt ve imza doktordadır.
+    </div>
+  </main>
+
+  <div id="toast" role="status"></div>
+  <script src="/static/report_view.js?v={{ version }}"></script>
+  <script src="/static/doctor.js?v={{ version }}"></script>
+  <script src="/static/doctor_recorder.js?v={{ version }}"></script>
+</body>
+</html>

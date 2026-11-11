@@ -1,0 +1,13 @@
+.git
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+kayitlar.db
+build_artifacts/
+store_assets/
+mobile_app/
+v9klinik-analiz-mvp-sesli/
+private_backups/
+graphify-out/

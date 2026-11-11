@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OneNotes Doktor Girişi</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/doctor.css?v={{ version }}">
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <div class="brand-mark" style="background:none;padding:0;overflow:hidden"><img src="/static/onenotes-logo.png" alt="OneNotes" style="width:100%;height:100%;border-radius:inherit;display:block"></div>
+    <h1>OneNotes Doktor</h1>
+    <p>Kendi COMED iş listeniz ve görüşme raporlarınız için giriş yapın.</p>
+    {% if hata %}<div class="alert">{{ hata }}</div>{% endif %}
+    <form method="post" action="/doctor/login">
+      <label>Kullanıcı adı<input name="user" autocomplete="username" required autofocus></label>
+      <label>Şifre<input name="password" type="password" autocomplete="current-password" required></label>
+      <label class="remember-row">
+        <input type="checkbox" name="remember" value="1" checked>
+        <span>Beni hatırla<small>Bu bilgisayarda 30 gün açık kalır.</small></span>
+      </label>
+      <button type="submit">Doktor paneline gir</button>
+    </form>
+    <a class="admin-link" href="/admin/login">Yönetici girişi</a>
+  </main>
+</body>
+</html>
