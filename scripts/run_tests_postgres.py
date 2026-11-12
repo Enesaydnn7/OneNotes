@@ -45,13 +45,16 @@ db._conn = _isolated_conn
 
 
 def main() -> int:
-    suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
-    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    # pytest: tests/conftest.py (geçici veritabanı, test doktorları) yalnız
+    # pytest altında devreye girer; unittest koşucusu onu görmez.
+    import pytest
+
+    code = pytest.main(["-q", "-p", "no:cacheprovider", str(ROOT / "tests")])
     with _original_conn() as c:
         for schema in sorted(_schemas):
             c.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
     print(f"PostgreSQL: {len(_schemas)} geçici şema kullanıldı ve silindi.")
-    return 0 if result.wasSuccessful() else 1
+    return int(code)
 
 
 if __name__ == "__main__":

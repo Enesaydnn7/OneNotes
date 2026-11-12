@@ -179,6 +179,12 @@ class ConsoleTests(unittest.TestCase):
 class PublicSurfaceTests(unittest.TestCase):
     """Dışarıdan bakan biri servis/model ayrıntısı ve uç listesi göremez."""
 
+    def test_default_admin_password_is_refused_on_the_live_server(self):
+        with patch.object(db, "DATABASE_URL", "postgresql://canli"),                 patch.object(auth, "ADMIN_PASS", "admin"):
+            self.assertFalse(auth.dogrula_giris(auth.ADMIN_USER, "admin"))
+        with patch.object(db, "DATABASE_URL", "postgresql://canli"),                 patch.object(auth, "ADMIN_PASS", "uzun-rastgele-sifre"):
+            self.assertTrue(auth.dogrula_giris(auth.ADMIN_USER, "uzun-rastgele-sifre"))
+
     def test_unauthenticated_clients_see_no_vendor_or_api_map(self):
         client = TestClient(main.app)
         health = client.get("/health").json()

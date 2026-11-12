@@ -23,6 +23,63 @@ Eski geçmiş ve eski konuşma dökümleri o repoda kalır.
 
 ---
 
+## 0.5 v4.0.0 — API'li OneNotes (12 Kasım 2026) — GÜNCEL DURUM BURADA
+
+Aşağıdaki eski bölümler (ekran doldurma, DOM kuralları) tarih için duruyor.
+**v4'te eklenti COMED ekranını doldurmaz.** Yapılacaklar: `docs/YAPILACAKLAR.md`.
+
+### Akış
+doktor onenotes.ai'den girer → eklentiye aynı kullanıcı adı/şifre (veya panel
+açıkken otomatik bağlanır) → COMED'i açar, iş listesi panele düşer → kayıt →
+"COMED'e aktar" → sunucu `comed_api.plan_next` ile turları planlar, eklenti
+çağrıları doktorun açık COMED oturumunda yürütür (`page_trace.js` yürütücüsü,
+izin listesi; sign/delete yasak, autoSign=false) → kart kendiliğinden yenilenir,
+balon ne eklendiğini satır satır yazar. Ayrıntı: `docs/COMED_API_MAP.md`.
+
+### Hesaplar ve Yönetim Merkezi (`/admin/yonetim`, `console.py`)
+- Tablolar: `hospitals` (lisans bitişi, doktor koltuğu, aylık görüşme hakkı,
+  COMED adresi), `doctor_accounts` (PBKDF2 şifre özeti, aktif, `comed_user_id`,
+  `tokens_valid_after`), `activity_log` (login/analysis/transfer/admin/comed_lock/lead),
+  `comed_api_runs` (aktarım turlarının durumu — bellekte değil, çok süreç güvenli).
+- Şifre yalnız üretildiği an bir kez gösterilir; sıfırlama/kapatma açık
+  oturumları hemen düşürür. 5 hatalı girişte 5 dk kilit.
+- İlk kurulumda `DOCTOR_ACCOUNTS_JSON` (yoksa varsayılan test doktoru) DB'ye alınır.
+- Hesap kilidi: ilk aktarımda `visit.doctorId` hesaba yazılır; başka COMED
+  doktorunun hastasına aktarım reddedilir ("Kilidi kaldır" ile sıfırlanır).
+- Canlıda (DATABASE_URL varken) `ADMIN_PASS` varsayılansa yönetici girişi reddedilir.
+  Sunucudaki şifre: `ssh enes@213.250.146.158 "sudo grep ADMIN_ /opt/onenotes/app/.env"`.
+
+### Dış yüzey
+Doktor/mobil yanıtlarında yapay zekâ servisi/token/maliyet YOK (`_without_vendor`).
+`/health` dışarıya yalnız durum+sürüm; `/docs` `/openapi.json` canlıda kapalı;
+`/analyze* /transcribe /pdf /legacy` yalnız yönetici. `/` = tanıtım sayfası.
+
+### "Başlangıç Tarihi siliniyor" hatasının kök nedeni (ÖĞRETİCİ)
+Eklenti kimlik için "Hasta Bilgileri" panelini açıp `document.querySelector(
+'[data-test="co-button-icon-close"]')` ile İLK "x"e basıyordu; panel açılmazsa
+bu, şikâyet Başlangıç Tarihi kutusunun "temizle" düğmesiydi (COMED
+`dateSelected("")`). Kimlik artık `shared/visit/getVisits` (include Patient)
+ile okunuyor. Ders: COMED'de sayfa genelinde seçiciyle tıklama YAPMA.
+Bulma yöntemi: `page_trace.js`'e geçici setter-kancası + `Error.stackTraceLimit=60`.
+
+### Geliştirme düzeni
+- Chrome'a yüklü paketlenmemiş eklenti `Klinik-Analiz\comed_bridge_extension`
+  klasöründen (ayna). Değişiklikten sonra dosyaları oraya kopyala; sunucu
+  `ONENOTES_DEV_EXTENSION_DIR` ile o klasörün parmak izini verir, eklenti
+  kendini yeniler. Yerel sunucu:
+  `ONENOTES_DEV=1 ONENOTES_DEV_EXTENSION_DIR=... DB_PATH=private_backups/onenotes_dev.db SESSION_SECRET=... python -m uvicorn main:app --port 8000`
+- Eklenti sunucu adresi `comed_bridge_extension/config.js`'te; mağaza paketi
+  `python scripts/build_extension.py` ile üretilir (canlı adres, localhost yok).
+- Testler geçici DB kullanır (`tests/conftest.py`). PostgreSQL'de tam paket:
+  `scripts/run_tests_postgres.py` (sunucuda).
+- Eklentide tanımsız BÜYÜK_HARF sabit testi var (esprima bunu yakalamıyor).
+
+### Açık
+- Soygeçmiş boşsa "Özellik Yok/Görüldü" işaretleme API'de yok (eski DOM yolu yapıyordu).
+- Varsayılan Göztepe test doktorunun şifresi canlıda hâlâ "1" → Yönetim Merkezi'nden sıfırla.
+
+---
+
 ## 1. MİMARİ
 
 ### Katmanlar

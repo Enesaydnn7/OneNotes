@@ -33,16 +33,27 @@ class StoreManifestTests(unittest.TestCase):
 
 
 class StorePackageMatchesDailyTests(unittest.TestCase):
-    @unittest.skipIf(
-        "(test)" in json.loads((DAILY / "manifest.json").read_text(encoding="utf-8"))["name"],
-        "v4 API geliştirme dalı: günlük eklenti (localhost, kendini yenileme) bilerek "
-        "mağaza paketinden ayrı. Yayında ad '(test)' olmadan geri döner ve bu kural geçerli olur.",
-    )
-    def test_store_package_is_the_daily_extension(self):
-        for path in DAILY.rglob("*"):
-            if path.is_file():
-                with self.subTest(path=path.name):
-                    self.assertEqual(path.read_bytes(), (EXT / path.relative_to(DAILY)).read_bytes())
+    """Mağaza paketi = günlük eklenti + canlı ayar (scripts/build_extension.py)."""
+
+    def test_store_package_is_built_from_the_daily_extension(self):
+        import sys
+        import tempfile
+
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import build_extension
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = build_extension.build(Path(tmp) / "pkg")
+            self.assertEqual(
+                build_extension.differences(fresh, EXT), [],
+                "Mağaza paketi eski: python scripts/build_extension.py",
+            )
+
+    def test_store_package_talks_only_to_the_live_server(self):
+        config = (EXT / "config.js").read_text(encoding="utf-8")
+        self.assertIn('ONENOTES_API = "https://comed.onenotes.ai"', config)
+        self.assertIn("ONENOTES_DEV = false", config)
+        self.assertFalse((EXT / "README.md").exists())
 
 
 class PrivacyPageTests(unittest.TestCase):

@@ -1,0 +1,109 @@
+"""Günlük (geliştirme) eklentisinden Chrome Web Store paketini üret.
+
+Geliştirme kopyası yerel sunucuya bağlanır ve kendini diskten yeniler. Mağaza
+paketi aynı kodun canlı ayarlı hâlidir:
+
+  - config.js: canlı adres (https://comed.onenotes.ai), geliştirme kapalı
+  - manifest: ad "OneNotes", localhost izinleri ve eşleşmeleri yok
+  - README gibi kod dışı dosyalar pakete girmez
+
+Kullanım:
+    python scripts/build_extension.py            # klasör + zip
+    python scripts/build_extension.py --check    # mağaza klasörü güncel mi
+"""
+import argparse
+import json
+import re
+import shutil
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DAILY = ROOT / "comed_bridge_extension"
+STORE = ROOT / "store_assets" / "chrome_magaza_paketi"
+ARTIFACTS = ROOT / "build_artifacts"
+LIVE_API = "https://comed.onenotes.ai"
+LOCAL = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?/")
+PACKAGED = (".js", ".json", ".html", ".css", ".png")
+
+LIVE_CONFIG = f"""/* OneNotes eklenti ayarı (canlı paket — scripts/build_extension.py üretir). */
+const ONENOTES_API = "{LIVE_API}";
+const ONENOTES_DEV = false;
+"""
+
+
+def live_manifest(manifest: dict) -> dict:
+    manifest = json.loads(json.dumps(manifest))
+    manifest["name"] = "OneNotes"
+    manifest["host_permissions"] = [
+        host for host in manifest.get("host_permissions", []) if not LOCAL.match(host)
+    ]
+    for block in manifest.get("content_scripts", []):
+        block["matches"] = [match for match in block["matches"] if not LOCAL.match(match)]
+    return manifest
+
+
+def build(out_dir: Path) -> Path:
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    for path in sorted(DAILY.rglob("*")):
+        if path.is_file() and path.suffix in PACKAGED:
+            target = out_dir / path.relative_to(DAILY)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+    (out_dir / "config.js").write_text(LIVE_CONFIG, encoding="utf-8", newline="\n")
+    manifest = json.loads((DAILY / "manifest.json").read_text(encoding="utf-8"))
+    (out_dir / "manifest.json").write_text(
+        json.dumps(live_manifest(manifest), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8", newline="\n",
+    )
+    return out_dir
+
+
+def package(out_dir: Path) -> Path:
+    version = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))["version"]
+    ARTIFACTS.mkdir(exist_ok=True)
+    for old in ARTIFACTS.glob("onenotes-comed-bridge-v*.zip"):
+        old.unlink()
+    zip_path = ARTIFACTS / f"onenotes-comed-bridge-v{version}.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(out_dir.rglob("*")):
+            if path.is_file():
+                archive.write(path, path.relative_to(out_dir).as_posix())
+    return zip_path
+
+
+def differences(left: Path, right: Path) -> list[str]:
+    names = {p.relative_to(left).as_posix() for p in left.rglob("*") if p.is_file()}
+    names |= {p.relative_to(right).as_posix() for p in right.rglob("*") if p.is_file()}
+    diff = []
+    for name in sorted(names):
+        a, b = left / name, right / name
+        if not a.is_file() or not b.is_file() or a.read_bytes() != b.read_bytes():
+            diff.append(name)
+    return diff
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="mağaza klasörü güncel mi")
+    args = parser.parse_args()
+    if args.check:
+        with tempfile.TemporaryDirectory() as tmp:
+            diff = differences(build(Path(tmp) / "pkg"), STORE)
+        if diff:
+            print("Mağaza paketi eski; şunlar farklı:", ", ".join(diff))
+            return 1
+        print("Mağaza paketi güncel.")
+        return 0
+    build(STORE)
+    zip_path = package(STORE)
+    print(f"Mağaza klasörü: {STORE.relative_to(ROOT)}")
+    print(f"Zip: {zip_path.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

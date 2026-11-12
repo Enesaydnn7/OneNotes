@@ -393,7 +393,17 @@ def _sign(msg: str) -> str:
     ).decode().rstrip("=")
 
 
+WEAK_ADMIN_PASSWORDS = {"", "admin", "change-this-password"}
+
+
+def yonetici_sifresi_zayif() -> bool:
+    """Canlı sunucuda (PostgreSQL) varsayılan yönetici şifresi kabul edilmez."""
+    return bool(db.DATABASE_URL) and ADMIN_PASS in WEAK_ADMIN_PASSWORDS
+
+
 def dogrula_giris(user: str, password: str) -> bool:
+    if yonetici_sifresi_zayif():
+        return False
     return (secrets.compare_digest(user or "", ADMIN_USER)
             and secrets.compare_digest(password or "", ADMIN_PASS))
 

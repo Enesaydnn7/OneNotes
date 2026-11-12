@@ -1553,9 +1553,10 @@ async def admin_login_sayfa(request: Request):
 @app.post("/admin/login")
 async def admin_login(request: Request, user: str = Form(""), password: str = Form("")):
     if not auth.dogrula_giris(user, password):
+        hata = ("Yönetici şifresi sunucuda ayarlanmamış (ADMIN_PASS)."
+                if auth.yonetici_sifresi_zayif() else "Kullanıcı adı veya şifre hatalı.")
         return templates.TemplateResponse(
-            request, "login.html",
-            {"hata": "Kullanıcı adı veya şifre hatalı."}, status_code=401)
+            request, "login.html", {"hata": hata}, status_code=401)
     resp = RedirectResponse("/admin", status_code=303)
     resp.set_cookie(auth.COOKIE, auth.token_uret(user, "admin"), max_age=auth.MAX_AGE,
                     httponly=True, samesite="lax")
