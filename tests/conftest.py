@@ -32,6 +32,18 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _test_admin_password(request, monkeypatch):
+    """Eski testler yöneticiye admin/admin ile girer. Canlıda (PostgreSQL) bu
+    şifre reddedilir; PostgreSQL'de koşan test paketi de bundan etkilenmesin.
+    Kuralın kendisini ölçen testler real_accounts işaretiyle onu açık tutar."""
+    if request.node.get_closest_marker("real_accounts"):
+        return
+    import auth
+
+    monkeypatch.setattr(auth, "WEAK_ADMIN_PASSWORDS", {""})
+
+
+@pytest.fixture(autouse=True)
 def _known_test_doctors(request, monkeypatch):
     if request.node.get_closest_marker("real_accounts"):
         return
