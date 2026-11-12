@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OneNotes · Klinik görüşme asistanı</title>
+  <meta name="description" content="OneNotes doktor-hasta görüşmesini dinler, muayene notunu hazırlar ve hastanenizin COMED sistemine tek tıkla aktarır. İmza her zaman doktorda.">
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/landing.css?v={{ version }}">
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-in">
+      <a class="logo" href="/"><img src="/static/onenotes-logo.png" alt="" width="34" height="34"> OneNotes</a>
+      <nav class="nav-links">
+        <a href="#nasil">Nasıl çalışır</a>
+        <a href="#guvenlik">Güvenlik</a>
+        <a href="#hastaneler">Hastaneler için</a>
+        <a class="btn btn-light" href="/doctor/login">Doktor girişi</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-in">
+      <div class="hero-text">
+        <span class="eyebrow">COMED kullanan hastaneler için</span>
+        <h1>Görüşmeye odaklanın,<br>notu OneNotes yazsın.</h1>
+        <p class="lead">OneNotes doktor-hasta görüşmesini dinler, muayene notunu, tanıyı ve istemleri hazırlar; tek tıkla hastanenizin COMED sistemine aktarır. Kontrol ve imza her zaman doktorda.</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="/doctor/login">Doktor girişi</a>
+          <a class="btn btn-ghost" href="#demo">Hastaneniz için demo isteyin</a>
+        </div>
+        <ul class="hero-points">
+          <li>Muayene notu dakikalar değil saniyeler içinde</li>
+          <li>COMED'e ekran ekran yazmak yok</li>
+          <li>Hesaplar yalnız hastanenin talebiyle açılır</li>
+        </ul>
+      </div>
+      <div class="hero-card" aria-hidden="true">
+        <div class="hc-head"><span class="dot"></span> Görüşme kaydediliyor · 04:12</div>
+        <div class="hc-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="hc-row"><b>Şikâyet</b><span>3 gündür göğüs ağrısı, eforla artıyor</span></div>
+        <div class="hc-row"><b>Tanı</b><span>I20.9 · Angina pektoris</span></div>
+        <div class="hc-row"><b>İstemler</b><span>EKG · Troponin · Hemogram</span></div>
+        <div class="hc-ok">COMED'e aktarıldı · imza doktorda</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="nasil">
+    <h2>Nasıl çalışır</h2>
+    <div class="steps">
+      <div class="step"><span>1</span><h3>Kaydı başlatın</h3><p>COMED iş listenizdeki hasta OneNotes panelinize kendiliğinden düşer. Hastayı seçip görüşmeyi kaydedin.</p></div>
+      <div class="step"><span>2</span><h3>OneNotes notu hazırlar</h3><p>Şikâyet, öykü, muayene, tanı, tetkik ve ilaç önerileri yalnız görüşmede geçen bilgiden çıkarılır.</p></div>
+      <div class="step"><span>3</span><h3>COMED'e aktarın</h3><p>"COMED'e aktar" deyin; hasta kartı dolu açılır. Kontrol edip kendiniz kaydeder ve imzalarsınız.</p></div>
+    </div>
+  </section>
+
+  <section class="section alt" id="guvenlik">
+    <h2>Güvenlik baştan tasarlandı</h2>
+    <div class="grid3">
+      <div class="feat"><h3>COMED şifreniz bizde değil</h3><p>OneNotes hastane sistemine sizin açık oturumunuz üzerinden bağlanır. COMED kullanıcı adınızı ve şifrenizi hiçbir zaman görmez, saklamaz.</p></div>
+      <div class="feat"><h3>İmza her zaman doktorda</h3><p>OneNotes imzalamaz, kayıt silmez, istem iptal etmez. Yalnız taslak hazırlar; son karar sizindir.</p></div>
+      <div class="feat"><h3>Hesaplar kontrollü</h3><p>Doktor hesapları yalnız hastane sözleşmesiyle açılır, şifreler şifrelenmiş saklanır, ayrılan doktorun erişimi anında kapatılır.</p></div>
+      <div class="feat"><h3>Hasta kimliği korunur</h3><p>T.C. kimlik numarası sistemimizde açık metin olarak tutulmaz; eşleştirme tek yönlü özetle yapılır.</p></div>
+      <div class="feat"><h3>Türkiye'de barındırma</h3><p>Sunucular İstanbul'da; veriler şifreli bağlantıyla taşınır ve her gece yedeklenir.</p></div>
+      <div class="feat"><h3>Kayıt altında</h3><p>Her giriş, analiz ve aktarım kayıt altındadır; hastane yöneticisine kullanım raporu verilir.</p></div>
+    </div>
+  </section>
+
+  <section class="section" id="hastaneler">
+    <h2>Hastaneler için</h2>
+    <div class="grid2">
+      <div class="feat big"><h3>Hastane lisansı</h3><p>OneNotes hastaneye lisanslanır; doktor başına ücret ödenmez. Lisansa doktor sayısı ve aylık görüşme hakkı tanımlanır, kullanım panelden izlenir.</p></div>
+      <div class="feat big"><h3>Kurulum bir gün</h3><p>Hastanenizin COMED adresini tanımlar, doktor hesaplarını açarız. Doktor tarayıcısına OneNotes eklentisini ekler, aynı kullanıcı adıyla giriş yapar; başka kurulum yoktur.</p></div>
+    </div>
+  </section>
+
+  <section class="section alt" id="demo">
+    <h2>Hastaneniz için demo isteyin</h2>
+    <p class="center muted">Bilgilerinizi bırakın, sizi arayıp kendi COMED test ortamınızda gösterelim.</p>
+    {% if demo_ok %}
+    <div class="notice ok">Teşekkürler, talebiniz alındı. En kısa sürede dönüş yapacağız.</div>
+    {% endif %}
+    <form class="demo-form" method="post" action="/demo-talebi">
+      <label>Ad soyad<input name="name" required maxlength="100" autocomplete="name"></label>
+      <label>Hastane<input name="hospital" required maxlength="120" autocomplete="organization"></label>
+      <label>Telefon veya e-posta<input name="contact" required maxlength="120" autocomplete="email"></label>
+      <label class="wide">Not <small>(isteğe bağlı)</small><textarea name="note" rows="3" maxlength="600"></textarea></label>
+      <label class="hp" aria-hidden="true">Web sitesi<input name="website" tabindex="-1" autocomplete="off"></label>
+      <button class="btn btn-primary wide" type="submit">Demo talebi gönder</button>
+    </form>
+  </section>
+
+  <footer class="footer">
+    <div>© {{ year }} OneNotes</div>
+    <div><a href="/gizlilik">Gizlilik</a> · <a href="/doctor/login">Doktor girişi</a></div>
+  </footer>
+</body>
+</html>

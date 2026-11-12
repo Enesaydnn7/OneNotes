@@ -43,7 +43,13 @@ from api_resilience import public_error_message
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Klinik Görüşme Analiz Paneli")
+_DEV = os.getenv("ONENOTES_DEV") == "1"
+app = FastAPI(
+    title="OneNotes",
+    docs_url="/docs" if _DEV else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _DEV else None,
+)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
@@ -125,6 +131,14 @@ def _require_quota(username: str) -> None:
         )
 
 
+def _without_vendor(record: dict | None) -> dict | None:
+    """Doktora/hastaya giden kayıttan hangi yapay zekâ servisinin, kaç token ve
+    ne maliyetle kullanıldığını çıkar. Bu bilgi yalnız yönetici panelinde durur."""
+    if record is None:
+        return None
+    return {key: value for key, value in record.items() if key != "usage"}
+
+
 def _doctor_hospital_public(username: str) -> dict:
     """Eklentinin bilmesi gereken kadarı: hastane adı ve COMED adresi."""
     account = auth.doktor_hesabi(username) or {}
@@ -154,7 +168,6 @@ def _transcription_payload(job: dict) -> dict:
     if job["status"] == "completed":
         payload.update({
             "transcript": job.get("transcript") or "",
-            "usage": job.get("usage") or {},
             "audio_id": job["id"],
         })
     elif job.get("error"):
@@ -343,6 +356,10 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
         if got:
             ses, mime, ad = got
     metadata = body.metadata or {}
+    stt_usage = body.stt_usage or {}
+    if not stt_usage and body.audio_id:
+        # İstemci artık döküm maliyetini görmüyor; aynı iş kaydından alınır.
+        stt_usage = (db.transcription_job_get(body.audio_id) or {}).get("usage") or {}
     owner_user = metadata.get("api_user")
     assigned_doctor_user = None
     if metadata.get("api_role") == "patient":
@@ -356,7 +373,7 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
             transkript=text,
             hasta=result.get("hasta"), doktor=result.get("doktor"),
             yonetim=result.get("yonetim"), comed=result.get("comed"),
-            usage={"analiz": result.get("usage") or {}, "ses": body.stt_usage or {}},
+            usage={"analiz": result.get("usage") or {}, "ses": stt_usage},
             ses=ses, ses_mime=mime, ses_ad=ad,
             source=body.source, client_version=body.client_version,
             metadata=metadata,
@@ -381,11 +398,46 @@ async def index(request: Request):
         return RedirectResponse("/admin", status_code=303)
     if session and session.get("role") == "doctor":
         return RedirectResponse("/doctor", status_code=303)
-    return RedirectResponse("/doctor/login", status_code=303)
+    return templates.TemplateResponse(
+        request, "landing.html",
+        {"version": config.APP_VERSION, "year": datetime.now().year,
+         "demo_ok": request.query_params.get("demo") == "ok"},
+    )
+
+
+# Tanıtım sayfasındaki demo talepleri Yönetim Merkezi > Etkinlik'e düşer.
+_DEMO_REQUESTS: dict[str, list[float]] = {}
+
+
+@app.post("/demo-talebi")
+async def demo_request(
+    request: Request,
+    name: str = Form(""),
+    hospital: str = Form(""),
+    contact: str = Form(""),
+    note: str = Form(""),
+    website: str = Form(""),
+):
+    if website.strip():  # bot tuzağı: insan bu alanı görmez
+        return RedirectResponse("/?demo=ok#demo", status_code=303)
+    ip = request.client.host if request.client else "?"
+    now = datetime.now().timestamp()
+    recent = [t for t in _DEMO_REQUESTS.get(ip, []) if now - t < 3600]
+    if len(recent) >= 5 or not (name.strip() and hospital.strip() and contact.strip()):
+        return RedirectResponse("/#demo", status_code=303)
+    _DEMO_REQUESTS[ip] = recent + [now]
+    db.activity_add(
+        "web", "lead", target=hospital.strip()[:120],
+        detail={"ad": name.strip()[:100], "iletişim": contact.strip()[:120],
+                "not": note.strip()[:600]},
+    )
+    return RedirectResponse("/?demo=ok#demo", status_code=303)
 
 
 @app.get("/legacy", response_class=HTMLResponse)
 async def legacy_index(request: Request):
+    if not (web_session(request) or {}).get("role") == "admin":
+        return RedirectResponse("/admin/login", status_code=303)
     return templates.TemplateResponse(
         request, "index.html",
         {"provider": config.label(), "version": config.APP_VERSION},
@@ -393,6 +445,10 @@ async def legacy_index(request: Request):
 
 
 @app.post("/analyze")
+async def analyze_route(body: AnalyzeIn, _admin: dict = Depends(admin_auth)):
+    return await analyze(body)
+
+
 async def analyze(body: AnalyzeIn):
     text = (body.transcript or "").strip()
     if not text:
@@ -411,6 +467,10 @@ async def analyze(body: AnalyzeIn):
 
 
 @app.post("/analyze/stream")
+async def analyze_stream_route(body: AnalyzeIn, _admin: dict = Depends(admin_auth)):
+    return await analyze_stream(body)
+
+
 async def analyze_stream(body: AnalyzeIn):
     """Gerçek rapor adımlarını satır satır bildir, sonunda normal analiz sonucunu gönder."""
     text = (body.transcript or "").strip()
@@ -437,6 +497,8 @@ async def analyze_stream(body: AnalyzeIn):
                             if stored.get("kayit_hatasi") else {}
                         ),
                     }
+                if (body.metadata or {}).get("api_role") in {"doctor", "patient"}:
+                    stored = _without_vendor(stored)
                 await queue.put({
                     "type": "result",
                     "data": stored,
@@ -477,6 +539,10 @@ async def analyze_stream(body: AnalyzeIn):
 
 
 @app.post("/pdf")
+async def pdf_route(body: PdfIn, _admin: dict = Depends(admin_auth)):
+    return await pdf(body)
+
+
 async def pdf(body: PdfIn):
     try:
         content, fname = pdf_report.build_pdf(body.rec, body.data)
@@ -487,7 +553,11 @@ async def pdf(body: PdfIn):
 
 
 @app.post("/transcribe")
-async def transcribe(file: UploadFile = File(...)):
+async def transcribe_route(file: UploadFile = File(...), _admin: dict = Depends(admin_auth)):
+    return await transcribe(file)
+
+
+async def transcribe(file: UploadFile):
     data = await file.read()
     if not data:
         return JSONResponse({"error": "Ses dosyası boş."}, status_code=400)
@@ -669,8 +739,7 @@ async def mobile_session(user: dict = Depends(mobile_auth)):
 
 @app.get("/api/v1/mobile/health")
 async def mobile_health():
-    payload = await health()
-    return {**payload, "api_version": "v1", "app": "OneNotes"}
+    return {"status": "ok", "version": config.APP_VERSION, "api_version": "v1", "app": "OneNotes"}
 
 
 @app.post("/api/v1/mobile/transcribe")
@@ -1110,10 +1179,12 @@ async def mobile_records(
     limit: int = Query(default=100, ge=1, le=200),
     user: dict = Depends(mobile_auth),
 ):
-    owner = None if user.get("role") == "admin" else user["user"]
+    if user.get("role") == "admin":
+        return {"records": db.liste(limit=limit), "stats": db.istatistik()}
+    records = db.liste(limit=limit, owner_user=user["user"])
     return {
-        "records": db.liste(limit=limit, owner_user=owner),
-        "stats": db.istatistik(owner_user=owner),
+        "records": [_without_vendor(item) for item in records],
+        "stats": {"kayit": len(records)},
     }
 
 
@@ -1123,7 +1194,7 @@ async def mobile_record(kid: int, user: dict = Depends(mobile_auth)):
     record = db.getir(kid, owner_user=owner)
     if not record:
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
-    return record
+    return record if owner is None else _without_vendor(record)
 
 
 @app.delete("/api/v1/mobile/records/{kid}")
@@ -1201,13 +1272,7 @@ async def doctor_panel(request: Request):
     return templates.TemplateResponse(
         request,
         "doctor.html",
-        # Yonetici panelindeki gibi hangi modelin kullanildigi gorunsun.
-        {
-            "user": session,
-            "version": config.APP_VERSION,
-            "provider": config.label(),
-            "stt_provider": config.stt_label(),
-        },
+        {"user": session, "version": config.APP_VERSION},
     )
 
 
@@ -1224,8 +1289,8 @@ async def doctor_overview(request: Request):
         summary["metadata"] = (full or {}).get("metadata", {})
     return {
         "user": session,
-        "records": records,
-        "stats": db.istatistik_for_doctor(username),
+        "records": [_without_vendor(item) for item in records],
+        "stats": {"kayit": len(records)},
         # Kart adresi boşsa üretilir; boş adres aktarımı hiç başlatmıyordu.
         "worklist": [
             _with_card_url(item)
@@ -1293,7 +1358,7 @@ async def doctor_record(kid: int, request: Request):
     record = db.getir_for_doctor(kid, session["user"])
     if not record:
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
-    return record
+    return _without_vendor(record)
 
 
 @app.post("/doctor/api/transcriptions")
@@ -1598,6 +1663,12 @@ async def admin_sil(kid: int, request: Request):
 
 
 @app.get("/health")
+async def public_health(request: Request):
+    if (web_session(request) or {}).get("role") == "admin":
+        return await health()
+    return {"status": "ok", "version": config.APP_VERSION}
+
+
 async def health():
     openai_configured = bool(config.OPENAI_API_KEY)
     return {

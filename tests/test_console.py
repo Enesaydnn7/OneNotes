@@ -159,5 +159,26 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(account["hospital_name"], "Göztepe (COMED test)")
 
 
+class PublicSurfaceTests(unittest.TestCase):
+    """Dışarıdan bakan biri servis/model ayrıntısı ve uç listesi göremez."""
+
+    def test_unauthenticated_clients_see_no_vendor_or_api_map(self):
+        client = TestClient(main.app)
+        health = client.get("/health").json()
+        self.assertEqual(set(health), {"status", "version"})
+        mobile = client.get("/api/v1/mobile/health").text.lower()
+        for vendor in ("gemini", "openai", "elevenlabs", "model"):
+            self.assertNotIn(vendor, mobile)
+        self.assertEqual(client.get("/openapi.json").status_code, 404)
+        self.assertEqual(client.get("/docs").status_code, 404)
+        for path in ("/analyze", "/analyze/stream", "/pdf"):
+            self.assertEqual(client.post(path, json={}).status_code, 401, path)
+        self.assertEqual(client.post("/transcribe").status_code, 401)
+        self.assertEqual(client.get("/legacy", follow_redirects=False).status_code, 303)
+        landing = client.get("/").text.lower()
+        for vendor in ("gemini", "openai", "elevenlabs", "admin/login"):
+            self.assertNotIn(vendor, landing)
+
+
 if __name__ == "__main__":
     unittest.main()

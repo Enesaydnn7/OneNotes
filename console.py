@@ -29,6 +29,7 @@ ACTIVITY_LABELS = {
     "transfer": "COMED aktarımı",
     "admin": "Yönetim işlemi",
     "comed_lock": "COMED kimlik kilidi",
+    "lead": "Demo talebi",
 }
 
 

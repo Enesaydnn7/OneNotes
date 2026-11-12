@@ -360,16 +360,14 @@ class BrowserStateRegressionTests(unittest.TestCase):
         # Yine de content.js hizi storage'dan okuyup uygulamali
         self.assertIn("changes.fillSpeed", content)
 
-    def test_doctor_panel_shows_the_model_like_admin(self):
-        """Doktor paneli de hangi modelin kullanildigini gostermeli."""
+    def test_doctor_panel_never_reveals_the_ai_vendor(self):
+        """12 Kasım 2026 kararı: doktor hangi yapay zekâ servisinin, kaç token
+        ve ne maliyetle kullanıldığını görmez. Bu yalnız yönetici panelinde."""
         html = (ROOT / "templates" / "doctor.html").read_text(encoding="utf-8")
-        main_py = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn('<div class="s-lbl">Model</div>', html)
-        self.assertIn("{{ provider }}", html)
-        self.assertIn("{{ stt_provider }}", html)
-        # doctor.html'e provider gercekten geciriliyor mu?
-        self.assertIn('"provider": config.label()', main_py)
-        self.assertIn('"stt_provider": config.stt_label()', main_py)
+        script = (ROOT / "static" / "doctor.js").read_text(encoding="utf-8")
+        for text in ("{{ provider }}", "{{ stt_provider }}", "Toplam token", "Toplam maliyet"):
+            self.assertNotIn(text, html)
+        self.assertNotIn("cost_usd", script)
 
     def test_family_history_is_never_left_empty(self):
         """Soygecmis zorunlu: veri yoksa bile Ozellik Yok/Goruldu isaretlenir."""

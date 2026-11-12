@@ -110,7 +110,8 @@ class DoctorAccountTests(unittest.TestCase):
         ):
             self.assertIn(marker, panel.text)
         self.assertIn("COMED iş listesi", panel.text)
-        self.assertIn("Toplam token", panel.text)
+        for vendor in ("Toplam token", "Gemini", "OpenAI", "gemini-"):
+            self.assertNotIn(vendor, panel.text)
         # Doktor yalnizca kendi kayitlarini gorur; silme yetkisi yoktur.
         self.assertNotIn('data-act="sil"', panel.text)
 

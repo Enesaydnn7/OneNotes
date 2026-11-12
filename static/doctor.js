@@ -84,8 +84,6 @@ function renderStats() {
   const stat = overview.stats || {};
   $("stat-worklist").textContent = overview.worklist.length;
   $("stat-records").textContent = stat.kayit ?? overview.records.length;
-  $("stat-token").textContent = Number(stat.token || 0).toLocaleString("tr-TR");
-  $("stat-cost").textContent = fmtUsd(stat.cost_usd);
 }
 
 /* ---------- COMED is listesi ----------
@@ -352,17 +350,10 @@ function drawDetail(id, sekme) {
   const k = cache[id];
   const det = $("det-" + id);
   parkLiveAudio(det);
-  const u = k.usage || {};
-  const ua = u.analiz || {}, us = u.ses || {}, ur = us.role_usage || {}, uf = us.fallback_usage || {};
-  const totTok = (ua.total || 0) + (us.total || 0) + (uf.total || 0) + (ur.total || 0);
-  const totCost = (ua.cost_usd || 0) + (us.cost_usd || 0) + (uf.cost_usd || 0) + (ur.cost_usd || 0);
-
+  // Servis/maliyet bilgisi doktora gönderilmez; yalnız yönetici panelinde.
   const meta = `<div class="det-meta">
     <span>Kayıt <b>#${k.id}</b></span>
     <span>Tarih <b>${esc((k.olusturma || "").replace("T", " "))}</b></span>
-    <span>Token <b>${fmtNum(totTok)}</b></span>
-    <span>Maliyet <b>${fmtUsd(totCost)}</b></span>
-    ${ua.seconds != null ? `<span>Analiz süresi <b>${ua.seconds} sn</b></span>` : ""}
   </div>`;
 
   const audio = k.ses_var ? `<div class="det-audio">

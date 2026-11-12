@@ -49,6 +49,8 @@ class AnalysisProgressTests(unittest.TestCase):
             patch.object(main.db, "kaydet", return_value=77),
             TestClient(main.app) as client,
         ):
+            # Eski tek sayfa analiz ucu yalnız yönetici oturumuyla açılır.
+            client.cookies.set(main.auth.COOKIE, main.auth.token_uret(main.auth.ADMIN_USER, "admin"))
             response = client.post(
                 "/analyze/stream",
                 json={"transcript": "Doktor: Merhaba\nHasta: Merhaba"},
