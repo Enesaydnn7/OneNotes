@@ -410,6 +410,14 @@ class PlannerSafetyTests(unittest.TestCase):
                       {(r["section"], r["item"], r["status"]) for r in step["report"]["items"]})
         self.assertIsNone(comed_api.icd_parent("I20.9"))
 
+    def test_passive_profile_items_are_not_counted_as_existing(self):
+        """Doktorun pasife aldığı özgeçmiş kaydı "zaten vardı" sayılmaz; yeniden eklenir."""
+        records = copy.deepcopy(fx("patient_records_empty")["data"])
+        records["allergies"] = [{"allergyId": 5422, "record": {"title": "Penisilin", "isActive": False}}]
+        comed = FakeComed(records=records)
+        run(demo_bundle(), comed)
+        self.assertEqual(len(saved(comed, "medical/examination/saveProfileAllergies")), 1)
+
     def test_existing_drug_order_is_reported_as_existing(self):
         comed = FakeComed(plans=[{
             "title": "PAROL Tablet 500 mg 20 tabletlik ambalaj [Parasetamol] 1 adet, 500 mg", "orderType": 1}])

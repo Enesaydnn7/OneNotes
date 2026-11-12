@@ -308,6 +308,11 @@ def body_metrics(height_cm: Any, weight_kg: Any) -> tuple[float | None, float | 
     return bmi, bsa
 
 
+def _record_active(item: dict) -> bool:
+    """COMED özgeçmiş kaydı aktif mi? Doktorun pasife aldığı kayıt "var" sayılmaz."""
+    return (item.get("record") or {}).get("isActive", True) is not False
+
+
 def icd_parent(code: Any) -> str | None:
     """'M79.60' -> 'M79.6'; ondalıktan sonra tek hane ya da hiç hane varsa None."""
     match = re.fullmatch(r"([A-Za-z]\d{2})\.(\d)\d+", str(code or "").strip())
@@ -1086,7 +1091,7 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
             saved_family: set[int] = set()
             for kind, (_lookup, path, list_key, id_field, *_rest) in PROFILE_LISTS.items():
                 existing = {str(x.get(id_field)) for x in records.get(list_key) or []
-                            if isinstance(x, dict) and not x.get("closeness")}
+                            if isinstance(x, dict) and not x.get("closeness") and _record_active(x)}
                 new_items = []
                 for j, entry in enumerate(_profile_entries(profile, kind)):
                     candidates = [{"name": c.get("value"), "id": c.get("key")}
@@ -1106,7 +1111,7 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                         "forSeenVisitId": visit_id}, [entry["name"]]))
             closeness = _payload(results, "lookup:closeness")
             existing_family = {(str(x.get("diseaseId")), x.get("closeness")) for x in records.get("diseases") or []
-                               if isinstance(x, dict) and x.get("closeness")}
+                               if isinstance(x, dict) and x.get("closeness") and _record_active(x)}
             for j, member in enumerate(family):
                 relation = _lookup_value(closeness, member.get("relationship"))
                 candidates = [{"name": c.get("value"), "id": c.get("key")}
@@ -1136,8 +1141,7 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
     if (isinstance(family_records, dict) and patient_id and profile.get("no_known_history") is True
             and not any(_profile_entries(profile, kind) for kind in PROFILE_LISTS)):
         has_history = any(
-            isinstance(item, dict) and not item.get("closeness")
-            and (item.get("record") or {}).get("isActive", True) is not False
+            isinstance(item, dict) and not item.get("closeness") and _record_active(item)
             for value in family_records.values() if isinstance(value, list) for item in value)
         if has_history:
             report.append({"section": "Özgeçmiş", "item": "Özellik Yok", "status": "atlandı",
@@ -1149,7 +1153,7 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                 "patientId": patient_id, "forSeenVisitId": visit_id,
                 "type": PROFILE_OVERALL_TYPE, "value": DATA_NOT_EXISTS}, ["Özellik Yok"]))
     if isinstance(family_records, dict) and patient_id:
-        has_family = any(isinstance(x, dict) and x.get("closeness")
+        has_family = any(isinstance(x, dict) and x.get("closeness") and _record_active(x)
                          for x in family_records.get("diseases") or [])
         added_family = any(call_id.startswith("profile:family:") for call_id, *_ in profile_writes)
         if not family and profile.get("no_known_family_history") is True:
