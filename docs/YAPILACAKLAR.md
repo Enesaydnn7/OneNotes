@@ -20,7 +20,8 @@ Son güncelleme: 12 Kasım 2026 · Canlı sürüm: v4.0.0
 - [x] COMED doktoru takibi: hesap ilk aktarımdaki doktora bağlanır; başka doktorun hastası
       engellenmez ama Yönetim Merkezi'ne düşer (hesap paylaşımı görülür)
 - [x] Özgeçmiş/Soygeçmiş boşsa "Özellik Yok", soygeçmiş eklendiyse "Görüldü" (API ile, canlıda doğrulandı)
-- [x] Eklenti bütün MLP COMED adreslerinde (*.comed.mlpcare.com) çalışır
+- [x] Eklenti bütün MLP COMED adreslerinde (*.comed.mlpcare.com) çalışır; kart adresi doktorun
+      hastanesinin Yönetim Merkezi'nde girilen COMED adresinden üretilir
 - [x] Eski ekran-doldurma kodu eklentiden çıkarıldı (3622 → ~1080 satır); eklenti yalnız kurye
 - [x] Mağaza paketi betiği (`scripts/build_extension.py`), sürüm 4.0.0, APK
 - [x] Canlıda varsayılan yönetici şifresi reddediliyor; sunucuya güçlü şifre yazıldı
@@ -29,7 +30,7 @@ Son güncelleme: 12 Kasım 2026 · Canlı sürüm: v4.0.0
 ## Sırada
 1. [ ] Chrome Web Store'a v4.0.0 yükleme (liste dışı) — önce 3.0.1 incelemesini iptal et (sende)
 2. [ ] Göztepe test doktorunun canlı şifresi hâlâ "1" → Yönetim Merkezi'nden sıfırla
-3. [ ] Hastaneye özel COMED adresi: panelde tutuluyor; MLP dışı COMED kurulumları için eklenti izni gerekecek
+3. [ ] MLP dışı COMED kurulumları (*.comed.mlpcare.com dışında adres) için eklentiye yeni adres izni gerekecek
 
 ## İsteğe bağlı
 - [ ] Demo: hazır demo kaydını yeni hastanenin test hastasına aktarma
