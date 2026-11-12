@@ -167,6 +167,21 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(db.doctor_account_get(username)["comed_user_id"], "99999")
         self.assertIsNone(main._comed_identity_lock(username, {"visit": {"ok": False}}))
 
+    def test_card_urls_use_the_doctors_hospital_comed_address(self):
+        hid = self.hospital(comed_web_base="https://baskahastane.comed.mlpcare.com/tr-tr/medical")
+        created = self.doctor(hid)
+        self.assertEqual(
+            main.comed_clinical_card_url("123", main._comed_web_base(created["username"])),
+            "https://baskahastane.comed.mlpcare.com/tr-tr/medical/hasta-tibbi-karti/123/patient-clinical-card/",
+        )
+        token = self.login(created["username"], created["password"]).json()["access_token"]
+        client = TestClient(main.app)
+        headers = {"Authorization": f"Bearer {token}"}
+        client.post("/api/v1/mobile/comed/worklist/sync", headers=headers,
+                    json={"items": [{"visit_id": "777", "patient_name": "Test"}], "replace": False})
+        items = client.get("/api/v1/mobile/comed/worklist", headers=headers).json()["items"]
+        self.assertTrue(items[0]["clinical_card_url"].startswith("https://baskahastane.comed.mlpcare.com/"))
+
     def test_seed_imports_env_doctors_once_with_hashed_password(self):
         self.assertEqual(auth.hesaplari_hazirla(), len(auth._doctor_accounts()))
         self.assertEqual(auth.hesaplari_hazirla(), 0)

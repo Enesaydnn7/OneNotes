@@ -882,21 +882,28 @@ async def mobile_comed_worklist(user: dict = Depends(mobile_clinical_user)):
         if user["role"] == "patient"
         else db.comed_worklist(synced_by=user["user"])
     )
+    base = _comed_web_base(user["user"]) if user["role"] == "doctor" else None
     return {
-        "items": [_with_card_url(item) for item in items],
-        "web_base_url": config.COMED_WEB_BASE_URL,
+        "items": [_with_card_url(item, base) for item in items],
+        "web_base_url": base or config.COMED_WEB_BASE_URL,
     }
 
 
-def _with_card_url(item: dict) -> dict:
+def _comed_web_base(username: str) -> str:
+    """Doktorun hastanesinin COMED adresi (Yönetim Merkezi); yoksa varsayılan."""
+    account = auth.doktor_hesabi(username) or {}
+    return (account.get("comed_web_base") or config.COMED_WEB_BASE_URL).rstrip("/")
+
+
+def _with_card_url(item: dict, base: str | None = None) -> dict:
     """Kart adresi boş olan eski kayıtlar da açılabilsin."""
     if str(item.get("clinical_card_url") or "").strip():
         return item
-    url = comed_clinical_card_url(item.get("visit_id"))
+    url = comed_clinical_card_url(item.get("visit_id"), base)
     return {**item, "clinical_card_url": url} if url else item
 
 
-def comed_clinical_card_url(visit_id) -> str:
+def comed_clinical_card_url(visit_id, base: str | None = None) -> str:
     """Ziyaret kimliğinden COMED hasta kartı adresini üret.
 
     COMED iş listesi satırında kartın adresi yazmıyor; eskiden bu alan boş
@@ -908,7 +915,7 @@ def comed_clinical_card_url(visit_id) -> str:
     if not digits.isdigit():
         return ""
     return (
-        f"{config.COMED_WEB_BASE_URL}/hasta-tibbi-karti/{digits}"
+        f"{(base or config.COMED_WEB_BASE_URL).rstrip('/')}/hasta-tibbi-karti/{digits}"
         "/patient-clinical-card/"
     )
 
@@ -928,7 +935,7 @@ async def mobile_comed_missing_identity(user: dict = Depends(mobile_doctor)):
             "patient_name": item.get("patient_name") or "",
             "patient_no": item.get("patient_no") or "",
             "clinical_card_url": item.get("clinical_card_url")
-            or comed_clinical_card_url(item.get("visit_id")),
+            or comed_clinical_card_url(item.get("visit_id"), _comed_web_base(user["user"])),
         }
         for item in db.comed_worklist(limit=50, synced_by=user["user"])
         if not str(item.get("patient_identity_hash") or "").strip()
@@ -965,7 +972,8 @@ async def mobile_comed_worklist_sync(
         # Kart adresi boşsa ziyaret kimliğinden üret. Boş kaldığında doktor
         # panelinden aktarım hiç başlamıyor, boş bir sekme açılıyordu.
         if not str(item.get("clinical_card_url") or "").strip():
-            item["clinical_card_url"] = comed_clinical_card_url(item.get("visit_id"))
+            item["clinical_card_url"] = comed_clinical_card_url(
+                item.get("visit_id"), _comed_web_base(user["user"]))
         sanitized_items.append(item)
     count = db.comed_worklist_sync(
         sanitized_items, synced_by=user["user"], replace=body.replace
@@ -1321,7 +1329,7 @@ async def doctor_overview(request: Request):
         "stats": {"kayit": len(records)},
         # Kart adresi boşsa üretilir; boş adres aktarımı hiç başlatmıyordu.
         "worklist": [
-            _with_card_url(item)
+            _with_card_url(item, _comed_web_base(username))
             for item in db.comed_worklist(limit=200, synced_by=username)
         ],
     }
