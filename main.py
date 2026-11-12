@@ -37,6 +37,7 @@ import pdf_report
 import db
 import auth
 import comed_api
+import console
 import comed_integration
 from api_resilience import public_error_message
 
@@ -47,6 +48,10 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
 db.init()
+auth.hesaplari_hazirla()
+
+console.templates = templates
+app.include_router(console.router)
 
 print(
     f"[klinik-analiz] surum={config.APP_VERSION} analiz={config.GEMINI_MODEL} "
@@ -79,6 +84,54 @@ def doctor_auth(request: Request) -> dict:
     if not session or session.get("role") != "doctor":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Doktor oturumu gerekli")
     return session
+
+
+# ---- Hastane hesabı: kullanım kaydı, kota ve giriş izi ----
+def _note_login(username: str, client: str) -> None:
+    account = auth.doktor_hesabi(username) or {}
+    client = (client or "web")[:20]
+    db.doctor_account_update(
+        username, last_login_at=datetime.now().isoformat(timespec="seconds"),
+        last_login_client=client,
+    )
+    db.activity_add(username, "login", detail={"client": client},
+                    hospital_id=account.get("hospital_id"))
+
+
+def _note_usage(username: str, kind: str, target: str | None = None,
+                detail: dict | None = None) -> None:
+    """Analiz/aktarım sayacı. Kayıt hatası asıl işi asla bozmasın."""
+    try:
+        account = auth.doktor_hesabi(username) or {}
+        db.activity_add(username, kind, target=target, detail=detail,
+                        hospital_id=account.get("hospital_id"))
+    except Exception:  # noqa: BLE001
+        logger.exception("Kullanım kaydı yazılamadı: %s %s", kind, username)
+
+
+def _require_quota(username: str) -> None:
+    """Hastanenin aylık görüşme kotası dolduysa yeni analiz başlatma."""
+    account = auth.doktor_hesabi(username)
+    if not account or not account.get("hospital_id"):
+        return
+    quota = int(account.get("monthly_quota") or 0)
+    if quota <= 0:
+        return
+    used = db.activity_count("analysis", hospital_id=account["hospital_id"])
+    if used >= quota:
+        raise HTTPException(
+            status_code=403,
+            detail="Hastanenizin bu ayki OneNotes görüşme hakkı doldu. Yöneticinizle görüşün.",
+        )
+
+
+def _doctor_hospital_public(username: str) -> dict:
+    """Eklentinin bilmesi gereken kadarı: hastane adı ve COMED adresi."""
+    account = auth.doktor_hesabi(username) or {}
+    return {
+        "name": account.get("hospital_name") or "",
+        "comed_web_base": account.get("comed_web_base") or config.COMED_WEB_BASE_URL,
+    }
 
 
 # ---- Ses, analizden önce yüklendiği için geçici olarak burada tutulur ----
@@ -312,6 +365,8 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
         )
         if body.audio_id and ses:
             db.bekleyen_ses_al(body.audio_id, sil=True)
+        if owner_user and metadata.get("api_role") != "patient":
+            _note_usage(owner_user, "analysis", target=f"kayıt #{kid}")
         result["kayit_id"] = kid
         result["comed_patient"] = (body.metadata or {}).get("comed_patient")
     except Exception as e:  # noqa: BLE001
@@ -473,9 +528,9 @@ async def transcribe(file: UploadFile = File(...)):
 # ============================ MOBILE API v1 ============================
 @app.post("/api/v1/mobile/auth/login")
 async def mobile_login(body: MobileLoginIn):
-    role = auth.api_giris_rolu(body.username.strip(), body.password)
+    role, problem = auth.api_girisi(body.username.strip(), body.password)
     if not role:
-        raise HTTPException(status_code=401, detail="Kullanıcı adı veya şifre hatalı")
+        raise HTTPException(status_code=401, detail=problem or "Kullanıcı adı veya şifre hatalı")
     requested_role = (body.requested_role or "").strip().lower()
     if requested_role in {"doctor", "patient"} and requested_role != role:
         raise HTTPException(status_code=403, detail="Seçilen giriş türü hesapla eşleşmiyor")
@@ -486,6 +541,8 @@ async def mobile_login(body: MobileLoginIn):
         )
     user = body.username.strip()
     patient = auth.hasta_bilgisi(user) if role == "patient" else None
+    if role == "doctor":
+        _note_login(user, body.client_type or "mobile")
     return {
         "access_token": auth.api_token_uret(user, role),
         "token_type": "bearer",
@@ -495,6 +552,7 @@ async def mobile_login(body: MobileLoginIn):
             "role": role,
             "display_name": auth.kullanici_adi(user, role),
             **({"patient_no": patient.get("patient_no", user)} if patient else {}),
+            **({"hospital": _doctor_hospital_public(user)} if role == "doctor" else {}),
         },
         "api_version": "v1",
     }
@@ -634,6 +692,7 @@ async def mobile_transcription_start(
 
 async def _start_transcription(file: UploadFile, username: str, default_name: str):
     """Mobil ve doktor paneli aynı STT işini kullanır."""
+    _require_quota(username)
     data = await file.read()
     if not data:
         return JSONResponse({"error": "Ses dosyası boş."}, status_code=400)
@@ -695,6 +754,8 @@ async def mobile_analyze_stream(
     body: AnalyzeIn,
     user: dict = Depends(mobile_clinical_user),
 ):
+    if user["role"] == "doctor":
+        _require_quota(user["user"])
     metadata = {
         **(body.metadata or {}),
         "api_user": user["user"],
@@ -939,13 +1000,10 @@ async def mobile_comed_bridge_status(
     return transfer
 
 
-# API aktarımında turlar arası COMED yanıtları. Planlayıcı durumsuz olduğu
-# için sunucu yeniden başlarsa iş baştan okunur; yazmalar önce COMED'den
-# okunan durumla korunduğundan çift kayıt oluşmaz.
-_COMED_API_RESULTS: dict[int, dict] = {}
+# API aktarımında turlar arası COMED yanıtları veritabanında (comed_api_runs)
+# durur; birden çok sunucu süreci aynı aktarımı kaldığı yerden sürdürebilir.
 # Aktarımı ilk alan sekme yürütür; aynı hastanın kartı iki sekmede açıksa
 # ikinci sekme 409 alıp çekilir (aynı istemin iki kez yazılmaması için).
-_COMED_API_CLAIMS: dict[int, str] = {}
 
 
 @app.post("/api/v1/mobile/comed/bridge/transfers/{transfer_id}/api-step")
@@ -964,15 +1022,20 @@ async def mobile_comed_bridge_api_step(
     if transfer.get("status") not in {"queued", "filling"}:
         raise HTTPException(status_code=409, detail="Bu aktarım zaten bitti")
     if body.claim:
-        owner = _COMED_API_CLAIMS.setdefault(transfer_id, body.claim)
+        owner = db.comed_api_run_claim(transfer_id, body.claim)
         if owner != body.claim:
             raise HTTPException(status_code=409, detail="Bu aktarımı başka bir COMED sekmesi yürütüyor")
-    results = _COMED_API_RESULTS.setdefault(transfer_id, {})
-    results.update(body.results or {})
+    results = db.comed_api_run_merge(transfer_id, body.results or {})
     step = comed_api.plan_next(transfer.get("bundle") or {}, results)
     if step["done"]:
-        _COMED_API_RESULTS.pop(transfer_id, None)
-        _COMED_API_CLAIMS.pop(transfer_id, None)
+        db.comed_api_run_clear(transfer_id)
+        _note_usage(
+            user["user"], "transfer",
+            target=f"protokol {transfer.get('visit_id')}",
+            detail={"sonuç": "hata" if step["failed"] else "tamam",
+                    "kayıt": sum(1 for item in (step["report"] or {}).get("items", [])
+                                 if item.get("status") in {"eklendi", "oluşturuldu", "güncellendi"})},
+        )
         debug = {
             "mode": "comed_api",
             "finished_at": datetime.now().isoformat(timespec="seconds"),
@@ -1096,18 +1159,19 @@ async def doctor_login(
     password: str = Form(""),
     remember: str = Form(""),
 ):
-    role = auth.api_giris_rolu(user.strip(), password)
-    if role != "doctor":
+    account, problem = auth.doktor_girisi(user.strip(), password)
+    if not account:
         return templates.TemplateResponse(
             request,
             "doctor_login.html",
             {
-                "hata": "Doktor kullanıcı adı veya şifresi hatalı.",
+                "hata": problem or "Doktor kullanıcı adı veya şifresi hatalı.",
                 "version": config.APP_VERSION,
             },
             status_code=401,
         )
     username = user.strip()
+    _note_login(username, "web")
     # "Beni hatırla" işaretliyse oturum 12 saat yerine 30 gün yaşar; doktor
     # her gün yeniden giriş yapmak zorunda kalmaz.
     hatirla = str(remember).strip().lower() in {"1", "true", "on", "yes"}

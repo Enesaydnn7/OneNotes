@@ -13,7 +13,9 @@ import json
 import secrets
 import re
 import threading
-from datetime import datetime
+from datetime import date, datetime
+
+import db
 
 COOKIE = "klinik_session"
 MAX_AGE = int(os.getenv("SESSION_HOURS", "12")) * 3600
@@ -65,9 +67,143 @@ def _doctor_accounts() -> dict[str, dict[str, str]]:
     return accounts
 
 
-def doktor_bilgisi(user: str) -> dict[str, str] | None:
-    account = _doctor_accounts().get(user or "")
-    return {"username": user, **account} if account else None
+# ---------------------------------------------------------------- şifreler
+# Doktor şifreleri yalnız tuzlanmış PBKDF2 özeti olarak veritabanında durur.
+# Düz şifre yalnız üretildiği anda yöneticiye BİR KEZ gösterilir.
+PASSWORD_ITERATIONS = 240_000
+_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def sifre_hashle(sifre: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", sifre.encode(), salt, PASSWORD_ITERATIONS)
+    return f"pbkdf2_sha256${PASSWORD_ITERATIONS}${_b64_encode_bytes(salt)}${_b64_encode_bytes(digest)}"
+
+
+def sifre_dogrula(sifre: str, kayitli: str) -> bool:
+    try:
+        algo, rounds, salt, digest = (kayitli or "").split("$", 3)
+        if algo != "pbkdf2_sha256":
+            return False
+        expected = hashlib.pbkdf2_hmac(
+            "sha256", (sifre or "").encode(), _b64_decode_bytes(salt), int(rounds)
+        )
+        return hmac.compare_digest(expected, _b64_decode_bytes(digest))
+    except (ValueError, TypeError):
+        return False
+
+
+def sifre_uret() -> str:
+    """Okunaklı, karışmayan harflerden (0/O, 1/l yok) 3x4'lük şifre."""
+    return "-".join(
+        "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(4)) for _ in range(3)
+    )
+
+
+def _b64_encode_bytes(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).decode().rstrip("=")
+
+
+def _b64_decode_bytes(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def hesaplari_hazirla() -> int:
+    """İlk kurulumda ortam değişkenindeki doktorları veritabanına al."""
+    return db.tenancy_seed(_doctor_accounts(), sifre_hashle)
+
+
+# ------------------------------------------------------- giriş denemesi sınırı
+# Aynı kullanıcı adına art arda hatalı giriş: 5 denemeden sonra 5 dakika kilit.
+LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
+LOGIN_LOCK_SECONDS = int(os.getenv("LOGIN_LOCK_SECONDS", "300"))
+_LOGIN_FAILURES: dict[str, list[float]] = {}
+_LOGIN_LOCK = threading.Lock()
+
+
+def _login_key(user: str) -> str:
+    return (user or "").strip().lower()
+
+
+def giris_kilitli(user: str) -> bool:
+    now = time.time()
+    with _LOGIN_LOCK:
+        recent = [t for t in _LOGIN_FAILURES.get(_login_key(user), []) if now - t < LOGIN_LOCK_SECONDS]
+        _LOGIN_FAILURES[_login_key(user)] = recent
+        return len(recent) >= LOGIN_MAX_FAILURES
+
+
+def giris_hatali(user: str) -> None:
+    with _LOGIN_LOCK:
+        _LOGIN_FAILURES.setdefault(_login_key(user), []).append(time.time())
+
+
+def giris_basarili(user: str) -> None:
+    with _LOGIN_LOCK:
+        _LOGIN_FAILURES.pop(_login_key(user), None)
+
+
+# ---------------------------------------------------------- doktor hesapları
+def hesap_engeli(account: dict | None) -> str | None:
+    """Hesap kullanılabilir değilse doktora gösterilecek nedeni döndür."""
+    if not account:
+        return "Kullanıcı adı veya şifre hatalı."
+    if not account.get("active"):
+        return "Hesabınız kapalı. Hastane yöneticinizle görüşün."
+    if not account.get("hospital_active"):
+        return "Hastanenizin OneNotes erişimi kapalı."
+    until = (account.get("license_until") or "").strip()
+    if until:
+        try:
+            if date.fromisoformat(until[:10]) < date.today():
+                return "Hastanenizin OneNotes lisans süresi doldu."
+        except ValueError:
+            pass
+    return None
+
+
+def doktor_hesabi(user: str) -> dict | None:
+    """Veritabanındaki hesap (pasif olsa bile); yoksa None."""
+    try:
+        return db.doctor_account_get(user or "")
+    except Exception:  # noqa: BLE001 - tablo henüz yoksa hesap da yoktur
+        return None
+
+
+def doktor_bilgisi(user: str) -> dict | None:
+    """Yalnız KULLANILABİLİR doktor hesabı; pasif/lisanssız ise None."""
+    account = doktor_hesabi(user)
+    if account is None or hesap_engeli(account):
+        return None
+    return account
+
+
+def doktor_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
+    """Doktor şifresini doğrula. (hesap, hata) döndürür."""
+    user = (user or "").strip()
+    if giris_kilitli(user):
+        return None, "Çok fazla hatalı deneme. 5 dakika sonra tekrar deneyin."
+    try:
+        account = db.doctor_account_get(user, with_hash=True)
+    except Exception:  # noqa: BLE001
+        account = None
+    if not account or not sifre_dogrula(sifre, account.get("password_hash", "")):
+        giris_hatali(user)
+        return None, "Kullanıcı adı veya şifre hatalı."
+    account.pop("password_hash", None)
+    problem = hesap_engeli(account)
+    if problem:
+        return None, problem
+    giris_basarili(user)
+    return account, None
+
+
+def _doktor_tokeni_gecerli(user: str, issued_at: int) -> bool:
+    account = doktor_bilgisi(user)
+    if not account:
+        return False
+    # Şifre sıfırlanınca/hesap kapatılıp açılınca eski oturumlar düşer.
+    return issued_at >= int(account.get("tokens_valid_after") or 0)
 
 
 def _patient_accounts() -> dict[str, dict[str, str]]:
@@ -308,6 +444,8 @@ def token_bilgisi(token: str) -> dict | None:
             role = "admin"
         if (time.time() - int(ts)) >= (REMEMBER_MAX_AGE if remember else MAX_AGE):
             return None
+        if role == "doctor" and not _doktor_tokeni_gecerli(user, int(ts)):
+            return None
         return {"user": user, "role": role, "display_name": kullanici_adi(user, role)}
     except Exception:
         return None
@@ -317,20 +455,25 @@ def token_gecerli(token: str) -> bool:
     return token_bilgisi(token) is not None
 
 
-def api_giris_rolu(user: str, password: str) -> str | None:
-    """Mobil API kullanıcısını doğrula ve yetki rolünü döndür."""
+def api_girisi(user: str, password: str) -> tuple[str | None, str | None]:
+    """Kullanıcıyı doğrula: (rol, hata mesajı). Hatalı şifre sayacı bir kez artar."""
     if dogrula_giris(user, password):
-        return "admin"
-    account = doktor_bilgisi(user)
-    if account and secrets.compare_digest(password or "", account["password"]):
-        return "doctor"
+        return "admin", None
+    account, problem = doktor_girisi(user, password)
+    if account:
+        return "doctor", None
     legacy_patient_login = os.getenv("PATIENT_LEGACY_LOGIN_ENABLED", "false").strip().lower() in {
         "1", "true", "yes", "on",
     }
-    account = hasta_bilgisi(user) if legacy_patient_login else None
-    if account and secrets.compare_digest(password or "", account["password"]):
-        return "patient"
-    return None
+    patient = hasta_bilgisi(user) if legacy_patient_login else None
+    if patient and secrets.compare_digest(password or "", patient["password"]):
+        return "patient", None
+    return None, problem
+
+
+def api_giris_rolu(user: str, password: str) -> str | None:
+    """Mobil API kullanıcısını doğrula ve yetki rolünü döndür."""
+    return api_girisi(user, password)[0]
 
 
 def api_token_uret(user: str, role: str) -> str:
@@ -367,6 +510,8 @@ def api_token_bilgisi(token: str) -> dict | None:
         if role not in {"doctor", "patient", "admin"}:
             return None
         if (time.time() - int(ts)) >= MOBILE_API_MAX_AGE:
+            return None
+        if role == "doctor" and not _doktor_tokeni_gecerli(user, int(ts)):
             return None
         result = {
             "user": user,

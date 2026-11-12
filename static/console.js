@@ -1,0 +1,391 @@
+/* OneNotes Yönetim Merkezi: hastaneler, doktor hesapları, etkinlik. */
+(() => {
+  "use strict";
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const state = {hospitals: [], doctors: [], today: "", creds: []};
+
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => (
+      {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]
+    ));
+  }
+
+  function toast(text, bad = false) {
+    const el = $("#toast");
+    el.textContent = text;
+    el.classList.toggle("bad", bad);
+    el.classList.remove("hidden");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => el.classList.add("hidden"), bad ? 6000 : 3000);
+  }
+
+  async function api(path, options = {}) {
+    const init = {
+      method: options.method || "GET",
+      credentials: "same-origin",
+      headers: {"Accept": "application/json", "X-OneNotes-Console": "1"},
+    };
+    if (options.body !== undefined) {
+      init.headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(options.body);
+    }
+    const response = await fetch(path, init);
+    if (response.status === 401) {
+      location.href = "/admin/login";
+      throw new Error("Oturum sona erdi");
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.detail || `İşlem başarısız (${response.status})`);
+    return payload;
+  }
+
+  function fmtDate(value) {
+    if (!value) return "—";
+    return String(value).replace("T", " ").slice(0, 16);
+  }
+
+  function licenseBadge(h) {
+    if (!h.active) return '<span class="c-badge off">Kapalı</span>';
+    if (h.license_until && h.license_until < state.today) return '<span class="c-badge bad">Lisans bitti</span>';
+    if (h.license_until) {
+      const days = Math.round((new Date(h.license_until) - new Date(state.today)) / 86400000);
+      if (days <= 14) return `<span class="c-badge warn">${days} gün kaldı</span>`;
+    }
+    return '<span class="c-badge ok">Açık</span>';
+  }
+
+  function meter(used, limit) {
+    if (!limit) return `<div class="c-meter">${used} <span class="c-sub">/ sınırsız</span></div>`;
+    const pct = Math.min(100, Math.round((used / limit) * 100));
+    return `<div class="c-meter">${used} <span class="c-sub">/ ${limit}</span>
+      <div class="c-meter-bar"><span class="${pct >= 100 ? "full" : ""}" style="width:${pct}%"></span></div></div>`;
+  }
+
+  // ------------------------------------------------------------ çizim
+  function renderSummary(summary) {
+    $("#s-hospitals").textContent = summary.hospitals;
+    $("#s-doctors").textContent = summary.doctors;
+    $("#s-analyses").textContent = summary.month_analyses;
+    $("#s-transfers").textContent = summary.month_transfers;
+  }
+
+  function renderHospitals() {
+    const q = $("#h-q").value.trim().toLocaleLowerCase("tr-TR");
+    const rows = state.hospitals.filter((h) => !q || h.name.toLocaleLowerCase("tr-TR").includes(q));
+    $("#h-body").innerHTML = rows.length ? rows.map((h) => `
+      <tr class="${h.active ? "" : "off"}">
+        <td><div class="c-name">${esc(h.name)}</div><div class="c-sub">${esc(h.comed_web_base || "COMED adresi girilmedi")}</div></td>
+        <td>${meter(h.active_doctor_count, h.seat_limit)}</td>
+        <td>${meter(h.month_analyses, h.monthly_quota)}</td>
+        <td>${h.month_transfers}</td>
+        <td>${h.license_until ? esc(h.license_until) : '<span class="c-sub">süresiz</span>'}</td>
+        <td>${licenseBadge(h)}</td>
+        <td><div class="c-row-act">
+          <button class="mini-btn" data-act="h-edit" data-id="${h.id}"><i class="bi bi-pencil"></i> Düzenle</button>
+          <button class="mini-btn" data-act="h-doctors" data-id="${h.id}"><i class="bi bi-people"></i> Doktorlar</button>
+          <button class="mini-btn ${h.active ? "danger" : ""}" data-act="h-toggle" data-id="${h.id}">${h.active ? "Erişimi kapat" : "Erişimi aç"}</button>
+        </div></td>
+      </tr>`).join("") : '<tr><td colspan="7" class="c-empty">Henüz hastane yok. "Yeni hastane" ile başlayın.</td></tr>';
+  }
+
+  function renderDoctors() {
+    const hid = $("#d-hospital").value;
+    const q = $("#d-q").value.trim().toLocaleLowerCase("tr-TR");
+    const rows = state.doctors.filter((d) => (!hid || String(d.hospital_id) === hid)
+      && (!q || `${d.display_name} ${d.username}`.toLocaleLowerCase("tr-TR").includes(q)));
+    $("#d-body").innerHTML = rows.length ? rows.map((d) => {
+      const status = !d.active ? '<span class="c-badge off">Kapalı</span>'
+        : !d.hospital_active ? '<span class="c-badge warn">Hastane kapalı</span>'
+        : '<span class="c-badge ok">Açık</span>';
+      return `
+      <tr class="${d.active ? "" : "off"}">
+        <td><div class="c-name">${esc(d.display_name)}</div></td>
+        <td class="c-mono">${esc(d.username)}</td>
+        <td>${esc(d.hospital_name || "—")}</td>
+        <td>${fmtDate(d.last_login_at)}${d.last_login_client ? `<div class="c-sub">${esc(d.last_login_client)}</div>` : ""}</td>
+        <td>${d.month_analyses} görüşme<div class="c-sub">${d.month_transfers} aktarım</div></td>
+        <td>${d.comed_user_id ? `<span class="c-mono">#${esc(d.comed_user_id)}</span>` : '<span class="c-sub">ilk aktarımda bağlanır</span>'}</td>
+        <td>${status}</td>
+        <td><div class="c-row-act">
+          <button class="mini-btn" data-act="d-reset" data-user="${esc(d.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>
+          ${d.comed_user_id ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktor başka bir COMED hesabına geçtiyse">Kilidi kaldır</button>` : ""}
+          <button class="mini-btn ${d.active ? "danger" : ""}" data-act="d-toggle" data-user="${esc(d.username)}">${d.active ? "Kapat" : "Aç"}</button>
+        </div></td>
+      </tr>`;
+    }).join("") : '<tr><td colspan="8" class="c-empty">Bu filtrede doktor yok.</td></tr>';
+  }
+
+  function renderHospitalSelects() {
+    const options = state.hospitals.map((h) => `<option value="${h.id}">${esc(h.name)}${h.active ? "" : " (kapalı)"}</option>`).join("");
+    for (const id of ["#d-hospital", "#a-hospital"]) {
+      const select = $(id);
+      const current = select.value;
+      select.innerHTML = '<option value="">Tüm hastaneler</option>' + options;
+      select.value = current;
+    }
+    for (const select of $$(".c-hospital-select")) {
+      const current = select.value;
+      select.innerHTML = options;
+      if (current) select.value = current;
+    }
+  }
+
+  async function load() {
+    try {
+      const data = await api("/admin/api/yonetim/overview");
+      state.hospitals = data.hospitals;
+      state.doctors = data.doctors;
+      state.today = data.today;
+      renderSummary(data.summary);
+      renderHospitalSelects();
+      renderHospitals();
+      renderDoctors();
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function loadActivity() {
+    const params = new URLSearchParams({limit: "300"});
+    if ($("#a-hospital").value) params.set("hospital_id", $("#a-hospital").value);
+    if ($("#a-kind").value) params.set("kind", $("#a-kind").value);
+    try {
+      const data = await api(`/admin/api/yonetim/activity?${params}`);
+      const names = Object.fromEntries(state.hospitals.map((h) => [h.id, h.name]));
+      $("#a-body").innerHTML = data.items.length ? data.items.map((item) => {
+        let detail = item.detail || "";
+        try {
+          const parsed = JSON.parse(detail);
+          detail = Object.entries(parsed).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join(" · ");
+        } catch (_) { /* düz metin */ }
+        return `<tr>
+          <td>${fmtDate(item.at)}</td>
+          <td class="c-mono">${esc(item.actor)}</td>
+          <td>${esc(names[item.hospital_id] || "—")}</td>
+          <td>${esc(item.kind_label)}${item.target ? `<div class="c-sub">${esc(item.target)}</div>` : ""}</td>
+          <td class="c-sub">${esc(detail)}</td>
+        </tr>`;
+      }).join("") : '<tr><td colspan="5" class="c-empty">Kayıt yok.</td></tr>';
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  // ------------------------------------------------------------ şifre penceresi
+  function showCreds(items) {
+    state.creds = items;
+    $("#cred-list").innerHTML = items.map((c) => `
+      <div class="c-cred">
+        <div class="c-name">${esc(c.display_name || c.username)}${c.hospital ? ` <span class="c-sub">· ${esc(c.hospital)}</span>` : ""}</div>
+        <div>Kullanıcı adı: <code>${esc(c.username)}</code></div>
+        <div>Şifre: <code>${esc(c.password)}</code></div>
+      </div>`).join("");
+    $("#cred-csv").classList.toggle("hidden", items.length < 2);
+    $("#cred-modal").classList.remove("hidden");
+  }
+
+  function credText() {
+    return state.creds.map((c) => `${c.display_name || ""}\t${c.username}\t${c.password}`).join("\n");
+  }
+
+  $("#cred-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(credText());
+      toast("Kopyalandı");
+    } catch (_) {
+      toast("Kopyalanamadı; elle seçip kopyalayın", true);
+    }
+  });
+
+  $("#cred-csv").addEventListener("click", () => {
+    const quote = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [["Ad soyad", "Hastane", "Kullanıcı adı", "Şifre"].map(quote).join(";")]
+      .concat(state.creds.map((c) => [c.display_name, c.hospital, c.username, c.password].map(quote).join(";")));
+    const blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `onenotes-doktor-hesaplari-${state.today}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  });
+
+  $("#cred-close").addEventListener("click", () => {
+    state.creds = [];
+    $("#cred-list").innerHTML = "";
+    $("#cred-modal").classList.add("hidden");
+  });
+
+  // ------------------------------------------------------------ sekmeler
+  for (const tab of $$(".c-tab")) {
+    tab.addEventListener("click", () => {
+      for (const other of $$(".c-tab")) other.classList.toggle("active", other === tab);
+      for (const pane of $$(".c-pane")) pane.classList.toggle("hidden", pane.id !== `pane-${tab.dataset.tab}`);
+      if (tab.dataset.tab === "activity") loadActivity();
+    });
+  }
+
+  function openTab(name) {
+    $(`.c-tab[data-tab="${name}"]`).click();
+  }
+
+  // ------------------------------------------------------------ hastane formu
+  const hForm = $("#h-form");
+
+  function openHospitalForm(h = null) {
+    hForm.reset();
+    $("#h-form-title").textContent = h ? `${h.name} — düzenle` : "Yeni hastane";
+    hForm.elements.id.value = h ? h.id : "";
+    if (h) {
+      for (const key of ["name", "comed_web_base", "comed_api_base", "seat_limit", "monthly_quota", "notes"]) {
+        hForm.elements[key].value = h[key] ?? "";
+      }
+      hForm.elements.license_until.value = h.license_until || "";
+      hForm.elements.active.checked = Boolean(h.active);
+    }
+    hForm.classList.remove("hidden");
+    hForm.elements.name.focus();
+  }
+
+  $("#h-new").addEventListener("click", () => openHospitalForm());
+  $("#h-cancel").addEventListener("click", () => hForm.classList.add("hidden"));
+
+  hForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const f = hForm.elements;
+    const body = {
+      name: f.name.value, comed_web_base: f.comed_web_base.value, comed_api_base: f.comed_api_base.value,
+      seat_limit: Number(f.seat_limit.value || 0), monthly_quota: Number(f.monthly_quota.value || 0),
+      license_until: f.license_until.value || null, notes: f.notes.value, active: f.active.checked,
+    };
+    try {
+      if (f.id.value) {
+        await api(`/admin/api/yonetim/hospitals/${f.id.value}`, {method: "PUT", body});
+        toast("Hastane güncellendi");
+      } else {
+        await api("/admin/api/yonetim/hospitals", {method: "POST", body});
+        toast("Hastane eklendi");
+      }
+      hForm.classList.add("hidden");
+      await load();
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
+  $("#h-q").addEventListener("input", renderHospitals);
+
+  $("#h-body").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-act]");
+    if (!button) return;
+    const h = state.hospitals.find((item) => String(item.id) === button.dataset.id);
+    if (!h) return;
+    if (button.dataset.act === "h-edit") openHospitalForm(h);
+    if (button.dataset.act === "h-doctors") {
+      $("#d-hospital").value = String(h.id);
+      openTab("doctors");
+      renderDoctors();
+    }
+    if (button.dataset.act === "h-toggle") {
+      const verb = h.active ? "kapatılsın" : "açılsın";
+      if (!confirm(`${h.name} için OneNotes erişimi ${verb} mı?${h.active ? " Bütün doktorlarının oturumu düşer." : ""}`)) return;
+      try {
+        await api(`/admin/api/yonetim/hospitals/${h.id}`, {method: "PUT", body: {...h, active: !h.active}});
+        await load();
+      } catch (error) {
+        toast(error.message, true);
+      }
+    }
+  });
+
+  // ------------------------------------------------------------ doktor formları
+  function openForm(id) {
+    for (const other of ["#d-form", "#d-bulk"]) $(other).classList.add("hidden");
+    const form = $(id);
+    form.reset();
+    renderHospitalSelects();
+    if ($("#d-hospital").value) form.elements.hospital_id.value = $("#d-hospital").value;
+    form.classList.remove("hidden");
+  }
+
+  $("#d-new-open").addEventListener("click", () => {
+    if (!state.hospitals.length) return toast("Önce bir hastane ekleyin", true);
+    openForm("#d-form");
+  });
+  $("#d-bulk-open").addEventListener("click", () => {
+    if (!state.hospitals.length) return toast("Önce bir hastane ekleyin", true);
+    openForm("#d-bulk");
+  });
+  for (const button of $$("[data-close]")) {
+    button.addEventListener("click", () => $(`#${button.dataset.close}`).classList.add("hidden"));
+  }
+
+  $("#d-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const f = event.target.elements;
+    try {
+      const created = await api("/admin/api/yonetim/doctors", {method: "POST", body: {
+        hospital_id: Number(f.hospital_id.value), display_name: f.display_name.value,
+        username: f.username.value.trim() || null,
+      }});
+      event.target.classList.add("hidden");
+      showCreds([created]);
+      await load();
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
+  $("#d-bulk").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const f = event.target.elements;
+    try {
+      const result = await api("/admin/api/yonetim/doctors/bulk", {method: "POST", body: {
+        hospital_id: Number(f.hospital_id.value), names: f.names.value,
+      }});
+      event.target.classList.add("hidden");
+      showCreds(result.items);
+      await load();
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
+  $("#d-hospital").addEventListener("change", renderDoctors);
+  $("#d-q").addEventListener("input", renderDoctors);
+
+  $("#d-body").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-act]");
+    if (!button) return;
+    const d = state.doctors.find((item) => item.username === button.dataset.user);
+    if (!d) return;
+    const path = `/admin/api/yonetim/doctors/${encodeURIComponent(d.username)}`;
+    try {
+      if (button.dataset.act === "d-reset") {
+        if (!confirm(`${d.display_name} için yeni şifre üretilsin mi? Eski şifre ve açık oturumları geçersiz olur.`)) return;
+        const result = await api(`${path}/reset-password`, {method: "POST", body: {}});
+        showCreds([{...result, display_name: d.display_name, hospital: d.hospital_name}]);
+      }
+      if (button.dataset.act === "d-toggle") {
+        if (d.active && !confirm(`${d.display_name} hesabı kapatılsın mı? Panel, eklenti ve mobil oturumları hemen düşer.`)) return;
+        await api(`${path}/active`, {method: "POST", body: {active: !d.active}});
+        toast(d.active ? "Hesap kapatıldı" : "Hesap açıldı");
+      }
+      if (button.dataset.act === "d-unbind") {
+        if (!confirm("COMED kimlik kilidi kaldırılsın mı? Doktorun bir sonraki aktarımı yeni COMED hesabına bağlanır.")) return;
+        await api(`${path}/unbind-comed`, {method: "POST", body: {}});
+        toast("Kilit kaldırıldı");
+      }
+      await load();
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
+  $("#a-refresh").addEventListener("click", loadActivity);
+  $("#a-hospital").addEventListener("change", loadActivity);
+  $("#a-kind").addEventListener("change", loadActivity);
+
+  load();
+})();
