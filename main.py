@@ -1328,9 +1328,12 @@ async def dev_extension_version():
     """
     if os.getenv("ONENOTES_DEV") != "1":
         raise HTTPException(status_code=404, detail="Bulunamadı")
+    # Chrome'a başka bir klasör yüklüyse (geliştirme aynası) parmak izi o
+    # klasörden alınır; aksi hâlde dosyalar kopyalanmadan eklenti yenilenebilir.
+    folder = os.getenv("ONENOTES_DEV_EXTENSION_DIR") or EXTENSION_DIR
     digest = hashlib.sha1()
-    for name in sorted(os.listdir(EXTENSION_DIR)):
-        path = os.path.join(EXTENSION_DIR, name)
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
         if os.path.isfile(path) and name.endswith((".js", ".json", ".html", ".css")):
             digest.update(name.encode())
             with open(path, "rb") as handle:

@@ -367,6 +367,7 @@
      sirasinda hangi alanin islendigini anlik gorur; detayli gunluk yine
      balona tiklayinca acilir. Son adimda mesaj kalici kalir. */
   const BRIDGE_FINAL_TEXT = "Aktarım bitti · Genel doktor kontrolü gerekli";
+  const API_FINAL_HINT = " · Kartı kontrol edin; kayıt ve imza sizde";
 
   function renderBridgeCaption(box, text, state) {
     const orb = box.querySelector("[data-onenotes-log-orb]");
@@ -376,7 +377,7 @@
     // Ekran doldurma yolunun son mesajı BRIDGE_FINAL_TEXT ile, API yolununki
     // "Aktarım bitti · 15 kayıt …" ile başlıyor; ikisi de son mesajdır ve
     // balon açık kalmalı (eskiden API mesajı tanınmayıp 6 sn sonra kapanıyordu).
-    const API_HINT = " · Kartı yenileyip kontrol edin; imza sizde";
+    const API_HINT = API_FINAL_HINT;
     const isApiFinal = String(text).startsWith("Aktarım bitti") && String(text).includes(API_HINT);
     const isFinal = String(text).startsWith(BRIDGE_FINAL_TEXT) || isApiFinal;
     // Uzun baglam metni tek satirda kalmali.
@@ -389,7 +390,7 @@
     orb.querySelector("[data-onenotes-caption-text]").textContent =
       isFinal ? `Aktarım bitti${olcum}` : text;
     orb.querySelector("[data-onenotes-caption-sub]").textContent = isFinal
-      ? (isApiFinal ? "Kartı yenileyip kontrol edin; imza sizde" : "Lütfen kontrol edip Kaydet ve İmzala")
+      ? (isApiFinal ? API_FINAL_HINT.slice(3) : "Lütfen kontrol edip Kaydet ve İmzala")
       : (context.length > 54 ? `${context.slice(0, 53)}…` : context);
     orb.dataset.live = panelOpen ? "0" : "1";
 
@@ -3286,8 +3287,11 @@
         pending = {};
         if (step.done) {
           const seconds = Math.round((Date.now() - startedAt) / 1000);
-          bridgeStatus(`${step.message} · ${seconds} sn · Kartı yenileyip kontrol edin; imza sizde`,
-            step.failed ? "bad" : "ok");
+          const finalText = `${step.message} · ${seconds} sn${API_FINAL_HINT}`;
+          const finalState = step.failed ? "bad" : "ok";
+          logApiReport(step.report);
+          bridgeStatus(finalText, finalState);
+          scheduleCardRefresh(transfer, finalText, finalState);
           return;
         }
         bridgeStatus(`${step.message || "COMED'e aktarılıyor"} · ${round}. adım`);
@@ -3311,6 +3315,62 @@
     } finally {
       busy = false;
     }
+  }
+
+  /* Aktarım raporu balonun günlüğüne satır satır yazılır: doktor neyin
+     eklendiğini, neyin zaten var olduğunu, neyin kendisine bırakıldığını görür. */
+  const REPORT_STATES = {
+    "eklendi": "ok", "oluşturuldu": "ok", "güncellendi": "ok", "mevcut": "ok",
+    "atlandı": "bad", "hata": "bad",
+  };
+  const REPORT_VERBS = {"mevcut": "zaten vardı", "atlandı": "doktora bırakıldı"};
+
+  function logApiReport(report) {
+    const items = Array.isArray(report?.items) ? report.items : [];
+    if (!items.length) return;
+    const logs = bridgeLogs();
+    const time = new Date().toLocaleTimeString("tr-TR", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+    const context = bridgeContext();
+    for (const item of items) {
+      const verb = REPORT_VERBS[item.status] || item.status || "";
+      const detail = item.detail ? ` (${String(item.detail).slice(0, 140)})` : "";
+      logs.push({
+        text: `${item.section}: ${item.item} ${verb}${detail}`,
+        state: REPORT_STATES[item.status] || "idle", context, time,
+      });
+    }
+    sessionStorage.setItem(BRIDGE_LOG_KEY, JSON.stringify(logs.slice(-120)));
+  }
+
+  /* Aktarım COMED'e API ile yazar; açık ekran bunu kendiliğinden göstermez.
+     Kart, aktarımın hastasıysa kısa bir bekleyişten sonra yenilenir ve balon
+     yenilemeden sonra aynı son mesajı göstermeye devam eder. COMED'in
+     "kaydedilmemiş değişiklik" uyarısı yalnız bu tek yenilemede bastırılır. */
+  const CARD_REFRESH_NOTE_KEY = "onenotes_card_refresh_note_v1";
+  const CARD_REFRESH_DELAY_MS = 1800;
+
+  function scheduleCardRefresh(transfer, finalText, finalState) {
+    const match = location.pathname.match(CARD_RE);
+    if (!match || String(match[1]) !== String(transfer.visit_id || "")) return;
+    bridgeStatus("Kart yenileniyor; aktarılanlar ekranda görünecek", "ok");
+    renderBridgeStatus(finalText, finalState);
+    sessionStorage.setItem(CARD_REFRESH_NOTE_KEY, JSON.stringify({
+      text: finalText, state: finalState, at: Date.now(),
+    }));
+    setTimeout(() => {
+      sessionStorage.setItem(SUPPRESS_RELOAD_PROMPT_KEY, String(Date.now()));
+      location.reload();
+    }, CARD_REFRESH_DELAY_MS);
+  }
+
+  function finishCardRefresh() {
+    let note = null;
+    try { note = JSON.parse(sessionStorage.getItem(CARD_REFRESH_NOTE_KEY) || "null"); } catch (_) {}
+    sessionStorage.removeItem(CARD_REFRESH_NOTE_KEY);
+    if (!note || Date.now() - Number(note.at || 0) > 60000) return false;
+    bridgeStatus("Kart yenilendi · COMED'deki son hâl ekranda", "ok");
+    renderBridgeStatus(note.text, note.state);
+    return true;
   }
 
   async function pollTransfer() {
@@ -3545,7 +3605,7 @@
     if (last) renderBridgeStatus(last.text, last.state);
     else ensureBridgeBox();
   }
-  ensureBridgeVisible();
+  if (!finishCardRefresh()) ensureBridgeVisible();
 
   setTimeout(monitorTick, 1500);
   monitorTimer = setInterval(monitorTick, 5000);
