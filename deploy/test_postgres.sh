@@ -1,6 +1,8 @@
 #!/bin/bash
 # Tüm test paketini sunucudaki PostgreSQL'e karşı çalıştırır.
 # Asıl veritabanına dokunmaz: geçici onenotes_test veritabanı açılıp silinir.
+# Çalıştırma: sudo bash deploy/test_postgres.sh (docker yetkisi gerekir).
+# pytest uygulama imajında yok; yalnız geçici test kabına kurulur.
 set -uo pipefail
 cd /opt/onenotes/app
 set -a; . ./.env; set +a
@@ -15,9 +17,9 @@ until docker compose exec -T db pg_isready -U onenotes -d onenotes >/dev/null 2>
 # .env gizlenir ki testler gerçek anahtarlarla çalışmasın.
 docker run --rm --network onenotes_default \
   -v "$PWD":/src:ro -v /dev/null:/src/.env:ro -w /src \
-  -e PYTHONDONTWRITEBYTECODE=1 \
+  -e PYTHONDONTWRITEBYTECODE=1 -e PIP_DISABLE_PIP_VERSION_CHECK=1 -e HOME=/tmp \
   -e DATABASE_URL="postgresql://onenotes:${POSTGRES_PASSWORD}@db:5432/onenotes_test" \
-  onenotes-app:latest python scripts/run_tests_postgres.py
+  onenotes-app:latest sh -c "pip install -q --user pytest >/dev/null 2>&1; python scripts/run_tests_postgres.py"
 status=$?
 
 "${PSQL[@]}" -c "DROP DATABASE IF EXISTS onenotes_test"
