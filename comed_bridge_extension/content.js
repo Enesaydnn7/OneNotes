@@ -707,6 +707,17 @@
     );
   }
 
+  /* ---- v4: COMED API ile aktarım (ekrana tıklama yok) ----
+     Sunucu her turda "şu COMED uçlarını şu gövdelerle çağır" listesini
+     verir. Çağrıyı page_trace.js'teki yürütücü, COMED sayfasının içinden
+     doktorun açık oturumuyla yapar; oturum başlıkları bu betiğe bile gelmez.
+     Bu betik yalnız kuryedir: kararların hepsi sunucuda (comed_api.py). */
+  const EXEC_SOURCE = "onenotes-comed-exec-v4";
+  const EXEC_RESULT_SOURCE = "onenotes-comed-exec-result-v4";
+  // Özgeçmiş kalemleri COMED'e tek tek ve sırayla gittiği için tur sayısı
+  // kalem sayısıyla artar (demo: 12 tur). Bu yalnız sonsuz döngü sigortası.
+  const API_MAX_ROUNDS = 60;
+
   function comedCall(path, body) {
     return new Promise((resolve) => {
       const id = `x${Date.now()}${Math.random().toString(36).slice(2)}`;

@@ -82,5 +82,51 @@ class ExtensionSyntaxTests(unittest.TestCase):
         )
 
 
+class ExtensionConstantTests(unittest.TestCase):
+    """Kullanılan her BÜYÜK_HARF sabit aynı dosyada (ya da config.js'te) tanımlı olmalı.
+
+    12 Kasım 2026: ekran doldurma kodu çıkarılırken API_MAX_ROUNDS ve
+    EXEC_SOURCE da silindi; sözdizimi geçerliydi ama aktarım ilk adımda
+    "API_MAX_ROUNDS is not defined" ile düştü. esprima bunu yakalamaz.
+    """
+
+    # Düzenli ifade içindeki kelimeler (/^(GET|POST)$/, /COMED/) sabit değildir.
+    GLOBALS = {"JSON", "URL", "NaN", "COMED", "HTTP", "GET", "POST", "PUT", "PATCH", "DELETE"}
+
+    @staticmethod
+    def _code_only(source: str) -> str:
+        """Yorumları ve dize içeriklerini at (sırayla tarayarak; "/*" bir dizede olabilir)."""
+        out, i, n = [], 0, len(source)
+        while i < n:
+            ch, nxt = source[i], source[i + 1] if i + 1 < n else ""
+            if ch == "/" and nxt == "/":
+                i = source.find("\n", i)
+                i = n if i == -1 else i
+            elif ch == "/" and nxt == "*":
+                end = source.find("*/", i + 2)
+                i = n if end == -1 else end + 2
+            elif ch in "\"'`":
+                j = i + 1
+                while j < n and source[j] != ch:
+                    j += 2 if source[j] == "\\" else 1
+                out.append(ch + ch)
+                i = j + 1
+            else:
+                out.append(ch)
+                i += 1
+        return "".join(out)
+
+    def test_every_constant_is_declared(self):
+        config = (EXTENSION / "config.js").read_text(encoding="utf-8")
+        shared = set(re.findall(r"\bconst\s+([A-Z][A-Z0-9_]+)\s*=", config))
+        for name in ("content.js", "background.js", "page_trace.js", "popup.js", "doctor_bridge.js"):
+            code = self._code_only((EXTENSION / name).read_text(encoding="utf-8"))
+            declared = set(re.findall(r"\b(?:const|let|var)\s+([A-Z][A-Z0-9_]+)\b", code))
+            used = set(re.findall(r"(?<![.\w])([A-Z][A-Z0-9_]{2,})(?![\w(])", code))
+            missing = sorted(used - declared - shared - self.GLOBALS)
+            with self.subTest(file=name):
+                self.assertEqual(missing, [], f"{name} tanımsız sabit kullanıyor: {missing}")
+
+
 if __name__ == "__main__":
     unittest.main()
