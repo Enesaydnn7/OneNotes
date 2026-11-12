@@ -33,7 +33,7 @@ Hekimin onayladığı klinik görüşme taslağını, hekimin kendi açık hasta
 **storage izni gerekçesi:**
 
 ```
-Hekimin OneNotes hesap bağlantısını ve form doldurma hızı tercihini tarayıcıda saklamak için.
+Hekimin OneNotes hesap bağlantısını (oturum anahtarını) tarayıcıda saklamak için.
 ```
 
 **tabs izni gerekçesi:**
@@ -42,10 +42,22 @@ Hekimin OneNotes hesap bağlantısını ve form doldurma hızı tercihini taray�
 Aktarımın yalnızca hekimin açık hasta kartı sekmesinde yapılması ve doğru sekmeyi bulmak için.
 ```
 
+**scripting izni gerekçesi:**
+
+```
+Hekimin hastane bilgi sistemi sekmesi eklenti güncellendikten sonra yenilenmeden çalışmaya devam etsin diye, eklentinin kendi betiğini o sekmeye yeniden yüklemek için. Uzaktan kod çalıştırılmaz; yalnızca paket içindeki dosyalar kullanılır.
+```
+
+**alarms izni gerekçesi:**
+
+```
+Açık hastane bilgi sistemi sekmesinde eklenti bağlantısının canlı olduğunu yarım dakikada bir kontrol etmek için.
+```
+
 **Host permission (site erişimi) gerekçesi:**
 
 ```
-Taslağı aktarmak için hastane bilgi sistemi sayfalarına, taslağı almak için OneNotes sunucusuna erişir. Başka hiçbir siteye erişmez.
+Taslağı aktarmak için yalnızca MLP hastane bilgi sistemi sayfalarına (*.comed.mlpcare.com), taslağı almak için OneNotes sunucusuna (comed.onenotes.ai) erişir. Başka hiçbir siteye erişmez.
 ```
 
 **Remote code (uzaktan kod):** "No, I am not using remote code" seç.
