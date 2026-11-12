@@ -132,11 +132,12 @@ def _require_quota(username: str) -> None:
 
 
 def _without_vendor(record: dict | None) -> dict | None:
-    """Doktora/hastaya giden kayıttan hangi yapay zekâ servisinin, kaç token ve
-    ne maliyetle kullanıldığını çıkar. Bu bilgi yalnız yönetici panelinde durur."""
+    """Doktora/hastaya giden kayıttan yalnız yöneticinin göreceklerini çıkar:
+    hangi yapay zekâ servisinin, kaç token ve ne maliyetle kullanıldığı (usage)
+    ve hastane yönetimine hazırlanan rapor (yonetim)."""
     if record is None:
         return None
-    return {key: value for key, value in record.items() if key != "usage"}
+    return {key: value for key, value in record.items() if key not in {"usage", "yonetim"}}
 
 
 def _doctor_hospital_public(username: str) -> dict:
@@ -1523,6 +1524,9 @@ async def doctor_pdf_report(kid: int, rec: str, request: Request):
     if not record:
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
     rec = _admin_report_type(rec)
+    if rec == "yonetim":
+        # Yönetim raporu doktora açık değil (12 Kasım 2026 kararı).
+        raise HTTPException(status_code=404, detail="Rapor bulunamadı")
     try:
         content, filename = pdf_report.build_pdf(rec, record[rec])
     except Exception as e:  # noqa: BLE001
@@ -1563,14 +1567,37 @@ async def admin_logout():
     return resp
 
 
+def _with_doctor_and_hospital(kayitlar: list[dict]) -> list[dict]:
+    """Yönetici listesinde her kaydın doktoru ve hastanesi görünsün (süzmek için)."""
+    accounts = {a["username"]: a for a in db.doctor_account_list()}
+    out = []
+    for item in kayitlar:
+        doctor_user = item.get("assigned_doctor_user") or item.get("owner_user") or ""
+        account = accounts.get(doctor_user)
+        out.append({
+            **item,
+            "doctor_user": doctor_user if account else "",
+            "doctor_name": (account or {}).get("display_name") or "",
+            "hospital_id": (account or {}).get("hospital_id") or "",
+            "hospital_name": (account or {}).get("hospital_name") or "",
+        })
+    return out
+
+
 @app.get("/admin", response_class=HTMLResponse)
 async def admin(request: Request):
     session = web_session(request)
     if not session or session.get("role") != "admin":
         return RedirectResponse("/admin/login", status_code=303)
+    kayitlar = _with_doctor_and_hospital(db.liste())
+    hospitals = sorted({(k["hospital_id"], k["hospital_name"]) for k in kayitlar if k["hospital_name"]},
+                       key=lambda item: item[1])
+    doctors = sorted({(k["doctor_user"], k["doctor_name"]) for k in kayitlar if k["doctor_user"]},
+                     key=lambda item: item[1])
     return templates.TemplateResponse(
         request, "admin.html",
-        {"kayitlar": db.liste(), "stat": db.istatistik(), "user": auth.ADMIN_USER,
+        {"kayitlar": kayitlar, "filter_hospitals": hospitals, "filter_doctors": doctors,
+         "stat": db.istatistik(), "user": auth.ADMIN_USER,
          "provider": config.label(), "version": config.APP_VERSION,
          "db_backend": "postgres" if db.DATABASE_URL else "sqlite"},
     )

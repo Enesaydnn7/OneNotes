@@ -362,7 +362,7 @@ function drawDetail(id, sekme) {
     </div>` : "";
 
   const tabs = [["doktor", "AI epikriz", "file-medical"], ["comed", "COMED taslağı", "send-check"],
-                ["hasta", "Hasta özeti", "person-heart"], ["yonetim", "Yönetim raporu", "shield-check"],
+                ["hasta", "Hasta özeti", "person-heart"],
                 ["transkript", "Görüşme metni", "chat-left-text"]];
   const patient = linkedPatient(k) || {};
   const transfer = k.comed_transfer || {};
@@ -401,7 +401,7 @@ function drawDetail(id, sekme) {
     <div class="det-tabs">
       ${tabs.map(([key, lbl, ic]) => `<button class="det-tab ${key === sekme ? "active" : ""}" data-tab="${key}" data-rid="${id}"><i class="bi bi-${ic}"></i> ${lbl}</button>`).join("")}
     </div>
-    ${["doktor", "hasta", "yonetim"].includes(sekme) ? `<div class="det-pdf">
+    ${["doktor", "hasta"].includes(sekme) ? `<div class="det-pdf">
        <button class="mini-btn pdf" data-pdf="${sekme}" data-rid="${id}"><i class="bi bi-file-earmark-pdf"></i> Bu raporu PDF indir</button>
      </div>` : ""}
     <div class="det-body">${bodyHTML(k, sekme)}</div>`;
@@ -425,7 +425,7 @@ async function indirPdf(btn) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = ({hasta: "hasta_ozeti", doktor: "epikriz", yonetim: "yonetim_raporu"}[rec] || "rapor") + `_${id}.pdf`;
+    a.download = ({hasta: "hasta_ozeti", doktor: "epikriz"}[rec] || "rapor") + `_${id}.pdf`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (e) { toast("PDF indirilemedi: " + e.message, true); }

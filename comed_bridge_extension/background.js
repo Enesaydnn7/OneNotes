@@ -72,6 +72,63 @@ async function sessionRemove(key) {
   await chrome.storage.session.remove(key);
 }
 
+/* "Siteden çıkılsın mı?" uyarısını bu tek yönlendirme için bastır.
+   Bayrak doğrudan sayfaya yazılır (sessionStorage, page_trace.js okur); içerik
+   betiğine mesaja güvenilmez: eklenti yeni yenilendiyse sekmedeki eski kopya
+   sahipsizdir ve mesaj hiç ulaşmaz (12 Kasım canlı testinde uyarı böyle çıktı). */
+const SUPPRESS_RELOAD_PROMPT_KEY = "onenotes-comed-suppress-reload-prompt-once";
+
+// Arka plandaki (dondurulmuş) sekmede executeScript hiç dönmeyebiliyor;
+// beklemeyi sınırla ki bir sekme diğerlerini de kilitlemesin.
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} ${ms / 1000} sn'de dönmedi`)), ms)),
+  ]);
+}
+
+async function suppressUnloadPrompt(tabId) {
+  try {
+    await withTimeout(chrome.scripting.executeScript({
+      target: {tabId},
+      func: (key) => { try { sessionStorage.setItem(key, String(Date.now())); } catch (_) {} },
+      args: [SUPPRESS_RELOAD_PROMPT_KEY],
+      injectImmediately: true,
+    }), 2500, "uyarı bastırma");
+    return;
+  } catch (_) {
+    // Sekme donmuş ya da erişilemiyorsa içerik betiğine mesajla dene.
+  }
+  await chrome.tabs
+    .sendMessage(tabId, {type: "onenotes-suppress-unload-prompt"})
+    .catch(() => {});
+}
+
+/* Doktor panelindeki balon için: eklenti bağlı mı, COMED sekmesi açık ve
+   köprü canlı mı? Kalp atışı content.js'in sayfaya yazdığı zaman damgası. */
+async function bridgeStatusSummary() {
+  const {token, displayName, username} = await chrome.storage.local.get(["token", "displayName", "username"]);
+  const tabs = (await chrome.tabs.query({})).filter((tab) => isComedUrl(tab.url));
+  let alive = false;
+  for (const tab of tabs) {
+    try {
+      const [probe] = await withTimeout(chrome.scripting.executeScript({
+        target: {tabId: tab.id},
+        func: () => Number(document.documentElement.getAttribute("data-onenotes-content-beat") || 0),
+      }), 1500, "kalp atışı");
+      if (Date.now() - Number(probe?.result || 0) < 90000) alive = true;
+    } catch (_) {
+      // Donmuş sekme: bir sonraki yoklamada tekrar bakılır.
+    }
+  }
+  return {
+    linked: Boolean(token),
+    displayName: displayName || username || "",
+    comedOpen: tabs.length > 0,
+    comedAlive: alive,
+  };
+}
+
 async function openComedTarget(rawUrl, sender) {
   const target = parsedUrl(rawUrl);
   if (!target || !isComedUrl(target.href)) {
@@ -101,9 +158,7 @@ async function openComedTarget(rawUrl, sender) {
          kutusunu aciyor ve doktor her aktarimda onunla ugrasiyordu. Sekmeyi
          yonlendirmeden ONCE content.js'e haber verip bu tek cikisi
          sessizlestiriyoruz (page_trace.js'teki dinleyici halleder). */
-      await chrome.tabs
-        .sendMessage(tab.id, {type: "onenotes-suppress-unload-prompt"})
-        .catch(() => {});
+      await suppressUnloadPrompt(tab.id);
     }
     selected = await chrome.tabs.update(tab.id, {
       active: true,
@@ -238,12 +293,6 @@ async function ensureComedScripts() {
     return;
   }
   devLog(`ensureComedScripts: ${tabs.length} COMED sekmesi`);
-  // Arka plandaki (dondurulmuş) sekmede executeScript hiç dönmeyebiliyor;
-  // beklemeyi sınırla ki bir sekme diğerlerini de kilitlemesin.
-  const withTimeout = (promise, ms, label) => Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} ${ms / 1000} sn'de dönmedi`)), ms)),
-  ]);
   for (const tab of tabs) {
     // Canlılık mesaja cevapla değil kalp atışıyla ölçülür: eklenti
     // yenilenince durmuş eski kopyanın dinleyicisi hâlâ cevap verebiliyordu.
@@ -313,6 +362,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       username: message.username || "",
       displayName: message.displayName || message.username || "",
     }).then(() => sendResponse({ok: true}));
+    return true;
+  }
+  if (message?.type === "onenotes-status") {
+    bridgeStatusSummary()
+      .then((data) => sendResponse({ok: true, ...data}))
+      .catch((error) => sendResponse({ok: false, error: error.message}));
     return true;
   }
   if (message?.type === "onenotes-open-comed") {

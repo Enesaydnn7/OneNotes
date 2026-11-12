@@ -64,3 +64,6 @@
   .c-tabs{overflow-x:auto}
   .admin-tools{flex-direction:column;align-items:stretch}
 }
+
+.c-refresh{margin-left:auto;display:flex;align-items:center;gap:10px;padding-bottom:6px}
+.c-refresh small{color:var(--muted);font-size:12px}

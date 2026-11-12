@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OneNotes v4 API (test)",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "description": "OneNotes klinik görüşme taslaklarını hekimin açık hastane bilgi sistemi oturumuna aktarır; kayıt ve imza hekimdedir.",
   "icons": {
     "16": "icons/icon16.png",

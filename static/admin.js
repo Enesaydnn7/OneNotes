@@ -4,17 +4,27 @@ const cache = {};   // id -> kayıt
 
 /* ---------- arama ---------- */
 const q = document.getElementById("q");
-if (q) q.addEventListener("input", () => {
-  const t = q.value.trim().toLowerCase();
+const fHospital = document.getElementById("f-hospital");
+const fDoctor = document.getElementById("f-doctor");
+
+function süz() {
+  const t = (q?.value || "").trim().toLocaleLowerCase("tr-TR");
+  const hastane = fHospital?.value || "";
+  const doktor = fDoctor?.value || "";
   let görünen = 0;
   document.querySelectorAll(".rec-item").forEach(it => {
-    const ok = !t || (it.dataset.search || "").includes(t);
+    const ok = (!t || (it.dataset.search || "").includes(t))
+      && (!hastane || it.dataset.hospital === hastane)
+      && (!doktor || it.dataset.doctor === doktor);
     it.classList.toggle("hidden", !ok);
     if (ok) görünen++;
   });
   const bos = document.getElementById("bos-arama");
   if (bos) bos.classList.toggle("hidden", görünen !== 0);
-});
+}
+if (q) q.addEventListener("input", süz);
+if (fHospital) fHospital.addEventListener("change", süz);
+if (fDoctor) fDoctor.addEventListener("change", süz);
 
 /* ---------- satır butonları ---------- */
 document.addEventListener("click", (e) => {

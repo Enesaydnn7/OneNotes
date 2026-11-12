@@ -43,6 +43,14 @@
         <i class="bi bi-search"></i>
         <input id="q" type="text" placeholder="Kayıtlarda ara (tanı, şikayet, kayıt no)...">
       </div>
+      <select id="f-hospital" class="rec-filter" aria-label="Hastaneye göre süz">
+        <option value="">Tüm hastaneler</option>
+        {% for hid, name in filter_hospitals %}<option value="{{ hid }}">{{ name }}</option>{% endfor %}
+      </select>
+      <select id="f-doctor" class="rec-filter" aria-label="Doktora göre süz">
+        <option value="">Tüm doktorlar</option>
+        {% for username, name in filter_doctors %}<option value="{{ username }}">{{ name }}</option>{% endfor %}
+      </select>
       <button class="btn-ghost" onclick="location.reload()"><i class="bi bi-arrow-clockwise"></i> Yenile</button>
     </div>
 
@@ -53,11 +61,13 @@
 
     <div id="rec-list">
       {% for k in kayitlar %}
-      <div class="rec-item" data-id="{{ k.id }}" data-search="{{ (k.ozet ~ ' ' ~ k.id) | lower }}">
+      <div class="rec-item" data-id="{{ k.id }}" data-hospital="{{ k.hospital_id }}" data-doctor="{{ k.doctor_user }}"
+           data-search="{{ (k.ozet ~ ' ' ~ k.id ~ ' ' ~ k.doctor_name ~ ' ' ~ k.hospital_name) | lower }}">
         <div class="rec-row">
           <span class="rec-no">#{{ k.id }}</span>
           <span class="rec-date">{{ k.olusturma.replace("T", " ") }}</span>
-          <span class="rec-ozet" title="{{ k.ozet }}">{{ k.ozet or "—" }}</span>
+          <span class="rec-ozet" title="{{ k.ozet }}"><span class="rec-ozet-text">{{ k.ozet or "—" }}</span>
+            <small class="rec-who"><i class="bi bi-person-badge"></i> {{ k.doctor_name or "Doktor atanmamış" }}{% if k.hospital_name %} · <i class="bi bi-hospital"></i> {{ k.hospital_name }}{% endif %}</small></span>
           <span class="rec-audio">
             {% if k.ses_var %}<span class="badge-ses"><i class="bi bi-volume-up"></i> var</span>
             {% else %}<span class="badge-none">yok</span>{% endif %}

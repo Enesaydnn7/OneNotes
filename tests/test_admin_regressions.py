@@ -80,8 +80,10 @@ class BrowserStateRegressionTests(unittest.TestCase):
         )
         self.assertIn("/static/admin.css", html)
         # Sekmeler yonetici panelindeki gibi detay icinde uretilir.
-        for tab in ("doktor", "hasta", "yonetim", "comed", "transkript"):
+        for tab in ("doktor", "hasta", "comed", "transkript"):
             self.assertIn(f'"{tab}"', js)
+        # Yönetim raporu doktora gösterilmez (12 Kasım 2026).
+        self.assertNotIn('"yonetim"', js)
         self.assertIn("bodyHTML(k, sekme)", js)
         self.assertIn("prepareAudioTimeline(slot)", js)
         self.assertIn("/doctor/audio/", js)

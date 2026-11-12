@@ -91,9 +91,102 @@
     }
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", linkExtensionToPanelDoctor, {once: true});
-  } else {
+
+  /* ---- Doktor panelinde de balon: eklenti ve COMED bağlantısı ----
+     Doktor panelde eklentinin çalıştığını, hangi hesapla bağlı olduğunu ve
+     COMED sekmesinin açık olup olmadığını görür. */
+  const LOGO = '<svg viewBox="0 0 100 100" width="30" height="30" aria-hidden="true">'
+    + '<rect x="15" y="18" width="70" height="52" rx="16" fill="#fff"/>'
+    + '<path d="M27 64 L24 84 L47 68 Z" fill="#fff"/><g fill="#017e7d">'
+    + '<rect x="30.5" y="39" width="6" height="10" rx="3"/><rect x="40.5" y="33" width="6" height="22" rx="3"/>'
+    + '<rect x="50.5" y="29" width="6" height="30" rx="3"/><rect x="60.5" y="35" width="6" height="18" rx="3"/>'
+    + '<rect x="70.5" y="40" width="6" height="8" rx="3"/></g></svg>';
+  let lastState = "";
+  let hideTimer = null;
+
+  function balloon() {
+    let box = document.getElementById("onenotes-panel-bridge");
+    if (box) return box;
+    box = document.createElement("div");
+    box.id = "onenotes-panel-bridge";
+    box.innerHTML = `<style>
+      #onenotes-panel-bridge{position:fixed;right:20px;bottom:24px;z-index:2147483647;font:600 12px system-ui}
+      #onenotes-panel-bridge button{height:52px;min-width:52px;max-width:52px;padding:0;border:0;border-radius:26px;color:#fff;display:flex;align-items:center;overflow:hidden;cursor:default;box-shadow:0 10px 28px #082c3855;transition:max-width .26s cubic-bezier(.22,1,.36,1),background .2s ease}
+      #onenotes-panel-bridge button:hover,#onenotes-panel-bridge button[data-live="1"]{max-width:380px}
+      #onenotes-panel-bridge [data-mark]{width:52px;min-width:52px;display:grid;place-items:center}
+      #onenotes-panel-bridge [data-label]{display:flex;flex-direction:column;align-items:flex-start;padding-right:18px;white-space:nowrap;text-align:left}
+      #onenotes-panel-bridge [data-label] b{font:800 13px system-ui}
+      #onenotes-panel-bridge [data-label] i{font:600 11px system-ui;font-style:normal;opacity:.85}
+    </style><button type="button" aria-live="polite"><span data-mark>${LOGO}</span><span data-label><b></b><i></i></span></button>`;
+    document.body.appendChild(box);
+    return box;
+  }
+
+  function paint(status) {
+    const button = balloon().querySelector("button");
+    let title;
+    let sub;
+    let tone;
+    if (!status?.ok) {
+      title = "OneNotes eklentisine ulaşılamadı";
+      sub = "Sayfayı yenileyin";
+      tone = "bad";
+    } else if (!status.linked) {
+      title = "Eklentiye giriş yapın";
+      sub = "Eklenti simgesinden OneNotes kullanıcı adı ve şifrenizle";
+      tone = "bad";
+    } else if (status.comedAlive) {
+      title = "OneNotes bağlı · COMED açık";
+      sub = `${status.displayName || "Doktor"} · iş listesi eşitleniyor`;
+      tone = "ok";
+    } else {
+      title = "OneNotes bağlı";
+      sub = status.comedOpen ? "COMED sekmesini yenileyin" : "COMED'i açın, iş listeniz buraya düşsün";
+      tone = "wait";
+    }
+    button.style.background = tone === "bad"
+      ? "linear-gradient(135deg,#d2514a,#a62b26)"
+      : tone === "wait" ? "linear-gradient(135deg,#d08a1d,#a8660b)"
+        : "linear-gradient(135deg,#019593,#016564)";
+    button.querySelector("b").textContent = title;
+    button.querySelector("i").textContent = sub;
+    button.title = `${title} — ${sub}`;
+    const state = `${tone}|${title}|${sub}`;
+    if (state !== lastState) {
+      // Durum değişince birkaç saniye açık göster, sonra simgeye küçül.
+      lastState = state;
+      button.dataset.live = "1";
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => { button.dataset.live = "0"; }, tone === "ok" ? 6000 : 15000);
+    }
+  }
+
+  function refreshStatus() {
+    if (!location.pathname.startsWith("/doctor") || location.pathname.startsWith("/doctor/login")) return;
+    try {
+      chrome.runtime.sendMessage({type: "onenotes-status"}, (response) => {
+        void chrome.runtime.lastError;
+        paint(response);
+      });
+    } catch (_) {
+      paint(null);
+    }
+  }
+
+  function startBalloon() {
+    refreshStatus();
+    setInterval(refreshStatus, 10000);
+  }
+
+  function start() {
     linkExtensionToPanelDoctor();
+    // Bağlama isteği önce gitsin, sonra durum okunsun.
+    setTimeout(startBalloon, 600);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, {once: true});
+  } else {
+    start();
   }
 })();

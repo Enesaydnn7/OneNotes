@@ -93,3 +93,9 @@
 }
 .pill-out{text-decoration:none;background:rgba(214,69,69,.18);color:#ffb4b4}
 .pill-out:hover{background:rgba(214,69,69,.3);color:#fff}
+
+/* doktor / hastane satırı ve süzgeçler */
+.rec-ozet{display:flex;flex-direction:column;gap:2px;white-space:normal}
+.rec-ozet-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-who{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-filter{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:14px;background:#fff;color:var(--text);max-width:240px}

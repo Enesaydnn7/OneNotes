@@ -139,9 +139,11 @@
       state.doctors = data.doctors;
       state.today = data.today;
       renderSummary(data.summary);
+      // Açık bir form varken seçimleri silmemek için yalnız tablolar çizilir.
       renderHospitalSelects();
       renderHospitals();
       renderDoctors();
+      $("#c-updated").textContent = `Son güncelleme ${new Date().toLocaleTimeString("tr-TR")}`;
     } catch (error) {
       toast(error.message, true);
     }
@@ -386,6 +388,16 @@
   $("#a-refresh").addEventListener("click", loadActivity);
   $("#a-hospital").addEventListener("change", loadActivity);
   $("#a-kind").addEventListener("change", loadActivity);
+
+  // Kendiliğinden yenileme: görüşme ve aktarımlar sayfa açıkken de görünsün.
+  async function refreshAll() {
+    await load();
+    if (!$("#pane-activity").classList.contains("hidden")) await loadActivity();
+  }
+  $("#c-refresh").addEventListener("click", refreshAll);
+  setInterval(() => {
+    if (document.visibilityState === "visible") refreshAll();
+  }, 20000);
 
   load();
 })();

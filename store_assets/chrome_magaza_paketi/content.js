@@ -1083,6 +1083,34 @@
   }
   if (!finishCardRefresh()) ensureBridgeVisible();
 
+  /* Sayfa açılınca balon birkaç saniye bağlantıyı söyler: doktor eklentinin
+     çalıştığını ve hangi OneNotes hesabıyla bağlı olduğunu görür. */
+  function announceConnection() {
+    try {
+      chrome.storage.local.get(["token", "displayName", "username"], (saved) => {
+        if (chrome.runtime.lastError || busy) return;
+        const box = ensureBridgeBox();
+        const orb = box.querySelector("[data-onenotes-log-orb]");
+        if (!orb || orb.dataset.live === "1") return;
+        const linked = Boolean(saved?.token);
+        orb.querySelector("[data-onenotes-caption-text]").textContent =
+          linked ? "OneNotes bağlı" : "OneNotes'a giriş yapın";
+        orb.querySelector("[data-onenotes-caption-sub]").textContent = linked
+          ? `${saved.displayName || saved.username || "Doktor"} · iş listesi eşitleniyor`
+          : "Eklenti simgesinden kullanıcı adı ve şifrenizle girin";
+        orb.style.background = linked
+          ? "linear-gradient(135deg,#019593,#016564)"
+          : "linear-gradient(135deg,#d2514a,#a62b26)";
+        orb.dataset.live = "1";
+        clearTimeout(captionTimer);
+        captionTimer = setTimeout(() => { orb.dataset.live = "0"; }, 6000);
+      });
+    } catch (_) {
+      // Eklenti yenilendiyse bu kopya sahipsizdir; yenisi kendi duyurusunu yapar.
+    }
+  }
+  setTimeout(announceConnection, 800);
+
   setTimeout(monitorTick, 1500);
   monitorTimer = setInterval(monitorTick, 5000);
 })();

@@ -201,6 +201,10 @@ class PublicSurfaceTests(unittest.TestCase):
         with patch.object(db, "DATABASE_URL", "postgresql://canli"),                 patch.object(auth, "ADMIN_PASS", "uzun-rastgele-sifre"):
             self.assertTrue(auth.dogrula_giris(auth.ADMIN_USER, "uzun-rastgele-sifre"))
 
+    def test_doctor_never_receives_the_management_report(self):
+        record = {"id": 1, "doktor": {"a": 1}, "yonetim": {"gizli": 1}, "usage": {"total": 5}}
+        self.assertEqual(set(main._without_vendor(record)), {"id", "doktor"})
+
     def test_unauthenticated_clients_see_no_vendor_or_api_map(self):
         client = TestClient(main.app)
         health = client.get("/health").json()
