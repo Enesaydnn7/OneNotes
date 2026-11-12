@@ -1,6 +1,14 @@
-const DEFAULT_API = "https://comed.onenotes.ai";
+const DEFAULT_API = "http://localhost:8000";
 const COMED_HOST = "goztepetest.comed.mlpcare.com";
+const COMED_MEDICAL_PAGES = ["https://goztepetest.comed.mlpcare.com/tr-tr/medical/*"];
 const PENDING_COMED_KEY = "pendingComedNavigation";
+const DEV_HASH_KEY = "devExtensionHash";
+// Panelden gelen bağlantı isteği yalnız bu kökenlerden kabul edilir.
+const LINKABLE_ORIGINS = [
+  "https://comed.onenotes.ai",
+  "http://localhost:8000",
+  "http://127.0.0.1:8000",
+];
 
 /* Eklenti guncellendiginde acik sekmelerdeki content script'ler sahipsiz
    kalir. Doktora "sayfayi yenileyin" dedirtmemek icin ONENOTES PANELI
@@ -167,7 +175,143 @@ async function onenotesFetch(path, options = {}) {
   return payload;
 }
 
+/* ---- Yerel geliştirme: eklenti kendini diskten yeniler ----
+   Paketlenmemiş eklentinin kodu değişince doktorun chrome://extensions'a
+   gidip "yenile"ye basması gerekiyordu. Yerel sunucu (ONENOTES_DEV=1)
+   dosyaların parmak izini verir; değişmişse eklenti kendini yeniden yükler,
+   açık COMED sekmelerine betikleri sayfa yenilenmeden yeniden enjekte eder.
+   Yalnız API adresi localhost iken çalışır; canlıda hiçbir etkisi yoktur. */
+let devCheckRunning = false;
+
+/** Yalnız yerel geliştirmede: arka plan hatasını yerel sunucu günlüğüne yaz. */
+async function devLog(message) {
+  try {
+    const {apiBase} = await settings();
+    if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(apiBase)) return;
+    await fetch(`${apiBase}/dev/log?m=${encodeURIComponent(String(message).slice(0, 1500))}`, {cache: "no-store"});
+  } catch (_) {
+    // Günlük yazılamazsa sessiz geç.
+  }
+}
+
+async function devReloadCheck() {
+  if (devCheckRunning) return;
+  devCheckRunning = true;
+  try {
+    const {apiBase} = await settings();
+    if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(apiBase)) return;
+    const response = await fetch(`${apiBase}/dev/extension-version`, {cache: "no-store"});
+    if (!response.ok) return;
+    const {hash} = await response.json();
+    const loaded = await sessionGet(DEV_HASH_KEY);
+    if (!loaded) {
+      await sessionSet(DEV_HASH_KEY, hash);
+    } else if (hash && hash !== loaded) {
+      chrome.runtime.reload();
+    }
+  } catch (_) {
+    // Yerel sunucu kapalıysa sessiz geç.
+  } finally {
+    devCheckRunning = false;
+  }
+}
+
+/** Açık COMED sekmelerinde canlı içerik betiği yoksa enjekte et.
+
+    Eklenti açılınca/yenilenince Chrome mevcut sekmelere içerik betiği
+    koymaz; sayfa yenilenene kadar köprü yoktur. COMED sekmesini yenilemek
+    doktorun doldurulmuş formunu riske attığı için betikleri burada koyuyoruz.
+    Canlı bir betik "onenotes-ping"e cevap verir; veremeyen sekmeye konur. */
+// Aynı sekmeye dakikada en çok bir kez enjekte et (yavaş sekmede üst üste
+// kopya birikmesin).
+const lastInjectAt = new Map();
+
+async function ensureComedScripts() {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({url: COMED_MEDICAL_PAGES});
+  } catch (error) {
+    devLog(`COMED sekmeleri sorgulanamadı: ${error?.message || error}`);
+    return;
+  }
+  devLog(`ensureComedScripts: ${tabs.length} COMED sekmesi`);
+  // Arka plandaki (dondurulmuş) sekmede executeScript hiç dönmeyebiliyor;
+  // beklemeyi sınırla ki bir sekme diğerlerini de kilitlemesin.
+  const withTimeout = (promise, ms, label) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} ${ms / 1000} sn'de dönmedi`)), ms)),
+  ]);
+  for (const tab of tabs) {
+    // Canlılık mesaja cevapla değil kalp atışıyla ölçülür: eklenti
+    // yenilenince durmuş eski kopyanın dinleyicisi hâlâ cevap verebiliyordu.
+    let alive = false;
+    try {
+      const [probe] = await withTimeout(chrome.scripting.executeScript({
+        target: {tabId: tab.id},
+        injectImmediately: true,
+        func: () => Number(document.documentElement.getAttribute("data-onenotes-content-beat") || 0),
+      }), 4000, "kalp atışı sorgusu");
+      // Arka plandaki sekmede Chrome zamanlayıcıları dakikada bire indiriyor;
+      // kalp atışı 5 sn yerine ~60 sn'de bir gelebilir.
+      alive = Date.now() - Number(probe?.result || 0) < 90000;
+      devLog(`sekme ${tab.id} ${new URL(tab.url).pathname.slice(0, 60)} kalp atışı ${
+        probe?.result ? Math.round((Date.now() - probe.result) / 1000) + " sn önce" : "yok"}`);
+    } catch (error) {
+      devLog(`kalp atışı okunamadı (sekme ${tab.id}): ${error?.message || error}`);
+      alive = false;
+    }
+    if (alive) continue;
+    if (Date.now() - (lastInjectAt.get(tab.id) || 0) < 60000) continue;
+    lastInjectAt.set(tab.id, Date.now());
+    try {
+      await withTimeout(chrome.scripting.executeScript({
+        target: {tabId: tab.id}, files: ["page_trace.js"], world: "MAIN", injectImmediately: true,
+      }), 8000, "page_trace enjeksiyonu");
+      await withTimeout(chrome.scripting.executeScript({
+        target: {tabId: tab.id}, files: ["content.js"], injectImmediately: true,
+      }), 8000, "content enjeksiyonu");
+      devLog(`COMED sekmesine betikler enjekte edildi (sekme ${tab.id})`);
+    } catch (error) {
+      // Sekme o an erişilemezse bir sonraki denetimde tekrar denenir.
+      devLog(`COMED sekmesine enjekte edilemedi (sekme ${tab.id}): ${error?.message || error}`);
+    }
+  }
+}
+
+chrome.alarms?.create("onenotes-dev-tick", {periodInMinutes: 0.5});
+chrome.alarms?.onAlarm.addListener((alarm) => {
+  if (alarm.name !== "onenotes-dev-tick") return;
+  devReloadCheck();
+  ensureComedScripts();
+});
+ensureComedScripts();
+devReloadCheck();
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "onenotes-dev-tick") {
+    devReloadCheck();
+    sendResponse({ok: true});
+    return false;
+  }
+  if (message?.type === "onenotes-dev-log") {
+    devLog(`[içerik sekme ${_sender?.tab?.id}] ${message.text}`);
+    sendResponse({ok: true});
+    return false;
+  }
+  if (message?.type === "onenotes-link-doctor") {
+    const origin = parsedUrl(_sender?.tab?.url || "")?.origin || "";
+    if (!LINKABLE_ORIGINS.includes(origin) || origin !== message.apiBase || !message.token) {
+      sendResponse({ok: false, error: "Bu sayfadan bağlanılamaz"});
+      return false;
+    }
+    chrome.storage.local.set({
+      apiBase: origin,
+      token: message.token,
+      username: message.username || "",
+      displayName: message.displayName || message.username || "",
+    }).then(() => sendResponse({ok: true}));
+    return true;
+  }
   if (message?.type === "onenotes-open-comed") {
     openComedTarget(message.url, _sender)
       .then((data) => sendResponse({ok: true, ...data}))

@@ -1,4 +1,13 @@
 (() => {
+  // Arka plan, canlı kopya yoksa bu betiği açık sekmeye yeniden enjekte eder.
+  // Eklenti yenilenince Chrome eski ve yeni kopyayı AYNI ortamda çalıştırıyor:
+  // "zaten yüklendim" bayrağı yeni kopyayı engelliyor, eski kopya ise durmuş
+  // oluyordu ve hiçbir kopya aktarım yoklamıyordu. Artık her kopya kendi
+  // jetonunu yazar; en son gelen çalışır, eskiler bunu görünce kendini durdurur.
+  const INSTANCE_TOKEN = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  globalThis.__onenotesContentToken = INSTANCE_TOKEN;
+  const isCurrentInstance = () => globalThis.__onenotesContentToken === INSTANCE_TOKEN;
+  const HEARTBEAT_ATTR = "data-onenotes-content-beat";
   // Some COMED cards are opened before a clinical-card id is assigned. Both
   // /patient-clinical-card/ and /patient-clinical-card/<id>/ are valid cards.
   const CARD_RE = /\/hasta-tibbi-karti\/(\d+)\/patient-clinical-card(?:\/(\d+))?\/?/;
@@ -7,7 +16,7 @@
   const ACTIVE_TRANSFER_KEY = "onenotes-comed-active-transfer";
   const LAST_DRAFT_SNAPSHOT_KEY = "onenotes-comed-last-draft-snapshot";
   const SUPPRESS_RELOAD_PROMPT_KEY = "onenotes-comed-suppress-reload-prompt-once";
-  const TRACE_SOURCE = "onenotes-comed-trace-v1";
+  const TRACE_SOURCE = "onenotes-comed-trace-v4";
   const SYSTEM_REVIEW_DEFAULTS = {
     "Genel Sistem Sorgusu": "Özellik Yok",
     "Genitoüriner Sistem": "Özellik Yok",
@@ -33,7 +42,10 @@
   let identityPanelTried = false;
   let identitySyncTimer = null;
   let openingVisitId = null;
-  let traceEnabled = true;
+  // COMED istek kaydedici ("kara kutu") VARSAYILAN KAPALI: doktorun COMED'de
+  // baktığı her şeyi sunucuya yazıyordu. Yalnız sorun ararken eklenti
+  // penceresinden elle açılır. Aktarımın kendisi buna ihtiyaç duymaz.
+  let traceEnabled = false;
   let traceFlushTimer = null;
   const traceQueue = [];
 
@@ -60,7 +72,13 @@
       await request("/api/v1/mobile/comed/request-log", {
         method: "POST", body: JSON.stringify({events}),
       });
-    } catch (_) {
+    } catch (error) {
+      try {
+        chrome.runtime.sendMessage({type: "onenotes-dev-log", text: `iz gönderilemedi (${events.length}): ${error?.message || error}`},
+          () => void chrome.runtime.lastError);
+      } catch (_) {
+        // Arka plan yoksa sessiz geç.
+      }
       traceQueue.unshift(...events);
       if (traceQueue.length > 250) traceQueue.splice(0, traceQueue.length - 250);
       scheduleTraceFlush(10000);
@@ -82,11 +100,11 @@
   }
 
   chrome.storage.local.get(["traceEnabled"], (value) => {
-    traceEnabled = value.traceEnabled !== false;
+    traceEnabled = value.traceEnabled === true;
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.traceEnabled) return;
-    traceEnabled = changes.traceEnabled.newValue !== false;
+    traceEnabled = changes.traceEnabled.newValue === true;
     if (traceEnabled && traceQueue.length) scheduleTraceFlush(100);
   });
 
@@ -355,16 +373,23 @@
     if (!orb) return;
     const panelOpen = box.querySelector("[data-onenotes-log-panel]")
       ?.getAttribute("aria-hidden") === "false";
-    const isFinal = String(text).startsWith(BRIDGE_FINAL_TEXT);
+    // Ekran doldurma yolunun son mesajı BRIDGE_FINAL_TEXT ile, API yolununki
+    // "Aktarım bitti · 15 kayıt …" ile başlıyor; ikisi de son mesajdır ve
+    // balon açık kalmalı (eskiden API mesajı tanınmayıp 6 sn sonra kapanıyordu).
+    const API_HINT = " · Kartı yenileyip kontrol edin; imza sizde";
+    const isApiFinal = String(text).startsWith("Aktarım bitti") && String(text).includes(API_HINT);
+    const isFinal = String(text).startsWith(BRIDGE_FINAL_TEXT) || isApiFinal;
     // Uzun baglam metni tek satirda kalmali.
     const context = bridgeContext() || "COMED aktarımı";
     // Son mesajin sonunda "· 19 sn · 1× hız" olabilir; balonda da gorunsun
     // ki doktor hiz ayarinin etkisini rakamla karsilastirabilsin.
-    const olcum = isFinal ? String(text).slice(BRIDGE_FINAL_TEXT.length) : "";
+    const olcum = !isFinal ? ""
+      : isApiFinal ? String(text).replace(API_HINT, "").slice("Aktarım bitti".length)
+      : String(text).slice(BRIDGE_FINAL_TEXT.length);
     orb.querySelector("[data-onenotes-caption-text]").textContent =
       isFinal ? `Aktarım bitti${olcum}` : text;
     orb.querySelector("[data-onenotes-caption-sub]").textContent = isFinal
-      ? "Lütfen kontrol edip Kaydet ve İmzala"
+      ? (isApiFinal ? "Kartı yenileyip kontrol edin; imza sizde" : "Lütfen kontrol edip Kaydet ve İmzala")
       : (context.length > 54 ? `${context.slice(0, 53)}…` : context);
     orb.dataset.live = panelOpen ? "0" : "1";
 
@@ -3199,12 +3224,98 @@
     }
   }
 
+  /* ---- v4: COMED API ile aktarım (ekrana tıklama yok) ----
+     Sunucu her turda "şu COMED uçlarını şu gövdelerle çağır" listesini
+     verir. Çağrıyı page_trace.js'teki yürütücü, COMED sayfasının içinden
+     doktorun açık oturumuyla yapar; oturum başlıkları bu betiğe bile gelmez.
+     Bu betik yalnız kuryedir: kararların hepsi sunucuda (comed_api.py). */
+  const EXEC_SOURCE = "onenotes-comed-exec-v4";
+  const EXEC_RESULT_SOURCE = "onenotes-comed-exec-result-v4";
+  // Özgeçmiş kalemleri COMED'e tek tek ve sırayla gittiği için tur sayısı
+  // kalem sayısıyla artar (demo: 12 tur). Bu yalnız sonsuz döngü sigortası.
+  const API_MAX_ROUNDS = 60;
+
+  function comedCall(path, body) {
+    return new Promise((resolve) => {
+      const id = `x${Date.now()}${Math.random().toString(36).slice(2)}`;
+      const timer = setTimeout(() => {
+        window.removeEventListener("message", onResult);
+        resolve({ok: false, status: null, error: "COMED yürütücüsü 45 saniyede yanıt vermedi"});
+      }, 45000);
+      function onResult(event) {
+        if (event.source !== window || event.data?.source !== EXEC_RESULT_SOURCE
+          || event.data.id !== id) return;
+        window.removeEventListener("message", onResult);
+        clearTimeout(timer);
+        const {ok, status, data, error} = event.data;
+        resolve({ok: Boolean(ok), status: status ?? null, data: data ?? null, error: error || null});
+      }
+      window.addEventListener("message", onResult);
+      window.postMessage({source: EXEC_SOURCE, id, path, body}, location.origin);
+    });
+  }
+
+  // Başka bir sekmenin yürüttüğü aktarımlar: tekrar tekrar denenmesin.
+  const transfersOwnedElsewhere = new Set();
+
+  async function runApiTransfer(transfer) {
+    if (busy || transfersOwnedElsewhere.has(transfer.id)) return;
+    busy = true;
+    const startedAt = Date.now();
+    try {
+      // Önce sahiplik: ilk adım isteği aktarımı bu sekmeye kilitler.
+      let pending = {};
+      let step = await request(`/api/v1/mobile/comed/bridge/transfers/${transfer.id}/api-step`, {
+        method: "POST", body: JSON.stringify({results: pending, claim: INSTANCE_TOKEN}),
+      });
+      await updateStatus(transfer.id, "filling", null, {
+        started_at: new Date(startedAt).toISOString(), stage: "api", mode: "comed_api",
+      });
+      bridgeStatus("COMED'e API ile aktarılıyor");
+      for (let round = 1; round <= API_MAX_ROUNDS; round += 1) {
+        if (round > 1) {
+          step = await request(`/api/v1/mobile/comed/bridge/transfers/${transfer.id}/api-step`, {
+            method: "POST", body: JSON.stringify({results: pending, claim: INSTANCE_TOKEN}),
+          });
+        }
+        pending = {};
+        if (step.done) {
+          const seconds = Math.round((Date.now() - startedAt) / 1000);
+          bridgeStatus(`${step.message} · ${seconds} sn · Kartı yenileyip kontrol edin; imza sizde`,
+            step.failed ? "bad" : "ok");
+          return;
+        }
+        bridgeStatus(`${step.message || "COMED'e aktarılıyor"} · ${round}. adım`);
+        // Bir turdaki çağrılar birbirinden bağımsızdır; COMED ekranı da
+        // isteklerini paralel atıyor.
+        const calls = step.calls || [];
+        const answers = await Promise.all(calls.map((call) => comedCall(call.path, call.body)));
+        calls.forEach((call, index) => { pending[call.id] = answers[index]; });
+      }
+      throw new Error(`API aktarımı ${API_MAX_ROUNDS} adımda bitmedi`);
+    } catch (error) {
+      if (/başka bir COMED sekmesi/.test(error.message)) {
+        // Aynı hasta başka sekmede de açık ve aktarımı o sekme yürütüyor.
+        transfersOwnedElsewhere.add(transfer.id);
+        return;
+      }
+      await updateStatus(transfer.id, "failed", error.message, {
+        stage: "api", mode: "comed_api", message: error.message, auto_sign: false,
+      }).catch(() => {});
+      bridgeStatus(`Aktarım hatası: ${error.message}`, "bad");
+    } finally {
+      busy = false;
+    }
+  }
+
   async function pollTransfer() {
     const match = location.pathname.match(CARD_RE);
     if (!match || busy) return;
     try {
       const payload = await request(`/api/v1/mobile/comed/bridge/transfers?visit_id=${encodeURIComponent(match[1])}`);
-      if (payload.items?.length) await postTransfer(payload.items[0]);
+      const next = payload.items?.[0];
+      if (next?.bundle?.execution_mode === "comed_api") await runApiTransfer(next);
+      else if (next) await postTransfer(next);
     } catch (error) {
       if (!/bağlı değil/i.test(error.message)) bridgeStatus(error.message, "bad");
     }
@@ -3426,6 +3537,12 @@
        kuruyoruz; page_trace.js document_start'ta kurdugu dinleyiciyle bir
        sonraki cikisi sessizce geciriyor. Yonlendirme OneNotes'un kendi
        istegidir, doktor veri kaybetmez: kart zaten ayni hastaya acilir. */
+    // Eski (durmuş) kopyalar mesajlara cevap vermez; yalnız güncel kopya.
+    if (!isCurrentInstance()) return false;
+    if (message?.type === "onenotes-ping") {
+      sendResponse({ok: true});
+      return false;
+    }
     if (message?.type === "onenotes-suppress-unload-prompt") {
       try {
         sessionStorage.setItem(SUPPRESS_RELOAD_PROMPT_KEY, String(Date.now()));
@@ -3447,6 +3564,59 @@
     childList: true, subtree: true, characterData: true,
   });
 
-  setTimeout(monitorRoute, 1500);
-  setInterval(monitorRoute, 5000);
+  /* Eklenti yenilenince bu kopya sahipsiz kalır (chrome.runtime gider).
+     Sahipsiz kopya çalışmayı sürdürürse yenisiyle aynı aktarımı ikinci kez
+     yürütebilir; bu yüzden kendini durdurur. */
+  function extensionAlive() {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  let monitorTimer = null;
+  function monitorTick() {
+    if (!extensionAlive() || !isCurrentInstance()) {
+      clearInterval(monitorTimer);
+      patientIdentityObserver.disconnect();
+      return;
+    }
+    // Arka plan bu kalp atışına bakarak sekmede çalışan bir kopya olup
+    // olmadığına karar verir (bkz. background.js ensureComedScripts).
+    document.documentElement.setAttribute(HEARTBEAT_ATTR, String(Date.now()));
+    ensureBridgeVisible();
+    try {
+      chrome.runtime.sendMessage({type: "onenotes-dev-tick"}, () => void chrome.runtime.lastError);
+    } catch (_) {
+      // Arka plan uykudaysa bir sonraki turda yeniden denenir.
+    }
+    monitorRoute();
+  }
+
+  function devLog(text) {
+    try {
+      chrome.runtime.sendMessage({type: "onenotes-dev-log", text: String(text)}, () => void chrome.runtime.lastError);
+    } catch (_) {
+      // Arka plan yoksa sessiz geç.
+    }
+  }
+  devLog(`içerik betiği başladı ${INSTANCE_TOKEN} ${location.pathname}`);
+  // Sayfa açılışındaki (bu betikten önce giden) COMED isteklerinin izlerini iste.
+  window.postMessage({source: "onenotes-comed-trace-replay-v4"}, location.origin);
+
+  // Balon HER ZAMAN görünür (kullanıcı kuralı). Eskiden yalnız yeni bir durum
+  // mesajında çiziliyordu; API aktarımından sonra kart yenilenince hiç
+  // görünmüyordu. Yoksa (ilk açılış ya da COMED sayfayı yeniden çizip
+  // sildiyse) son durumuyla yeniden çiz; monitorTick her turda bunu çağırır.
+  function ensureBridgeVisible() {
+    if (document.getElementById("onenotes-comed-bridge") || !document.body) return;
+    const last = bridgeLogs().at(-1);
+    if (last) renderBridgeStatus(last.text, last.state);
+    else ensureBridgeBox();
+  }
+  ensureBridgeVisible();
+
+  setTimeout(monitorTick, 1500);
+  monitorTimer = setInterval(monitorTick, 5000);
 })();
