@@ -9,21 +9,22 @@ EXTENSION = ROOT / "comed_bridge_extension"
 
 
 class ComedExtensionTests(unittest.TestCase):
-    def test_transfer_fills_the_form_and_never_posts_natively(self):
-        """POST sablonu akisi kaldirildi; tum alanlar form doldurularak hazirlanir."""
+    def test_extension_is_only_a_courier(self):
+        """12 Kasım 2026: ekran doldurma kodu eklentiden çıkarıldı. Eklenti
+        yalnız sunucunun planladığı API çağrılarını doktorun açık COMED
+        oturumunda yürütür; nasıl doldurduğumuz eklentiden okunamaz."""
         source = (EXTENSION / "content.js").read_text(encoding="utf-8")
-
-        self.assertIn("function setValue", source)
-        self.assertIn("async function fillFormDraft", source)
+        self.assertIn("async function runApiTransfer", source)
+        self.assertIn("comedCall(call.path, call.body)", source)
         for removed in (
-            "onenotes-comed-native-command-v1",
-            "executeNativePosts",
-            "nativePending",
-            "POST şablonu yok",
-            "POST tamamlanamadı",
-            "Doğrulanmış COMED POST'ları gönderiliyor",
+            "function setValue", "async function fillFormDraft", "fillOrders",
+            "fillDrugRequests", "fillStudyRequests", "fillServiceRequests",
+            "scoreDrugOption", "postTransfer", "clearLastOneNotesDraft",
+            "onenotes-comed-native-command-v1", "executeNativePosts", "fillSpeed",
         ):
-            self.assertNotIn(removed, source)
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, source)
+        self.assertLess(source.count("\n"), 1400)
 
     def test_bridge_reads_identity_from_the_api_not_the_screen(self):
         """Kimlik COMED API'sinden okunur; panel açıp sayfadaki ilk "x"e basmak
@@ -89,35 +90,6 @@ class ComedExtensionTests(unittest.TestCase):
         # Gunluk acikken balon kucuk kalir.
         self.assertIn('if (open) orb.dataset.live = "0";', source)
 
-    def test_family_history_and_fall_risk_are_always_answered(self):
-        """Ikisi de COMED'de zorunlu; bilgi yoksa 'yok' isaretlenmeli."""
-        source = (EXTENSION / "content.js").read_text(encoding="utf-8")
-
-        # Dusme riski: exists true degilse her durumda "Yok".
-        self.assertIn('if (exists !== true) return markCardOption("Düşme Riski", ["Yok"]);', source)
-        # Detayli akisin her erken cikisi da bos birakmak yerine "Yok"a duser.
-        self.assertGreaterEqual(source.count('markCardOption("Düşme Riski", ["Yok"])'), 4)
-        # Soygecmis: hicbir satir isaretlenemediyse "Ozellik Yok"/"Goruldu".
-        self.assertIn("if (!added) return markFamilyHistoryEmpty();", source)
-        self.assertIn('FAMILY_EMPTY_LABELS = ["Özellik Yok", "Özellik yok", "Görüldü"', source)
-        # Kart kapaliyken etiket gorunmedigi icin once acilip beklenmeli.
-        self.assertIn("async function markCardOption(", source)
-        self.assertIn("await ensureCardOpen(cardTitle)", source)
-        # Buyuk/kucuk harf farki ("Özellik yok") kacirilmamali.
-        self.assertIn("function clickTextLoose(", source)
-
-    def test_diagnosis_side_dropdown_is_selected_and_closed(self):
-        """Taraf Tipi listesi acik birakilmamali; "Ayrim Yok" secilip kapanmali."""
-        source = (EXTENSION / "content.js").read_text(encoding="utf-8")
-
-        self.assertIn("async function selectDropdownOption", source)
-        self.assertIn('selectDropdownOption(fieldGroupByLabel("Taraf Tipi", card), side)', source)
-        # Liste acik kalirsa Escape ile kapatilir.
-        self.assertIn('key: "Escape"', source)
-        self.assertIn("const stillOpen", source)
-        # Eski kirilgan yontem geri gelmemeli.
-        self.assertNotIn("sideInput?.click();", source)
-
     def test_bubble_grows_sideways_to_fit_its_text(self):
         """Balon sabit genislik yerine icerigi kadar yana acilir."""
         source = (EXTENSION / "content.js").read_text(encoding="utf-8")
@@ -156,65 +128,22 @@ class ComedExtensionTests(unittest.TestCase):
         self.assertIn('[data-onenotes-log-orb]:hover', source)
         self.assertIn("saveBridgeWidgetState({top})", source)
         self.assertNotIn("saveBridgeWidgetState({left, top})", source)
-        self.assertIn("await fillFormDraft(transfer", source)
-        self.assertIn("const editorAlreadyVisible", source)
-        self.assertIn("controlSwitch.checked !== fields.is_control_suggested", source)
-        self.assertIn("async function fillSystemInquiry", source)
-        self.assertIn("waitForClinicalFormReady", source)
-        self.assertIn("await waitFor(systemInquiryOpener, 30000)", source)
-        self.assertIn("clearLastOneNotesDraft", source)
-        self.assertIn("LAST_DRAFT_SNAPSHOT_KEY", source)
-        self.assertIn("capturePersistedDraftBaseline", source)
-        self.assertIn("restorePersistedDraft", source)
-        self.assertIn('removeCompactEntry("Özgeçmiş", key)', source)
-        self.assertIn("removeDiagnosis(code)", source)
-        self.assertIn("persisted_baseline: persistedBaseline", source)
-        self.assertIn('message?.type !== "onenotes-clear-last-transfer"', source)
-        self.assertIn("SYSTEM_REVIEW_DEFAULTS", source)
-        self.assertIn('labelNode.control', source)
-        self.assertIn('input.click()', source)
-        self.assertIn('.document-fill__footer button[data-test=\"co-button-Kaydet\"]', source)
-        self.assertIn("if (!formResult.systemSaved)", source)
-        self.assertIn("system_inquiry_saved", source)
-        self.assertIn("fieldResults", source)
-        self.assertIn("profileItemAlreadyPresent", source)
-        self.assertIn("async function fillPainScore", source)
-        self.assertIn('.co-popover input[type="range"]', source)
-        self.assertIn('pain.start_date?.unit === "day"', source)
-        self.assertIn('["Engellilik Durumu", profile.disabilities]', source)
-        self.assertIn('normalized.age_group = age >= 65 ? "65_plus" : "under_65"', source)
-        self.assertIn('textOf(item).includes("Düşme Hikayesi")', source)
-        self.assertIn("for (const [label, selected, yes, no] of choices)", source)
-        self.assertIn("if (!clickFieldOption(label, selected ? yes : no, popover)) return false", source)
-        self.assertIn('const target = cells.slice(1).find', source)
-        self.assertIn('[data-test="co-button-icon-arti"]', source)
-        self.assertIn("const alreadyPresent", source)
-        self.assertIn("closeKnownDuplicateProfileNotice", source)
-        self.assertIn("profileEntryAlreadyPresent", source)
-        self.assertIn("waitForDomQuiet", source)
-        self.assertIn("Özgeçmiş son kontrolleri yapılıyor", source)
-        self.assertIn("Aktarım bitti · Genel doktor kontrolü gerekli", source)
         self.assertIn("onenotes_comed_bridge_log_v1", source)
         self.assertIn("İşlem günlüğü", source)
         self.assertIn("data-onenotes-log-panel", source)
         self.assertNotIn("data-onenotes-log-drag", source)
-        self.assertIn("bridgeContext()", source)
-        self.assertIn("parsePatientIdentity()", source)
-        self.assertIn("schedulePatientIdentitySync", source)
-        self.assertIn("new MutationObserver(schedulePatientIdentitySync)", source)
-        self.assertIn("patient-clinical-card(?:", source)
         self.assertIn("data-onenotes-log-panel-count", source)
         self.assertIn("Kontrol gerekli", source)
-        self.assertIn("bridgeFieldStatus(field, ok)", source)
-        self.assertIn("unresolved_count", source)
-        self.assertIn("bu hastal[ıi]k hastaya ait bu protokol", source)
+        self.assertIn("bridgeContext()", source)
+        self.assertIn("new MutationObserver(schedulePatientIdentitySync)", source)
+        self.assertIn("patient-clinical-card(?:", source)
+        # API raporu kalem kalem balona yazılır.
+        self.assertIn("function logApiReport(report)", source)
+        self.assertIn('"atlandı": "doktora bırakıldı"', source)
+        # Doktor Kaydet'e basınca aktarım "tamamlandı" olur; eklenti kendisi basmaz.
         self.assertIn("function isMainClinicalSaveButton", source)
-        self.assertIn('".co-modal,.co-document-popup,[role=dialog],.document-fill__footer"', source)
-        self.assertIn("sessionStorage.removeItem(ACTIVE_TRANSFER_KEY);\n    activeTransferId = null;", source)
-        self.assertIn("sessionStorage.setItem(ACTIVE_TRANSFER_KEY, String(transfer.id));\n      activeTransferId = transfer.id;", source)
+        self.assertIn("sessionStorage.setItem(ACTIVE_TRANSFER_KEY, String(transfer.id));", source)
         self.assertIn("if (!activeTransferId || !isMainClinicalSaveButton(button)) return;", source)
-        self.assertLess(source.index("const systemResult = await fillSystemInquiry"),
-                        source.index('const complaintCard = cardByTitle("Yakınması")'))
         self.assertNotIn('textOf(button) === "Kaydet ve İmzala"', source)
         self.assertNotIn('textOf(button) === "Kaydet" && button.click', source)
 

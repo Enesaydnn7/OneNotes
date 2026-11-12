@@ -139,9 +139,6 @@ class DrugRequestBridgeTests(unittest.TestCase):
             ROOT / "comed_bridge_extension" / "content.js"
         ).read_text(encoding="utf-8")
 
-    def test_opens_the_separate_drug_screen(self):
-        self.assertIn("app-action=action-order-drug", self.content)
-
     def test_does_not_wait_for_a_tab_button_that_does_not_exist(self):
         """ÖLÇÜLDÜ: ``co-button-İlaç İstem`` diye bir düğme sayfada YOK.
 
@@ -151,78 +148,9 @@ class DrugRequestBridgeTests(unittest.TestCase):
         """
         self.assertNotIn("co-button-İlaç İstem", self.content)
 
-    def test_search_box_is_found_by_the_measured_placeholder(self):
-        """Arama kutusu placeholder'ında "ilaç" geçtiği için bulunur.
-
-        REGRESYON: v2.32.0'da kutular ``!/ara|isteyen/i`` ile eleniyordu.
-        Hedef kutunun placeholder'ı da "...kategorisinde ara" ile bittiği
-        için hedef bizzat eleniyordu.
-        """
-        self.assertIn("function drugSearchInput(", self.content)
-        self.assertIn("/ila[çc]/", self.content)
-        self.assertNotIn("!/ara|isteyen/i.test", self.content)
-        # Olculen placeholder gercekten "ilaç" iceriyor mu, "ara" ile mi bitiyor:
-        self.assertIn("ilaç", self.DRUG_SEARCH_PLACEHOLDER)
-        self.assertTrue(self.DRUG_SEARCH_PLACEHOLDER.endswith("ara"))
-        # Alt arac cubugundaki kutular ayri ayri elenmeli.
-        self.assertIn("DRUG_TOOLBAR_PLACEHOLDERS", self.content)
-        for toolbar in ("Ara", "İsteyen ara..."):
-            self.assertIn(toolbar, self.MEASURED_PLACEHOLDERS)
-
     def test_does_not_rely_on_an_ana_ilac_label(self):
         """ÖLÇÜLDÜ: ``.co-input__label`` içinde "Ana İlaç" etiketi YOK."""
         self.assertNotIn('fieldGroupByLabel("Ana İlaç")', self.content)
-
-    def test_has_the_fill_function_and_is_called(self):
-        self.assertIn("async function fillDrugRequests(", self.content)
-        self.assertIn("fillDrugRequests(fields.requested_drugs)", self.content)
-        self.assertIn("autocomplete__item", self.content)
-
-    def test_clears_the_search_box_between_drugs(self):
-        """Önceki ilacın araması kalırsa yeni öneri listesi açılmıyor."""
-        self.assertIn("async function clearDrugSearch(", self.content)
-
-    def test_falls_back_to_the_full_catalog(self):
-        """Varsayılan sekme "Temel İlaç"; orada olmayan ilaç "Tümü"de aranır."""
-        self.assertIn("function pressAllDrugsTab(", self.content)
-        self.assertIn('textOf(item) === "Tümü"', self.content)
-
-    def test_frequency_is_pressed_only_when_known(self):
-        self.assertIn("function pressDailyFrequency(", self.content)
-        self.assertIn("times < 1 || times > 12", self.content)
-
-    def test_uses_the_dialog_add_button(self):
-        """ÖLÇÜLDÜ: ekranda 2 adet "Ekle", 1 adet "Vazgeç" görünür durumda."""
-        self.assertIn('dialogButton("co-button-Ekle")', self.content)
-
-    def test_waits_for_the_form_instead_of_a_fixed_sleep(self):
-        """ÖLÇÜLDÜ: seçimden sonra COMED formu kendisi dolduruyor.
-
-        İlaç seçildiği anda "Ekle" PASİF ve "Sıklık Bilgisi" bölümü henüz
-        basılmamış oluyor; COMED Veriliş Yolu / Miktar / Doz alanlarını kendi
-        dolduruyor. Sabit 1,8 sn bekleyen sürüm bu yüzden "3 Kez düğmesi yok,
-        Ekle pasif" görüyordu. Artık formun hazır olması bekleniyor.
-        """
-        self.assertIn("const ready = await waitFor(", self.content)
-        self.assertIn("toggle-button__item", self.content)
-        self.assertIn(r"/^\d+ Kez$/", self.content)
-        self.assertIn("form 15 sn içinde hazır olmadı", self.content)
-
-    def test_gives_up_cleanly_when_the_drug_needs_more(self):
-        self.assertIn("doktor tarafından tamamlanmalı", self.content)
-
-    def test_reports_what_was_skipped_instead_of_failing_silently(self):
-        """v2.32.0 hiçbir ilacı ekleyemeden "Aktarım bitti" diyordu.
-
-        Sessiz başarısızlık yanlış güven veriyor: doktor eksiği ancak COMED'e
-        bakınca fark ediyordu.
-        """
-        self.assertIn("result.skipped", self.content)
-        self.assertIn("result.picked", self.content)
-        self.assertIn("alan eksik", self.content)      # bitiş balonunda uyarı
-        self.assertIn("İlaç istemi hazırlanıyor", self.content)
-        self.assertIn('requested_drugs: "İlaç istemleri"', self.content)
-
 
 class DrugPickSafetyTests(unittest.TestCase):
     """Yanlış ilaç eklemektense hiç eklememek.
@@ -263,35 +191,6 @@ class DrugPickSafetyTests(unittest.TestCase):
         cls.content = (
             ROOT / "comed_bridge_extension" / "content.js"
         ).read_text(encoding="utf-8")
-
-    def test_unrequested_brand_qualifiers_are_vetoed_outright(self):
-        """COLD/HOT/PLUS puanla telafi edilemez, doğrudan elenir."""
-        self.assertIn("DRUG_QUALIFIERS", self.content)
-        self.assertIn("return -1000", self.content)
-        for qualifier in ("cold", "hot", "plus", "forte", "pediatrik"):
-            with self.subTest(ek=qualifier):
-                self.assertIn(f'"{qualifier}"', self.content)
-
-    def test_brand_match_requires_a_word_boundary(self):
-        """"parol" ararken "PAROLOX" tam eşleşme sayılmamalı."""
-        self.assertIn("lower.startsWith(`${wanted} `)", self.content)
-        self.assertNotIn("startsWith(wanted)", self.content)
-
-    def test_a_stated_dose_must_match(self):
-        """500 mg istenip 325 mg seçilmemeli."""
-        self.assertIn("lower.includes(dose) ? 60 : -80", self.content)
-
-    def test_parenteral_forms_are_avoided_unless_requested(self):
-        """Ayaktan muayenede IV flakon varsayılan olamaz."""
-        self.assertIn("DRUG_PARENTERAL", self.content)
-        self.assertIn("parenteralWanted", self.content)
-
-    def test_there_is_a_confidence_threshold(self):
-        self.assertIn("DRUG_SCORE_THRESHOLD", self.content)
-        self.assertIn("best.score < DRUG_SCORE_THRESHOLD", self.content)
-
-    def test_uncertain_matches_are_left_to_the_doctor(self):
-        self.assertIn("doktor seçmeli", self.content)
 
     def test_decision_table_is_documented(self):
         """Canlı doğrulanan kararlar belgede kayıtlı kalmalı."""

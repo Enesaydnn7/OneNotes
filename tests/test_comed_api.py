@@ -434,6 +434,26 @@ class DrugChoiceTests(unittest.TestCase):
         self.assertIsNone(self.choose("Parol", "325 mg"))     # 325 mg yalnız COLD'da
         self.assertIsNone(self.choose("Aspirin"))
 
+    def test_unrequested_parenteral_or_brand_qualifier_is_vetoed(self):
+        """Eklentideki eski ekran seçicisinin güvenlik kuralları sunucuda da
+        geçerli: söylenmeyen IV/COLD/PLUS niteleyicisi ürünü eler."""
+        products = [
+            {"id": 1, "title": "ABCDRUG IV 1 G FLAKON"},
+            {"id": 2, "title": "ABCDRUG PLUS 500 MG TABLET"},
+            {"id": 3, "title": "ABCDRUG 500 MG TABLET"},
+        ]
+        product, _ = comed_api.choose_drug("Abcdrug", None, products)
+        self.assertEqual(product["id"], 3)
+        product, _ = comed_api.choose_drug("Abcdrug", "1 g", products)
+        self.assertIsNone(product)            # 1 g yalnız IV'de; söylenmedi
+        product, _ = comed_api.choose_drug("Abcdrug IV", "1 g", products)
+        self.assertEqual(product["id"], 1)    # açıkça istendi
+
+    def test_turkish_dotless_i_is_folded(self):
+        """"ALLERGODIL".lower() Türkçede "allergodıl" olur; eşleşme bozulmamalı."""
+        self.assertEqual(comed_api.fold("ALLERGODIL"), comed_api.fold("Allergodıl"))
+        self.assertEqual(comed_api.fold("İLAÇ"), comed_api.fold("ilac"))
+
     def test_name_match_requires_certainty(self):
         tests = fx("lab_tests")["data"]
         item, _ = comed_api.match_by_name("CRP (Kantitatif)", tests)

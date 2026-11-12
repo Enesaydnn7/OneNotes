@@ -141,42 +141,6 @@ class BrowserStateRegressionTests(unittest.TestCase):
         self.assertIn("rec-filter", js)
         self.assertIn("rec-filter", css)
 
-    def test_extension_speed_scales_the_slow_waits_too(self):
-        """Hiz ayari hissedilmeli: asil sure waitForDomQuiet'te geciyor.
-
-        Onceki surumde yalnizca sleep() olceklendigi icin 2.5x bile fark
-        yaratmiyordu (sleep toplami ~2.7 sn, DOM beklemeleri 1.5-12.7 sn).
-        """
-        content = (ROOT / "comed_bridge_extension" / "content.js").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("function scaled(ms, floor)", content)
-        # Asil kazanc: DOM sakinlesme beklemeleri de olceklenir.
-        self.assertIn("const sessizlik = scaled(quietMs, 40);", content)
-        self.assertIn("scaled(timeoutMs, 400)", content)
-        # waitFor'un yoklama sikligi olceklenir ama ZAMAN ASIMI olceklenmez.
-        self.assertIn("const poll = scaled(120, 40);", content)
-
-    def test_speed_change_applies_mid_transfer(self):
-        """Hiz, doldurma SURERKEN degistirilince hemen gecerli olmali.
-
-        Beklemeler tek parca setTimeout olsaydi o an suren 3,5 saniyelik
-        bekleme eski hizla biter, doktor "ayar tutmuyor" sanirdi.
-        """
-        content = (ROOT / "comed_bridge_extension" / "content.js").read_text(
-            encoding="utf-8"
-        )
-        # sleep dilim dilim bekler, her dilimde fillSpeed yeniden okunur.
-        self.assertIn("async function sleep(ms)", content)
-        self.assertIn("while (kalan > 0)", content)
-        self.assertIn("const hiz = fillSpeed || 1;", content)
-        # waitForDomQuiet periyodik kontrol yapar, sabit timer kurmaz.
-        self.assertIn("}, 30);", content)
-        self.assertIn("const sessizlik = scaled(quietMs, 40);", content)
-        self.assertNotIn("quietTimer = setTimeout(finish, quietMs)", content)
-        # Degisiklik doktora bildirilir.
-        self.assertIn("Doldurma hızı ${etiket}", content)
-
     def test_stuck_comed_transfer_can_be_retried(self):
         """Takilan aktarim dugmeyi sonsuza kadar pasif birakmamali.
 
@@ -233,16 +197,6 @@ class BrowserStateRegressionTests(unittest.TestCase):
             background.index("const BRIDGE_PANEL_PAGES"):background.index("chrome.runtime.onInstalled")
         ]
         self.assertNotIn(COMED_HOST_IN_TESTS, panel_pages)
-
-    def test_transfer_reports_its_duration_and_speed(self):
-        """Doktor hız ayarının etkisini tahmin değil rakamla görmeli."""
-        content = (ROOT / "comed_bridge_extension" / "content.js").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("Date.parse(startedAt)", content)
-        self.assertIn("${gecen} sn · ${hizEtiketi} hız", content)
-        # Balondaki kisa metin de olcumu gostersin
-        self.assertIn("`Aktarım bitti${olcum}`", content)
 
     def test_transfer_does_not_raise_the_leave_site_prompt(self):
         """Aktarımda "Siteden çıkılsın mı?" kutusu çıkmamalı.
@@ -365,19 +319,6 @@ class BrowserStateRegressionTests(unittest.TestCase):
             self.assertNotIn(text, html)
         self.assertNotIn("cost_usd", script)
 
-    def test_family_history_is_never_left_empty(self):
-        """Soygecmis zorunlu: veri yoksa bile Ozellik Yok/Goruldu isaretlenir."""
-        content = (ROOT / "comed_bridge_extension" / "content.js").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("async function markCardOption(", content)
-        self.assertIn("async function markFamilyHistoryEmpty(", content)
-        self.assertIn('FAMILY_EMPTY_LABELS = ["Özellik Yok"', content)
-        self.assertIn("Görüldü", content)
-        # Erken cikislarin hepsi bos birakmak yerine isaretlemeye dusmeli.
-        self.assertNotIn('clickCardOption("Soygeçmiş"', content)
-        self.assertNotIn('clickCardOption("Düşme Riski"', content)
-
     def test_comed_bridge_never_auto_signs_or_embeds_credentials(self):
         manifest = (ROOT / "comed_bridge_extension" / "manifest.json").read_text(
             encoding="utf-8"
@@ -394,16 +335,12 @@ class BrowserStateRegressionTests(unittest.TestCase):
 
         # Bütün MLP hastanelerinin COMED'i: *.comed.mlpcare.com
         self.assertIn("https://*.comed.mlpcare.com/*", manifest)
-        self.assertIn("ready_for_review", content)
-        # Dogrulanmis POST sablonu akisi kaldirildi; tum alanlar form
-        # doldurularak hazirlanir, kaydi ve imzayi doktor yapar.
-        self.assertNotIn("onenotes-comed-native-command-v1", content)
-        self.assertNotIn("executeNativePosts", content)
-        self.assertIn("function cardByTitle", content)
-        self.assertIn("function inputByLabel", content)
-        self.assertIn("function setValue", content)
-        self.assertIn("fillDiagnoses", content)
-        self.assertIn("async function fillFormDraft", content)
+        # v4: eklenti yalnız kurye — COMED'e yazma sunucunun planladığı API
+        # çağrılarıyla; ekran doldurma kodu eklentide yok.
+        self.assertIn("async function runApiTransfer", content)
+        for removed in ("onenotes-comed-native-command-v1", "executeNativePosts",
+                        "function setValue", "async function fillFormDraft", "fillDiagnoses"):
+            self.assertNotIn(removed, content)
         self.assertNotIn('textOf(button) === "Kaydet ve İmzala"', content)
         self.assertNotIn("x-authentication-token", background.lower())
         self.assertIn('"world": "MAIN"', manifest)
