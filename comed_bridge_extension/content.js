@@ -156,7 +156,7 @@
       @keyframes onenotes-orb-in{from{opacity:0;transform:translateY(10px) scale(.86)}to{opacity:1;transform:none}}
       @keyframes onenotes-pulse{0%{box-shadow:0 10px 30px #082c3855,0 0 0 0 #0b8c8233}70%{box-shadow:0 10px 30px #082c3855,0 0 0 15px #0b8c8200}100%{box-shadow:0 10px 30px #082c3855,0 0 0 0 #0b8c8200}}
       #onenotes-comed-bridge [data-onenotes-log-shell]{pointer-events:auto;position:relative;display:flex;align-items:center;justify-content:flex-end}
-      #onenotes-comed-bridge [data-onenotes-log-orb]{position:relative;height:56px;width:56px;padding:0;border:0;border-radius:28px;background:linear-gradient(135deg,#0a9289,#06706c);color:#fff;display:flex;align-items:center;overflow:hidden;cursor:grab;box-shadow:0 10px 30px #082c3855;transition:width .26s cubic-bezier(.22,1,.36,1),border-radius .26s ease,background .2s ease,transform .18s ease;touch-action:none;animation:onenotes-orb-in .32s cubic-bezier(.22,1,.36,1)}
+      #onenotes-comed-bridge [data-onenotes-log-orb]{position:relative;height:56px;width:56px;padding:0;border:0;border-radius:28px;background:linear-gradient(135deg,#019593,#016564);color:#fff;display:flex;align-items:center;overflow:hidden;cursor:grab;box-shadow:0 10px 30px #082c3855;transition:width .26s cubic-bezier(.22,1,.36,1),border-radius .26s ease,background .2s ease,transform .18s ease;touch-action:none;animation:onenotes-orb-in .32s cubic-bezier(.22,1,.36,1)}
       #onenotes-comed-bridge [data-onenotes-log-orb]:active{cursor:grabbing;transform:scale(.96)}
       #onenotes-comed-bridge [data-onenotes-log-orb][data-onenotes-busy="1"]{animation:onenotes-pulse 1.8s ease-out infinite}
       /* TEK balon: hem fare uzerine gelince hem islem sirasinda ayni balon yana
@@ -173,7 +173,7 @@
       #onenotes-comed-bridge [data-onenotes-log-orb]:focus-visible [data-onenotes-log-label],
       #onenotes-comed-bridge [data-onenotes-log-orb][data-live="1"] [data-onenotes-log-label]{opacity:1;transform:none}
       #onenotes-comed-bridge [data-onenotes-log-orb][aria-expanded="true"] [data-onenotes-log-label]{opacity:0;transform:translateX(-10px)}
-      #onenotes-comed-bridge [data-onenotes-log-count]{position:absolute;right:-3px;top:-5px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border:2px solid #fff;border-radius:99px;background:#3158c8;color:#fff;font:800 10px system-ui;pointer-events:none;box-shadow:0 3px 9px #0b253355}
+      #onenotes-comed-bridge [data-onenotes-log-count]{position:absolute;right:-3px;top:-5px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border:2px solid #fff;border-radius:99px;background:#016564;color:#fff;font:800 10px system-ui;pointer-events:none;box-shadow:0 3px 9px #0b253355}
       @media(max-width:620px){#onenotes-comed-bridge [data-onenotes-log-label]{max-width:180px}}
       #onenotes-comed-bridge [data-onenotes-log-panel]{position:absolute;right:72px;top:50%;width:min(420px,calc(100vw - 112px));max-height:min(520px,calc(100vh - 32px));display:flex;flex-direction:column;overflow:hidden;background:#fff;color:#173143;border:1px solid #d6e5e7;border-radius:20px;box-shadow:0 22px 56px #102b3a33;opacity:0;visibility:hidden;transform:translate(26px,-50%) scale(.94);transform-origin:right center;transition:opacity .24s ease,transform .3s cubic-bezier(.22,1,.36,1),visibility .24s;pointer-events:none}
       #onenotes-comed-bridge [data-onenotes-log-panel][aria-hidden="false"]{opacity:1;visibility:visible;transform:translate(0,-50%) scale(1);pointer-events:auto}
@@ -182,10 +182,10 @@
       #onenotes-comed-bridge [data-onenotes-log-close]:hover svg{transform:translateY(1px)}
       #onenotes-comed-bridge [data-onenotes-log-close] svg{transition:transform .15s ease}
       #onenotes-comed-bridge [data-onenotes-log-close]:hover{background:#d2e2e2}
-      #onenotes-comed-bridge [data-onenotes-log-summary]{padding:11px 15px;background:linear-gradient(135deg,#0a9289,#06706c);color:#fff}
+      #onenotes-comed-bridge [data-onenotes-log-summary]{padding:11px 15px;background:linear-gradient(135deg,#019593,#016564);color:#fff}
       #onenotes-comed-bridge [data-onenotes-log-list]{flex:1 1 auto;min-height:0;overflow:auto;padding:5px 11px;overscroll-behavior:contain}
       @media(max-width:620px){#onenotes-comed-bridge [data-onenotes-log-panel]{right:66px;width:calc(100vw - 96px)}}
-    </style><div data-onenotes-log-shell><section data-onenotes-log-panel aria-hidden="true"><div data-onenotes-log-header><span><strong style="display:block;font-size:13px">İşlem günlüğü</strong><small data-onenotes-log-panel-count style="color:#60777d;font-weight:600"></small></span><button data-onenotes-log-close type="button" aria-label="İşlem günlüğünü aşağı indir" title="Aşağı indir"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div data-onenotes-log-summary><strong data-onenotes-log-title>OneNotes hazır</strong><small data-onenotes-log-context style="display:block;margin-top:3px;opacity:.82;font-weight:500;overflow-wrap:anywhere"></small></div><div data-onenotes-log-list></div></section><button data-onenotes-log-orb type="button" data-live="0" aria-expanded="false" aria-label="OneNotes işlem günlüğünü aç"><span data-onenotes-log-mark aria-hidden="true">K</span><span data-onenotes-log-label aria-live="polite"><b data-onenotes-caption-text>OneNotes</b><i data-onenotes-caption-sub>İşlem günlüğü</i></span></button><span data-onenotes-log-count>0</span></div>`;
+    </style><div data-onenotes-log-shell><section data-onenotes-log-panel aria-hidden="true"><div data-onenotes-log-header><span><strong style="display:block;font-size:13px">İşlem günlüğü</strong><small data-onenotes-log-panel-count style="color:#60777d;font-weight:600"></small></span><button data-onenotes-log-close type="button" aria-label="İşlem günlüğünü aşağı indir" title="Aşağı indir"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div data-onenotes-log-summary><strong data-onenotes-log-title>OneNotes hazır</strong><small data-onenotes-log-context style="display:block;margin-top:3px;opacity:.82;font-weight:500;overflow-wrap:anywhere"></small></div><div data-onenotes-log-list></div></section><button data-onenotes-log-orb type="button" data-live="0" aria-expanded="false" aria-label="OneNotes işlem günlüğünü aç"><span data-onenotes-log-mark aria-hidden="true"><svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><rect x="15" y="18" width="70" height="52" rx="16" fill="#fff"/><path d="M27 64 L24 84 L47 68 Z" fill="#fff"/><g fill="#017e7d"><rect x="30.5" y="39" width="6" height="10" rx="3"/><rect x="40.5" y="33" width="6" height="22" rx="3"/><rect x="50.5" y="29" width="6" height="30" rx="3"/><rect x="60.5" y="35" width="6" height="18" rx="3"/><rect x="70.5" y="40" width="6" height="8" rx="3"/></g></svg></span><span data-onenotes-log-label aria-live="polite"><b data-onenotes-caption-text>OneNotes</b><i data-onenotes-caption-sub>İşlem günlüğü</i></span></button><span data-onenotes-log-count>0</span></div>`;
     const shell = box.querySelector("[data-onenotes-log-shell]");
     const orb = box.querySelector("[data-onenotes-log-orb]");
     const panel = box.querySelector("[data-onenotes-log-panel]");
@@ -235,11 +235,11 @@
 
   function renderBridgeStatus(text, state) {
     const box = ensureBridgeBox();
-    const theme = state === "ok"
-      ? {solid: "#087454", grad: "linear-gradient(135deg,#0ea07e,#077053)", tag: "Tamamlandı"}
-      : state === "bad"
-        ? {solid: "#b5322d", grad: "linear-gradient(135deg,#d2514a,#a62b26)", tag: "Kontrol gerekli"}
-        : {solid: "#3158c8", grad: "linear-gradient(135deg,#4a71e0,#2a49ad)", tag: "İşleniyor"};
+    // Logonun yeşili; yalnız doktorun bakması gereken durumda kırmızı.
+    const theme = state === "bad"
+      ? {solid: "#b5322d", grad: "linear-gradient(135deg,#d2514a,#a62b26)", tag: "Kontrol gerekli"}
+      : {solid: "#016564", grad: "linear-gradient(135deg,#019593,#016564)",
+        tag: state === "ok" ? "Tamamlandı" : "İşleniyor"};
     const orb = box.querySelector("[data-onenotes-log-orb]");
     orb.style.background = theme.grad;
     orb.dataset.onenotesBusy = state === "idle" ? "1" : "0";
