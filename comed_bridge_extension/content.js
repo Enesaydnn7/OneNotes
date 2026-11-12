@@ -939,10 +939,35 @@
     }
   }
 
+  /* Hastane–COMED kilidi: bu OneNotes hesabı bu COMED adresinde çalışabilir mi?
+     Çalışamıyorsa iş listesi eşitlenmez, aktarım yürütülmez; balon kırmızı
+     uyarıyı gösterir. Sunucu da aynı kuralı ayrıca uygular. */
+  let hostCheck = {checkedAt: 0, allowed: true, message: ""};
+
+  async function comedHostAllowed() {
+    if (Date.now() - hostCheck.checkedAt < 60000) return hostCheck.allowed;
+    try {
+      const config = await request("/api/v1/mobile/comed/bridge/config");
+      hostCheck = {
+        checkedAt: Date.now(),
+        allowed: config.allowed !== false,
+        message: config.allowed === false
+          ? `Bu OneNotes hesabı ${config.hospital || "başka bir hastane"} için açıldı; bu COMED'de çalışmaz`
+          : "",
+      };
+    } catch (error) {
+      // Sunucuya ulaşılamadı ya da oturum yok: mevcut akış hatayı zaten gösterir.
+      hostCheck = {checkedAt: Date.now(), allowed: true, message: ""};
+    }
+    if (!hostCheck.allowed) bridgeStatus(hostCheck.message, "bad");
+    return hostCheck.allowed;
+  }
+
   async function monitorRoute() {
     if (routeBusy) return;
     routeBusy = true;
     try {
+      if (!await comedHostAllowed()) return;
       const path = location.pathname;
       const routeChanged = path !== lastPath;
       if (routeChanged) {

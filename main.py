@@ -140,6 +140,14 @@ def _without_vendor(record: dict | None) -> dict | None:
     return {key: value for key, value in record.items() if key not in {"usage", "yonetim"}}
 
 
+def _allowed_comed_host(username: str) -> tuple[str, str]:
+    """Hesabın hastanesinin COMED ana makinesi ve hastane adı ("" = sınır yok)."""
+    account = auth.doktor_hesabi(username) or {}
+    base = str(account.get("comed_web_base") or "").strip()
+    host = urlsplit(base).hostname or "" if base else ""
+    return host.lower(), str(account.get("hospital_name") or "")
+
+
 def _doctor_hospital_public(username: str) -> dict:
     """Eklentinin bilmesi gereken kadarı: hastane adı ve COMED adresi."""
     account = auth.doktor_hesabi(username) or {}
@@ -308,6 +316,28 @@ def mobile_admin(user: dict = Depends(mobile_auth)) -> dict:
 def mobile_doctor(user: dict = Depends(mobile_auth)) -> dict:
     if user.get("role") != "doctor":
         raise HTTPException(status_code=403, detail="Doktor hesabi gerekli")
+    return user
+
+
+def comed_host_guard(
+    user: dict = Depends(mobile_doctor),
+    x_onenotes_comed_host: str | None = Header(default=None),
+) -> dict:
+    """Hastane–COMED kilidi: hesap yalnız kendi hastanesinin COMED'inde çalışır.
+
+    Eklenti her COMED isteğine sayfanın ana makinesini ekler. Hastanenin COMED
+    adresi Yönetim Merkezi'nde girilmişse ve farklıysa istek reddedilir: Göztepe
+    hesabıyla devcomed açılınca iş listesi o hesabın paneline düşmez, aktarım
+    yanlış hesaba bağlanmaz. Başlık yoksa (panel, mobil) kontrol yapılmaz.
+    """
+    allowed, hospital = _allowed_comed_host(user["user"])
+    sent = str(x_onenotes_comed_host or "").strip().lower()
+    if allowed and sent and sent != allowed:
+        raise HTTPException(
+            status_code=403,
+            detail=(f"Bu OneNotes hesabı {hospital or 'başka bir hastane'} için açıldı; "
+                    f"bu COMED adresinde ({sent}) kullanılamaz."),
+        )
     return user
 
 
@@ -922,7 +952,7 @@ def comed_clinical_card_url(visit_id, base: str | None = None) -> str:
 
 
 @app.get("/api/v1/mobile/comed/worklist/missing-identity")
-async def mobile_comed_missing_identity(user: dict = Depends(mobile_doctor)):
+async def mobile_comed_missing_identity(user: dict = Depends(comed_host_guard)):
     """Kimliği henüz alınmamış hastaları köprüye bildir.
 
     COMED iş listesi satırında T.C. kimlik numarası yok; kimlik yalnızca hasta
@@ -947,7 +977,7 @@ async def mobile_comed_missing_identity(user: dict = Depends(mobile_doctor)):
 @app.post("/api/v1/mobile/comed/worklist/sync")
 async def mobile_comed_worklist_sync(
     body: ComedWorklistSyncIn,
-    user: dict = Depends(mobile_doctor),
+    user: dict = Depends(comed_host_guard),
 ):
     sanitized_items = []
     for raw_item in body.items[:200]:
@@ -1042,10 +1072,25 @@ async def mobile_comed_transfer_get(
     return transfer
 
 
+@app.get("/api/v1/mobile/comed/bridge/config")
+async def mobile_comed_bridge_config(
+    user: dict = Depends(mobile_doctor),
+    x_onenotes_comed_host: str | None = Header(default=None),
+):
+    """Eklentiye: bu hesap açık COMED sekmesinde çalışabilir mi?"""
+    allowed, hospital = _allowed_comed_host(user["user"])
+    sent = str(x_onenotes_comed_host or "").strip().lower()
+    return {
+        "allowed": not (allowed and sent and sent != allowed),
+        "comed_host": allowed,
+        "hospital": hospital,
+    }
+
+
 @app.get("/api/v1/mobile/comed/bridge/transfers")
 async def mobile_comed_bridge_pending(
     visit_id: str | None = Query(default=None),
-    user: dict = Depends(mobile_doctor),
+    user: dict = Depends(comed_host_guard),
 ):
     """Tarayıcı köprüsüne yalnız bekleyen taslakları verir; COMED tokenı almaz."""
     return {
@@ -1059,7 +1104,7 @@ async def mobile_comed_bridge_pending(
 async def mobile_comed_bridge_status(
     transfer_id: int,
     body: ComedTransferStatusIn,
-    user: dict = Depends(mobile_doctor),
+    user: dict = Depends(comed_host_guard),
 ):
     existing = db.comed_transfer_get(transfer_id)
     if not existing or (
@@ -1115,7 +1160,7 @@ def _comed_identity_lock(username: str, results: dict) -> None:
 async def mobile_comed_bridge_api_step(
     transfer_id: int,
     body: ComedApiStepIn,
-    user: dict = Depends(mobile_doctor),
+    user: dict = Depends(comed_host_guard),
 ):
     """COMED API aktarımının bir sonraki turu (bkz. comed_api.plan_next)."""
     transfer = db.comed_transfer_get(transfer_id)

@@ -209,5 +209,14 @@ class ComedExtensionTests(unittest.TestCase):
         self.assertNotIn('id="clear-draft"', popup)
         self.assertNotIn("onenotes-clear-last-transfer", popup_script)
 
+class HospitalComedLockTests(unittest.TestCase):
+    def test_extension_reports_the_comed_host_and_stops_on_a_foreign_comed(self):
+        background = (EXTENSION / "background.js").read_text(encoding="utf-8")
+        content = (EXTENSION / "content.js").read_text(encoding="utf-8")
+        # Ana makine sekmenin adresinden alınır, içerik betiğinin sözünden değil.
+        self.assertIn('"X-OneNotes-Comed-Host": senderUrl.hostname', background)
+        self.assertIn('request("/api/v1/mobile/comed/bridge/config")', content)
+        self.assertIn("if (!await comedHostAllowed()) return;", content)
+
 if __name__ == "__main__":
     unittest.main()

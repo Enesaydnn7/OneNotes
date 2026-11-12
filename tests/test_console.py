@@ -182,6 +182,48 @@ class ConsoleTests(unittest.TestCase):
         items = client.get("/api/v1/mobile/comed/worklist", headers=headers).json()["items"]
         self.assertTrue(items[0]["clinical_card_url"].startswith("https://baskahastane.comed.mlpcare.com/"))
 
+    def test_account_only_works_on_its_hospitals_comed(self):
+        """Hastane–COMED kilidi: Göztepe hesabıyla devcomed açılınca hiçbir şey eşitlenmez."""
+        hid = self.hospital(comed_web_base="https://goztepetest.comed.mlpcare.com/tr-tr/medical")
+        created = self.doctor(hid)
+        token = self.login(created["username"], created["password"]).json()["access_token"]
+        client = TestClient(main.app)
+
+        def headers(host=None):
+            h = {"Authorization": f"Bearer {token}"}
+            if host:
+                h["X-OneNotes-Comed-Host"] = host
+            return h
+
+        item = {"items": [{"visit_id": "8", "patient_name": "Test"}], "replace": False}
+        wrong = client.post("/api/v1/mobile/comed/worklist/sync", headers=headers("dev.comed.mlpcare.com"), json=item)
+        self.assertEqual(wrong.status_code, 403)
+        self.assertIn("kullanılamaz", wrong.json()["detail"])
+        self.assertEqual(client.get("/api/v1/mobile/comed/worklist", headers=headers()).json()["items"], [])
+        for path in ("/api/v1/mobile/comed/bridge/transfers", "/api/v1/mobile/comed/worklist/missing-identity"):
+            self.assertEqual(client.get(path, headers=headers("dev.comed.mlpcare.com")).status_code, 403, path)
+        self.assertEqual(client.post("/api/v1/mobile/comed/bridge/transfers/1/api-step",
+                                     headers=headers("dev.comed.mlpcare.com"), json={}).status_code, 403)
+        config = client.get("/api/v1/mobile/comed/bridge/config", headers=headers("dev.comed.mlpcare.com")).json()
+        self.assertFalse(config["allowed"])
+        self.assertEqual(config["comed_host"], "goztepetest.comed.mlpcare.com")
+        # Doğru COMED: çalışır; büyük/küçük harf farkı önemsiz.
+        right = client.post("/api/v1/mobile/comed/worklist/sync",
+                            headers=headers("GoztepeTest.comed.mlpcare.com"), json=item)
+        self.assertEqual(right.status_code, 200)
+        self.assertTrue(client.get("/api/v1/mobile/comed/bridge/config",
+                                   headers=headers("goztepetest.comed.mlpcare.com")).json()["allowed"])
+
+    def test_hospital_without_comed_address_is_not_restricted(self):
+        hid = self.hospital(comed_web_base="")
+        created = self.doctor(hid)
+        token = self.login(created["username"], created["password"]).json()["access_token"]
+        response = TestClient(main.app).post(
+            "/api/v1/mobile/comed/worklist/sync",
+            headers={"Authorization": f"Bearer {token}", "X-OneNotes-Comed-Host": "dev.comed.mlpcare.com"},
+            json={"items": [{"visit_id": "8"}], "replace": False})
+        self.assertEqual(response.status_code, 200)
+
     def test_seed_imports_env_doctors_once_with_hashed_password(self):
         self.assertEqual(auth.hesaplari_hazirla(), len(auth._doctor_accounts()))
         self.assertEqual(auth.hesaplari_hazirla(), 0)

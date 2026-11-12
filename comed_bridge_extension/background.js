@@ -377,7 +377,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message?.type !== "onenotes-request") return false;
-  onenotesFetch(message.path, message.options)
+  // Hastane–COMED kilidi: isteğin geldiği COMED sekmesinin ana makinesi
+  // sunucuya bildirilir (sekme adresinden; içerik betiğinin sözüne güvenilmez).
+  const senderUrl = parsedUrl(_sender?.tab?.url || "");
+  const options = {...(message.options || {})};
+  if (senderUrl && isComedUrl(senderUrl.href)) {
+    options.headers = {...(options.headers || {}), "X-OneNotes-Comed-Host": senderUrl.hostname};
+  }
+  onenotesFetch(message.path, options)
     .then((data) => sendResponse({ok: true, data}))
     .catch((error) => sendResponse({ok: false, error: error.message}));
   return true;
