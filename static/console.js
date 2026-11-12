@@ -106,11 +106,11 @@
         <td>${esc(d.hospital_name || "—")}</td>
         <td>${fmtDate(d.last_login_at)}${d.last_login_client ? `<div class="c-sub">${esc(d.last_login_client)}</div>` : ""}</td>
         <td>${d.month_analyses} görüşme<div class="c-sub">${d.month_transfers} aktarım</div></td>
-        <td>${d.comed_user_id ? `<span class="c-mono">#${esc(d.comed_user_id)}</span>` : '<span class="c-sub">ilk aktarımda bağlanır</span>'}</td>
+        <td>${d.comed_user_id ? `<span class="c-mono">#${esc(d.comed_user_id)}</span>` : '<span class="c-sub">ilk aktarımda öğrenilir</span>'}</td>
         <td>${status}</td>
         <td><div class="c-row-act">
           <button class="mini-btn" data-act="d-reset" data-user="${esc(d.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>
-          ${d.comed_user_id ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktor başka bir COMED hesabına geçtiyse">Kilidi kaldır</button>` : ""}
+          ${d.comed_user_id ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
           <button class="mini-btn ${d.active ? "danger" : ""}" data-act="d-toggle" data-user="${esc(d.username)}">${d.active ? "Kapat" : "Aç"}</button>
         </div></td>
       </tr>`;
@@ -373,9 +373,9 @@
         toast(d.active ? "Hesap kapatıldı" : "Hesap açıldı");
       }
       if (button.dataset.act === "d-unbind") {
-        if (!confirm("COMED kimlik kilidi kaldırılsın mı? Doktorun bir sonraki aktarımı yeni COMED hesabına bağlanır.")) return;
+        if (!confirm("Doktorun COMED kimliği sıfırlansın mı? Bir sonraki aktarımda yeniden öğrenilir.")) return;
         await api(`${path}/unbind-comed`, {method: "POST", body: {}});
-        toast("Kilit kaldırıldı");
+        toast("COMED kimliği sıfırlandı");
       }
       await load();
     } catch (error) {

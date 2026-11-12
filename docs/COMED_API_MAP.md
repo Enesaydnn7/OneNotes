@@ -185,3 +185,18 @@ Açık konu: şikayet başlangıç tarihi COMED'de doğru saklanıyor (geri okum
 Geliştirme notu: Claude'un tarayıcı aracıyla gönderilen F5 tuşu sayfayı gerçekten
 yenilemiyor (COMED yerinde kalıyor); doğrulama için sayfaya yeniden gidilmeli.
 Açık konu: "Başlangıç Tarihi" kutusu veri doğru saklandığı hâlde boş görünüyor.
+
+## 12 Kasım — "Özellik Yok" ve "Görüldü" (COMED app bundle'ından, canlıda doğrulandı)
+
+| Ekrandaki düğme | Çağrı | Gövde |
+| --- | --- | --- |
+| Özgeçmiş · Özellik Yok | `medical/examination/saveProfileOveral` | `{patientId, forSeenVisitId, type: "ProfileWithoutCloseness", value: 2}` |
+| Soygeçmiş · Özellik Yok | `medical/examination/saveProfile` | `{patientId, forSeenVisitId, recordType: 14, value: 2}` |
+| Soygeçmiş · Görüldü | `medical/examination/saveRecordPersonnelSeens` | `{patientId, forSeenVisitId, type: "ProfileWithCloseness"}` |
+
+`EnumDataExistence`: Exists=1, NotExists=2, NotSpecified=3. Mevcut durum
+`getPatientRecords` yanıtında: `overall` (özgeçmiş), `hasRelativeDisease` (soygeçmiş).
+Hastanın aktif kaydı varsa "Özellik Yok" yazılmaz (COMED ekranı da düğmeyi gizliyor;
+soygeçmişte COMED kayıtları pasife alıyor). Hasta Kök (22207361) üzerinde iki düğme
+de seçili hâle geldi; ikinci aktarım "zaten vardı" dedi.
+

@@ -293,8 +293,9 @@ class PlannerFullDemoTests(unittest.TestCase):
             profile = [p for p in round_paths if p.startswith("medical/examination/saveProfile")]
             self.assertLessEqual(len(profile), 1, round_paths)
         for body in [c["body"] for c in self.comed.calls if c["path"].startswith("medical/examination/saveProfile")]:
-            items = [v for k, v in body.items() if isinstance(v, list)][0]
-            self.assertEqual(len(items), 1)
+            items = [v for k, v in body.items() if isinstance(v, list)]
+            if items:  # saveProfile ("Özellik Yok") liste taşımaz
+                self.assertEqual(len(items[0]), 1)
 
     def test_fall_risk_form_matches_what_comed_accepted(self):
         docs = [b["documentProcesses"][0] for b in saved(self.comed, "forms/document/saveDocumentProcesses")]
@@ -323,6 +324,75 @@ class PlannerSafetyTests(unittest.TestCase):
         family = [i for b in saved(comed, "medical/examination/saveProfileDiseases")
                   for i in b["diseases"] if i.get("closeness")]
         self.assertEqual([(i["diseaseId"], i["closeness"]) for i in family], [(43, "m")])
+
+    @staticmethod
+    def _without_family(bundle):
+        profile = bundle["requests"][0]["fields"]["profile"]
+        profile["family_history"] = []
+        profile["no_known_family_history"] = True
+        return bundle
+
+    def test_empty_family_history_is_marked_no_features(self):
+        """Soygeçmiş COMED'de zorunlu: görüşmede yoksa "Özellik Yok" (saveProfile,
+        recordType=RelativeDisease 14, value=NotExists 2) — COMED ekranının yaptığı."""
+        comed = FakeComed()
+        step = run(self._without_family(demo_bundle()), comed)
+        self.assertEqual(saved(comed, "medical/examination/saveProfile"), [{
+            "patientId": 1300013, "forSeenVisitId": 22207362, "recordType": 14, "value": 2}])
+        self.assertIn(("Soygeçmiş", "Özellik Yok", "eklendi"),
+                      {(r["section"], r["item"], r["status"]) for r in step["report"]["items"]})
+        self.assertEqual(saved(comed, "medical/examination/saveRecordPersonnelSeens"), [])
+
+    def test_existing_family_history_is_never_overwritten_with_no_features(self):
+        records = copy.deepcopy(fx("patient_records_empty")["data"])
+        records["diseases"] = [{"diseaseId": 10004, "closeness": "f", "record": {"title": "KAH"}}]
+        comed = FakeComed(records=records)
+        step = run(self._without_family(demo_bundle()), comed)
+        self.assertEqual(saved(comed, "medical/examination/saveProfile"), [])
+        self.assertIn(("Soygeçmiş", "atlandı"),
+                      {(r["section"], r["status"]) for r in step["report"]["items"]})
+
+    def test_already_marked_no_features_is_not_written_again(self):
+        records = copy.deepcopy(fx("patient_records_empty")["data"])
+        records["hasRelativeDisease"] = 2
+        comed = FakeComed(records=records)
+        run(self._without_family(demo_bundle()), comed)
+        self.assertEqual(saved(comed, "medical/examination/saveProfile"), [])
+
+    def test_added_family_history_is_marked_seen_after_the_items(self):
+        comed = FakeComed()
+        run(demo_bundle(), comed)
+        self.assertEqual(saved(comed, "medical/examination/saveRecordPersonnelSeens"), [{
+            "patientId": 1300013, "forSeenVisitId": 22207362, "type": "ProfileWithCloseness"}])
+        paths = [c["path"] for c in comed.calls]
+        last_family = max(i for i, p in enumerate(paths) if p == "medical/examination/saveProfileDiseases")
+        self.assertGreater(paths.index("medical/examination/saveRecordPersonnelSeens"), last_family)
+
+    @staticmethod
+    def _without_history(bundle):
+        profile = bundle["requests"][0]["fields"]["profile"]
+        for kind in comed_api.PROFILE_LISTS:
+            for key in ("diseases", "operations", "pharmacy_products", "allergies", "addictions",
+                        "vaccines", "devices", "special_conditions", "transfusions", "therapies"):
+                profile[key] = []
+        profile["no_known_history"] = True
+        return bundle
+
+    def test_empty_past_history_is_marked_no_features(self):
+        comed = FakeComed()
+        step = run(self._without_history(demo_bundle()), comed)
+        self.assertEqual(saved(comed, "medical/examination/saveProfileOveral"), [{
+            "patientId": 1300013, "forSeenVisitId": 22207362,
+            "type": "ProfileWithoutCloseness", "value": 2}])
+        self.assertIn(("Özgeçmiş", "Özellik Yok", "eklendi"),
+                      {(r["section"], r["item"], r["status"]) for r in step["report"]["items"]})
+
+    def test_existing_past_history_is_never_marked_no_features(self):
+        records = copy.deepcopy(fx("patient_records_empty")["data"])
+        records["allergies"] = [{"allergyId": 5422, "record": {"title": "Penisilin", "isActive": True}}]
+        comed = FakeComed(records=records)
+        run(self._without_history(demo_bundle()), comed)
+        self.assertEqual(saved(comed, "medical/examination/saveProfileOveral"), [])
 
     def test_existing_drug_order_is_reported_as_existing(self):
         comed = FakeComed(plans=[{

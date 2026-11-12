@@ -86,6 +86,12 @@ PROFILE_LABELS = {
     "disabilities": "Engellilik",
 }
 FAMILY_RECORD_TYPE = 14
+# COMED EnumDataExistence: Exists=1, NotExists=2, NotSpecified=3 (app bundle).
+DATA_NOT_EXISTS = 2
+# Soygeçmiş kartının "Görüldü" düğmesi (PatientProfileSeenButton) bu türle gider.
+FAMILY_SEEN_TYPE = "ProfileWithCloseness"
+# Muayene kartındaki Özgeçmiş kutusunun "Özellik Yok"u (WidgetPatientProfileCompact).
+PROFILE_OVERALL_TYPE = "ProfileWithoutCloseness"
 # İlaç adında markadan sonra gelebilen ve "farklı ürün" anlamına GELMEYEN
 # kelimeler. Bunların dışında bir kelime (COLD, HOT, PLUS, IV...) söylenmediyse
 # o ürün elenir: "Parol" denince PAROL COLD seçilmesi klinik hataydı.
@@ -881,7 +887,9 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
             want(f"rad_search:{i}", "radiology/getTests", {
                 "patientId": patient_id, "take": 50, "skip": 0,
                 "search": search_term(service["name"]), "isOnline": True})
-    if any(_profile_entries(profile, kind) for kind in PROFILE_LISTS) or family:
+    if (any(_profile_entries(profile, kind) for kind in PROFILE_LISTS) or family
+            or profile.get("no_known_family_history") is True
+            or profile.get("no_known_history") is True):
         want("patient_records", "medical/examination/getPatientRecords",
              {"patientId": patient_id, "forSeenVisitId": visit_id})
     if calls:
@@ -1094,6 +1102,47 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                                                 closeness=relation)],
                     "forSeenVisitId": visit_id}, [f"{member.get('relationship')}: {member['condition']}"]))
             profile_text = profile_leftover_text(profile, saved_entries, saved_family)
+
+    # Soygeçmiş COMED'de zorunlu (eski ekran yolu da böyle yapıyordu): görüşmede
+    # aile öyküsü yoksa "Özellik Yok", bu aktarımda aile öyküsü eklendiyse
+    # "Görüldü" işaretlenir. Hastanın COMED'de kayıtlı soygeçmişi varsa "Özellik
+    # Yok" YAZILMAZ: COMED'in kendi ekranı o durumda kayıtları pasife alıyor.
+    family_records = _payload(results, "patient_records")
+    # Özgeçmiş de aynı: görüşmede hiç özgeçmiş yoksa "Özellik Yok". Hastanın
+    # COMED'de aktif bir özgeçmiş kaydı varsa COMED bu düğmeyi zaten göstermiyor.
+    if (isinstance(family_records, dict) and patient_id and profile.get("no_known_history") is True
+            and not any(_profile_entries(profile, kind) for kind in PROFILE_LISTS)):
+        has_history = any(
+            isinstance(item, dict) and not item.get("closeness")
+            and (item.get("record") or {}).get("isActive", True) is not False
+            for value in family_records.values() if isinstance(value, list) for item in value)
+        if has_history:
+            report.append({"section": "Özgeçmiş", "item": "Özellik Yok", "status": "atlandı",
+                           "detail": "hastanın COMED'de kayıtlı özgeçmişi var"})
+        elif family_records.get("overall") == DATA_NOT_EXISTS:
+            report.append({"section": "Özgeçmiş", "item": "Özellik Yok", "status": "mevcut"})
+        else:
+            profile_writes.append(("profile:history_none", "medical/examination/saveProfileOveral", {
+                "patientId": patient_id, "forSeenVisitId": visit_id,
+                "type": PROFILE_OVERALL_TYPE, "value": DATA_NOT_EXISTS}, ["Özellik Yok"]))
+    if isinstance(family_records, dict) and patient_id:
+        has_family = any(isinstance(x, dict) and x.get("closeness")
+                         for x in family_records.get("diseases") or [])
+        added_family = any(call_id.startswith("profile:family:") for call_id, *_ in profile_writes)
+        if not family and profile.get("no_known_family_history") is True:
+            if has_family:
+                report.append({"section": "Soygeçmiş", "item": "Özellik Yok", "status": "atlandı",
+                               "detail": "hastanın COMED'de kayıtlı soygeçmişi var"})
+            elif family_records.get("hasRelativeDisease") == DATA_NOT_EXISTS:
+                report.append({"section": "Soygeçmiş", "item": "Özellik Yok", "status": "mevcut"})
+            else:
+                profile_writes.append(("profile:family_none", "medical/examination/saveProfile", {
+                    "patientId": patient_id, "forSeenVisitId": visit_id,
+                    "recordType": FAMILY_RECORD_TYPE, "value": DATA_NOT_EXISTS}, ["Özellik Yok"]))
+        elif added_family:
+            profile_writes.append(("profile:family_seen", "medical/examination/saveRecordPersonnelSeens", {
+                "patientId": patient_id, "forSeenVisitId": visit_id, "type": FAMILY_SEEN_TYPE},
+                ["Görüldü"]))
 
     options = {**_option_index(_payload(results, "params:exam")),
                **_option_index(_payload(results, "params:ros"))}

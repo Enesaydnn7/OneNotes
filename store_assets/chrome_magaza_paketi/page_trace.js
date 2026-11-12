@@ -277,6 +277,8 @@
     "medical/examination/saveProfileAddictions",
     "medical/examination/saveProfileDevices",
     "medical/examination/saveProfileVaccines",
+    "medical/examination/saveRecordPersonnelSeens",
+    "medical/examination/saveProfileOveral",
   ]);
   const READ_ENDPOINT = /^(shared|medical|laboratory|radiology|pharmacy|forms|core\/public)\/[A-Za-z/]*\/?(get|search|orderInquiry|calculate)[A-Za-z]*$/;
   const FORBIDDEN_ENDPOINT = /sign|delete|remove|stop|cancel|revert|reject|approve/i;

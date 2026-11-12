@@ -28,7 +28,7 @@ ACTIVITY_LABELS = {
     "analysis": "Görüşme analizi",
     "transfer": "COMED aktarımı",
     "admin": "Yönetim işlemi",
-    "comed_lock": "COMED kimlik kilidi",
+    "comed_lock": "COMED doktoru",
     "lead": "Demo talebi",
 }
 

@@ -150,21 +150,21 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(console.suggest_username("Op. Dr. İsmail Hakkı Şen"), "ismail.sen")
         self.assertEqual(console.suggest_username("Dr."), "doktor")
 
-    def test_account_locks_to_the_first_comed_doctor(self):
+    def test_account_tracks_its_comed_doctor_without_blocking(self):
         created = self.doctor(self.hospital())
         username = created["username"]
         visit = lambda doctor_id: {"visit": {"ok": True, "data": {"data": [{"doctorId": doctor_id}]}}}
         self.assertIsNone(main._comed_identity_lock(username, visit(44524)))
         self.assertEqual(db.doctor_account_get(username)["comed_user_id"], "44524")
-        self.assertIsNone(main._comed_identity_lock(username, visit(44524)))
-        self.assertEqual(main._comed_identity_lock(username, visit(99999)), main.COMED_LOCK_MESSAGE)
-        kinds = [item["detail"] for item in db.activity_list(kind="comed_lock")]
-        self.assertTrue(any("reddedildi" in k for k in kinds))
-        # Yönetici kilidi kaldırınca yeni COMED hesabına bağlanır.
-        self.admin.post(f"/admin/api/yonetim/doctors/{username}/unbind-comed", json={}, headers=H)
+        # Meslektaşın hastası: engellenmez ama Yönetim Merkezi'ne düşer.
         self.assertIsNone(main._comed_identity_lock(username, visit(99999)))
+        self.assertEqual(db.doctor_account_get(username)["comed_user_id"], "44524")
+        details = [item["detail"] for item in db.activity_list(kind="comed_lock")]
+        self.assertTrue(any("farklı COMED doktoru" in d for d in details))
+        # Yönetici sıfırlayınca bir sonraki aktarımın doktoruna bağlanır.
+        self.admin.post(f"/admin/api/yonetim/doctors/{username}/unbind-comed", json={}, headers=H)
+        main._comed_identity_lock(username, visit(99999))
         self.assertEqual(db.doctor_account_get(username)["comed_user_id"], "99999")
-        # Okuma başarısızsa kilit karar vermez (aktarım zaten yazmaz).
         self.assertIsNone(main._comed_identity_lock(username, {"visit": {"ok": False}}))
 
     def test_seed_imports_env_doctors_once_with_hashed_password(self):

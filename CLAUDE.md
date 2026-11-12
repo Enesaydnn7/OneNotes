@@ -44,8 +44,8 @@ balon ne eklendiğini satır satır yazar. Ayrıntı: `docs/COMED_API_MAP.md`.
 - Şifre yalnız üretildiği an bir kez gösterilir; sıfırlama/kapatma açık
   oturumları hemen düşürür. 5 hatalı girişte 5 dk kilit.
 - İlk kurulumda `DOCTOR_ACCOUNTS_JSON` (yoksa varsayılan test doktoru) DB'ye alınır.
-- Hesap kilidi: ilk aktarımda `visit.doctorId` hesaba yazılır; başka COMED
-  doktorunun hastasına aktarım reddedilir ("Kilidi kaldır" ile sıfırlanır).
+- COMED doktoru: ilk aktarımda `visit.doctorId` hesaba yazılır; başka doktorun
+  hastasına aktarım engellenmez, Etkinlik'e düşer ("COMED'i sıfırla").
 - Canlıda (DATABASE_URL varken) `ADMIN_PASS` varsayılansa yönetici girişi reddedilir.
   Sunucudaki şifre: `ssh enes@213.250.146.158 "sudo grep ADMIN_ /opt/onenotes/app/.env"`.
 
@@ -74,8 +74,13 @@ Bulma yöntemi: `page_trace.js`'e geçici setter-kancası + `Error.stackTraceLim
   `scripts/run_tests_postgres.py` (sunucuda).
 - Eklentide tanımsız BÜYÜK_HARF sabit testi var (esprima bunu yakalamıyor).
 
+- Özgeçmiş/Soygeçmiş boşsa "Özellik Yok", soygeçmiş eklendiyse "Görüldü" API ile
+  (çağrılar `docs/COMED_API_MAP.md` sonunda).
+- COMED doktoru takibi ENGELLEMEZ: hesap ilk aktarımdaki `visit.doctorId`'ye bağlanır,
+  farklı doktorun hastasına aktarım yalnız Etkinlik'e yazılır (meslektaş hastası olağan).
+  COMED'e giriş yapan kullanıcıyı okumak için COMED oturum/kimlik uçlarına dokunmuyoruz.
+
 ### Açık
-- Soygeçmiş boşsa "Özellik Yok/Görüldü" işaretleme API'de yok (eski DOM yolu yapıyordu).
 - Varsayılan Göztepe test doktorunun şifresi canlıda hâlâ "1" → Yönetim Merkezi'nden sıfırla.
 
 ---

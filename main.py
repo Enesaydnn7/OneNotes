@@ -1069,19 +1069,14 @@ async def mobile_comed_bridge_status(
     return transfer
 
 
-COMED_LOCK_MESSAGE = (
-    "Bu hasta COMED'de başka bir doktora kayıtlı. OneNotes hesabınız yalnız "
-    "kendi COMED hesabınızın hastalarına aktarım yapar; yöneticinizle görüşün."
-)
+def _comed_identity_lock(username: str, results: dict) -> None:
+    """OneNotes hesabının hangi COMED doktorlarının hastalarına aktarım yaptığını izle.
 
-
-def _comed_identity_lock(username: str, results: dict) -> str | None:
-    """OneNotes hesabını doktorun COMED kimliğine kilitle.
-
-    İlk aktarımda hastanın COMED'deki doktoru (visit.doctorId) hesaba yazılır;
-    sonraki aktarımlar yalnız aynı COMED doktorunun hastalarına yapılır. Böylece
-    bir OneNotes hesabı başka doktorların COMED oturumunda kullanılamaz.
-    Yönetim Merkezi'nden "Kilidi kaldır" ile sıfırlanır.
+    İlk aktarımda hastanın COMED'deki doktoru (visit.doctorId) hesaba yazılır.
+    Sonra başka bir COMED doktorunun hastasına aktarım ENGELLENMEZ — doktorlar
+    meslektaşlarının hastalarına da bakar (nöbet, devir, asistan) — ama
+    Yönetim Merkezi > Etkinlik'e "farklı COMED doktoru" diye düşer. Hesap
+    paylaşımı (lisans kötüye kullanımı) buradan görülür. Aktarım engellenmez.
     """
     if not (results.get("visit") or {}).get("ok"):
         return None
@@ -1095,13 +1090,10 @@ def _comed_identity_lock(username: str, results: dict) -> str | None:
         db.doctor_account_update(username, comed_user_id=doctor_id)
         db.activity_add(username, "comed_lock", target=f"COMED doktor #{doctor_id}",
                         detail={"işlem": "bağlandı"}, hospital_id=account.get("hospital_id"))
-        return None
-    if bound != doctor_id:
+    elif bound != doctor_id:
         db.activity_add(username, "comed_lock", target=f"COMED doktor #{doctor_id}",
-                        detail={"işlem": "reddedildi", "kilitli": bound},
+                        detail={"işlem": "farklı COMED doktoru", "bağlı": bound},
                         hospital_id=account.get("hospital_id"))
-        return COMED_LOCK_MESSAGE
-    return None
 
 
 # API aktarımında turlar arası COMED yanıtları veritabanında (comed_api_runs)
@@ -1130,14 +1122,7 @@ async def mobile_comed_bridge_api_step(
         if owner != body.claim:
             raise HTTPException(status_code=409, detail="Bu aktarımı başka bir COMED sekmesi yürütüyor")
     results = db.comed_api_run_merge(transfer_id, body.results or {})
-    lock_problem = _comed_identity_lock(user["user"], results)
-    if lock_problem:
-        db.comed_api_run_clear(transfer_id)
-        db.comed_transfer_update(transfer_id, "failed", lock_problem, {
-            "mode": "comed_api", "message": lock_problem, "auto_sign": False,
-        })
-        return {"calls": [], "done": True, "failed": True, "message": lock_problem,
-                "report": {"items": [], "notes": [lock_problem]}}
+    _comed_identity_lock(user["user"], results)
     step = comed_api.plan_next(transfer.get("bundle") or {}, results)
     if step["done"]:
         db.comed_api_run_clear(transfer_id)
