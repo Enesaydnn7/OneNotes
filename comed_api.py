@@ -308,6 +308,12 @@ def body_metrics(height_cm: Any, weight_kg: Any) -> tuple[float | None, float | 
     return bmi, bsa
 
 
+def icd_parent(code: Any) -> str | None:
+    """'M79.60' -> 'M79.6'; ondalıktan sonra tek hane ya da hiç hane varsa None."""
+    match = re.fullmatch(r"([A-Za-z]\d{2})\.(\d)\d+", str(code or "").strip())
+    return f"{match.group(1).upper()}.{match.group(2)}" if match else None
+
+
 def _relative_date(value: Any, now: datetime) -> dict | None:
     if not isinstance(value, dict) or value.get("value") in (None, ""):
         return None
@@ -839,6 +845,10 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
     for dx in diagnoses:
         want(f"icd:{dx['code']}", "shared/lookups/geticds",
              {"take": 20, "include": ["ICDProperties"], "search": dx["code"], "isOnline": True})
+        parent = icd_parent(dx["code"])
+        if parent:
+            want(f"icdp:{dx['code']}", "shared/lookups/geticds",
+                 {"take": 20, "include": ["ICDProperties"], "search": parent, "isOnline": True})
     for i, service in enumerate(services):
         if service.get("screen") != "hizmet":
             want(f"lab_search:{i}", "laboratory/lis/getTests", {
@@ -915,6 +925,17 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
             continue
         icd = next((c for c in _rows(_payload(results, f"icd:{code}"))
                     if isinstance(c, dict) and fold(c.get("code")) == fold(code)), None)
+        parent = icd_parent(code)
+        used_parent = False
+        if not icd and parent:
+            # Model bazen ABD tipi 5 haneli kod yazıyor (M79.60); Türkiye ICD-10'unda
+            # bir üst kod (M79.6) var. Daha az özgül ama aynı tanı ailesi.
+            icd = next((c for c in _rows(_payload(results, f"icdp:{code}"))
+                        if isinstance(c, dict) and fold(c.get("code")) == fold(parent)), None)
+            used_parent = bool(icd)
+            if used_parent and fold(parent) in existing_codes:
+                report.append({"section": "Tanı", "item": f"{code} → {parent}", "status": "mevcut"})
+                continue
         if not icd:
             report.append({"section": "Tanı", "item": code, "status": "atlandı",
                            "detail": "ICD kataloğunda tam eşleşme yok"})
@@ -937,7 +958,9 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                 "setAutoDiagnosisTriage": True}):
             if _result_ok(results, f"dx_save:{code}"):
                 dx_ready = True
-                report.append({"section": "Tanı", "item": code, "status": "eklendi"})
+                report.append({"section": "Tanı", "item": f"{code} → {parent}" if used_parent else code,
+                               "status": "eklendi",
+                               "detail": f"{code} katalogda yok; üst kod {parent} eklendi" if used_parent else None})
             else:
                 report.append({"section": "Tanı", "item": code, "status": "hata",
                                "detail": _error_text(results, f"dx_save:{code}")})
@@ -1221,9 +1244,10 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
         if want("fall_save", "forms/document/saveDocumentProcesses", {"documentProcesses": [fall_doc]}):
             ok = _result_ok(results, "fall_save")
             score = fall_values["score"][0]["values"][0]
+            summary = "risk yok" if score is None else f"skor {score}"
             report.append({"section": "Düşme riski", "item": FALL_TITLE,
                            "status": ("güncellendi" if fall_open else "oluşturuldu") if ok else "hata",
-                           "detail": f"skor {score}" if ok else _error_text(results, "fall_save")})
+                           "detail": summary if ok else _error_text(results, "fall_save")})
     if calls:
         return {"calls": calls, "done": False, "message": "COMED'e kaydediliyor", "report": {}}
 

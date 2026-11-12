@@ -95,7 +95,9 @@ class FakeComed:
         if path == "shared/order/getCatalogs":
             return self.ok(fx("catalogs")["data"])
         if path == "shared/lookups/geticds":
-            return self.ok(fx(f"icd_{body['search']}")["data"])
+            name = FIX / f"icd_{body['search']}.json"
+            # COMED katalogda olmayan kod için boş liste döner.
+            return self.ok(fx(f"icd_{body['search']}")["data"] if name.exists() else [])
         if path == "laboratory/lis/getTests":
             return self.ok([t for t in fx("lab_tests")["data"] if search and search in comed_api.fold(t["name"])])
         if path == "radiology/getTests":
@@ -393,6 +395,20 @@ class PlannerSafetyTests(unittest.TestCase):
         comed = FakeComed(records=records)
         run(self._without_history(demo_bundle()), comed)
         self.assertEqual(saved(comed, "medical/examination/saveProfileOveral"), [])
+
+    def test_us_style_icd_code_falls_back_to_turkish_parent_code(self):
+        """Model M79.60 (ABD) yazdı; Türkiye ICD-10'unda M79.6 var (12 Kasım canlı)."""
+        bundle = demo_bundle()
+        bundle["requests"][0]["fields"]["diagnoses"][0]["code"] = "I20.90"
+        comed = FakeComed()
+        step = run(bundle, comed)
+        saved_icds = [d["icdId"] for b in saved(comed, "medical/treatment/savevisitdiagnoses")
+                      for d in b["visitDiagnoses"]]
+        i209 = next(c for c in fx("icd_I20.9")["data"] if c["code"] == "I20.9")
+        self.assertIn(i209["id"], saved_icds)
+        self.assertIn(("Tanı", "I20.90 → I20.9", "eklendi"),
+                      {(r["section"], r["item"], r["status"]) for r in step["report"]["items"]})
+        self.assertIsNone(comed_api.icd_parent("I20.9"))
 
     def test_existing_drug_order_is_reported_as_existing(self):
         comed = FakeComed(plans=[{
