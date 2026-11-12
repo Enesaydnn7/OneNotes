@@ -68,6 +68,11 @@ class ExtensionSyntaxTests(unittest.TestCase):
         for resource in resources:
             referenced.update(resource.get("resources", []))
         # popup.js popup.html icinden yuklenir; onu haric tut.
+        # config.js arka planda importScripts ile, popup'ta <script> ile yuklenir.
+        background = (EXTENSION / "background.js").read_text(encoding="utf-8")
+        popup = (EXTENSION / "popup.html").read_text(encoding="utf-8")
+        if 'importScripts("config.js")' in background and 'src="config.js"' in popup:
+            referenced.add("config.js")
         expected = {
             script.name for script in EXTENSION.glob("*.js")
         } - {"popup.js", "doctor_bridge.js"}

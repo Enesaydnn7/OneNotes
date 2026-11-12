@@ -24,7 +24,16 @@
   const EXEC_RESULT_SOURCE = "onenotes-comed-exec-result-v4";
   const API_PREFIX = "/tr-tr/api/json/";
   const SUPPRESS_RELOAD_PROMPT_KEY = "onenotes-comed-suppress-reload-prompt-once";
-  const API_HOST = "goztepetestapi.comed.mlpcare.com";
+  // Her hastanenin COMED'i ayrı alt alan adında: web "x.comed.mlpcare.com",
+  // API "xapi.comed.mlpcare.com". API ana makinesi sayfanın adresinden türetilir
+  // ve yalnız *.comed.mlpcare.com kabul edilir.
+  const COMED_DOMAIN = ".comed.mlpcare.com";
+  const API_HOST = (() => {
+    const host = location.hostname;
+    if (!host.endsWith(COMED_DOMAIN)) return "";
+    const label = host.slice(0, -COMED_DOMAIN.length);
+    return label.endsWith("api") ? host : `${label}api${COMED_DOMAIN}`;
+  })();
   const SECRET_KEY = /authorization|cookie|password|passwd|secret|token|session/i;
   const MAX_TEXT = 300000;
   const sessionHeaders = new Map();

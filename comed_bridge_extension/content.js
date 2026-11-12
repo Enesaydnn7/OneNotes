@@ -92,7 +92,7 @@
     try {
       const url = new URL(value.url);
       return url.protocol === "https:"
-        && url.hostname === "goztepetestapi.comed.mlpcare.com"
+        && url.hostname.endsWith(".comed.mlpcare.com")
         && /^(GET|POST|PUT|PATCH|DELETE)$/i.test(value.method || "GET");
     } catch (_) {
       return false;

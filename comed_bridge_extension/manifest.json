@@ -16,8 +16,7 @@
     "alarms"
   ],
   "host_permissions": [
-    "https://goztepetest.comed.mlpcare.com/*",
-    "https://goztepetestapi.comed.mlpcare.com/*",
+    "https://*.comed.mlpcare.com/*",
     "https://comed.onenotes.ai/*",
     "http://localhost:8000/*",
     "http://127.0.0.1:8000/*"
@@ -49,7 +48,7 @@
     },
     {
       "matches": [
-        "https://goztepetest.comed.mlpcare.com/tr-tr/medical/*"
+        "https://*.comed.mlpcare.com/tr-tr/medical/*"
       ],
       "js": [
         "page_trace.js"
@@ -59,7 +58,7 @@
     },
     {
       "matches": [
-        "https://goztepetest.comed.mlpcare.com/tr-tr/medical/*"
+        "https://*.comed.mlpcare.com/tr-tr/medical/*"
       ],
       "js": [
         "content.js"

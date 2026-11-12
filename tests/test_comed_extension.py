@@ -273,14 +273,12 @@ class ComedExtensionTests(unittest.TestCase):
         self.assertIn("openComedWithBridge", doctor_panel)
         self.assertNotIn("const opened=window.open(selectedPatient.clinical_card_url", doctor_panel)
 
-    def test_popup_exposes_safe_draft_cleanup(self):
+    def test_popup_has_no_draft_cleanup(self):
+        """Taslak temizleme COMED'den kayıt siliyordu; eklentide artık yok."""
         popup = (EXTENSION / "popup.html").read_text(encoding="utf-8")
         popup_script = (EXTENSION / "popup.js").read_text(encoding="utf-8")
-        self.assertIn('id="clear-draft"', popup)
-        self.assertIn("onenotes-clear-last-transfer", popup_script)
-        self.assertIn("chrome.tabs.sendMessage", popup_script)
-        self.assertIn("ICD ve özgeçmiş dâhil", popup_script)
-
+        self.assertNotIn('id="clear-draft"', popup)
+        self.assertNotIn("onenotes-clear-last-transfer", popup_script)
 
 if __name__ == "__main__":
     unittest.main()

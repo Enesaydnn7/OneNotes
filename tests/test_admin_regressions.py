@@ -221,8 +221,11 @@ class BrowserStateRegressionTests(unittest.TestCase):
         self.assertIn("chrome.runtime.onInstalled.addListener", background)
         self.assertIn("chrome.tabs.reload", background)
         self.assertIn("BRIDGE_PANEL_PAGES", background)
-        for page in ("comed.onenotes.ai", "127.0.0.1:8000"):
-            self.assertIn(page, background)
+        # Panel adresleri config.js'ten gelir (canlı paket orayı yeniden yazar).
+        config = (ROOT / "comed_bridge_extension" / "config.js").read_text(encoding="utf-8")
+        self.assertIn('importScripts("config.js")', background)
+        self.assertIn("ONENOTES_API", config)
+        self.assertIn("127.0.0.1:8000", background)
         # COMED sekmesi BILEREK yenilenmez: doldurulmus formda tarayici
         # "siteden ayrilmak istiyor musunuz?" diye soruyor ve doktorun
         # kaydedilmemis verisi riske giriyor.
@@ -335,30 +338,23 @@ class BrowserStateRegressionTests(unittest.TestCase):
         # Hasta adiyla da aranabilmeli
         self.assertIn("${adSoyad}", js)
 
-    def test_fill_speed_is_a_slider_in_the_popup_only(self):
-        """Hiz ayari yalnizca eklenti penceresinde ve kaydiracli olmali."""
-        content = (ROOT / "comed_bridge_extension" / "content.js").read_text(
-            encoding="utf-8"
-        )
-        popup_js = (ROOT / "comed_bridge_extension" / "popup.js").read_text(
-            encoding="utf-8"
-        )
-        popup_html = (ROOT / "comed_bridge_extension" / "popup.html").read_text(
-            encoding="utf-8"
-        )
-        popup_css = (ROOT / "comed_bridge_extension" / "popup.css").read_text(
-            encoding="utf-8"
-        )
-        # Kaydirac
-        self.assertIn('type="range"', popup_html)
-        self.assertIn('id="speed-slider"', popup_html)
-        self.assertIn('speedSlider.addEventListener("input"', popup_js)
-        self.assertIn("::-webkit-slider-thumb", popup_css)
-        # COMED sayfasindaki balonda hiz ayari KALMAMALI
-        self.assertNotIn("data-onenotes-speed", content)
-        self.assertNotIn("syncSpeedButtons", content)
-        # Yine de content.js hizi storage'dan okuyup uygulamali
-        self.assertIn("changes.fillSpeed", content)
+    def test_popup_is_only_login_and_logout(self):
+        """12 Kasım 2026: eklenti penceresi sade. Hız kaydırıcısı, taslak
+        temizleme ve istek kaydedici düğmesi kaldırıldı (API aktarımında
+        doldurma hızı yok; temizleme COMED'e silme yazdırıyordu)."""
+        popup_js = (ROOT / "comed_bridge_extension" / "popup.js").read_text(encoding="utf-8")
+        popup_html = (ROOT / "comed_bridge_extension" / "popup.html").read_text(encoding="utf-8")
+        for removed in ('type="range"', 'id="speed-slider"', 'id="clear-draft"',
+                        'id="trace-enabled"', 'id="api"'):
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, popup_html)
+        for kept in ('id="user"', 'id="password"', 'id="connect"', 'id="logout"'):
+            with self.subTest(kept=kept):
+                self.assertIn(kept, popup_html)
+        self.assertIn("/api/v1/mobile/auth/login", popup_js)
+        self.assertIn('client_type: "extension"', popup_js)
+        self.assertNotIn("traceEnabled", popup_js)
+        self.assertNotIn("fillSpeed", popup_js)
 
     def test_doctor_panel_never_reveals_the_ai_vendor(self):
         """12 Kasım 2026 kararı: doktor hangi yapay zekâ servisinin, kaç token
@@ -396,7 +392,8 @@ class BrowserStateRegressionTests(unittest.TestCase):
             encoding="utf-8"
         )
 
-        self.assertIn("goztepetest.comed.mlpcare.com", manifest)
+        # Bütün MLP hastanelerinin COMED'i: *.comed.mlpcare.com
+        self.assertIn("https://*.comed.mlpcare.com/*", manifest)
         self.assertIn("ready_for_review", content)
         # Dogrulanmis POST sablonu akisi kaldirildi; tum alanlar form
         # doldurularak hazirlanir, kaydi ve imzayi doktor yapar.

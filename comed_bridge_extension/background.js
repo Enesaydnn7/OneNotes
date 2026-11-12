@@ -1,14 +1,15 @@
-const DEFAULT_API = "http://localhost:8000";
-const COMED_HOST = "goztepetest.comed.mlpcare.com";
-const COMED_MEDICAL_PAGES = ["https://goztepetest.comed.mlpcare.com/tr-tr/medical/*"];
+importScripts("config.js");
+
+const DEFAULT_API = ONENOTES_API;
+// Bütün MLP hastanelerinin COMED'i *.comed.mlpcare.com altında.
+const COMED_DOMAIN = ".comed.mlpcare.com";
+const COMED_MEDICAL_PAGES = ["https://*.comed.mlpcare.com/tr-tr/medical/*"];
 const PENDING_COMED_KEY = "pendingComedNavigation";
 const DEV_HASH_KEY = "devExtensionHash";
 // Panelden gelen bağlantı isteği yalnız bu kökenlerden kabul edilir.
-const LINKABLE_ORIGINS = [
-  "https://comed.onenotes.ai",
-  "http://localhost:8000",
-  "http://127.0.0.1:8000",
-];
+const LINKABLE_ORIGINS = ONENOTES_DEV
+  ? [ONENOTES_API, "http://localhost:8000", "http://127.0.0.1:8000"]
+  : [ONENOTES_API];
 
 /* Eklenti guncellendiginde acik sekmelerdeki content script'ler sahipsiz
    kalir. Doktora "sayfayi yenileyin" dedirtmemek icin ONENOTES PANELI
@@ -18,11 +19,7 @@ const LINKABLE_ORIGINS = [
    tarayici "siteden ayrilmak istiyor musunuz?" diye soruyor ve doktorun
    kaydedilmemis verisi riske giriyor. COMED tarafindaki kopru zaten doktorun
    bir sonraki sayfa gecisinde kendiliginden toparliyor. */
-const BRIDGE_PANEL_PAGES = [
-  "https://comed.onenotes.ai/*",
-  "http://127.0.0.1:8000/*",
-  "http://localhost:8000/*",
-];
+const BRIDGE_PANEL_PAGES = LINKABLE_ORIGINS.map((origin) => `${origin}/*`);
 
 chrome.runtime.onInstalled.addListener(async () => {
   try {
@@ -39,13 +36,19 @@ function parsedUrl(value) {
   try { return new URL(value); } catch (_) { return null; }
 }
 
+function isComedWebHost(hostname) {
+  const host = String(hostname || "");
+  return host.endsWith(COMED_DOMAIN) && !host.slice(0, -COMED_DOMAIN.length).endsWith("api");
+}
+
 function isComedUrl(value) {
-  return parsedUrl(value)?.hostname === COMED_HOST;
+  const url = parsedUrl(value);
+  return url?.protocol === "https:" && isComedWebHost(url.hostname);
 }
 
 function isComedAuthUrl(value) {
   const url = parsedUrl(value);
-  return url?.hostname === COMED_HOST && /\/auth\/?$/i.test(url.pathname);
+  return isComedUrl(value) && /\/auth\/?$/i.test(url.pathname);
 }
 
 function sameComedTarget(first, second) {
@@ -71,7 +74,7 @@ async function sessionRemove(key) {
 
 async function openComedTarget(rawUrl, sender) {
   const target = parsedUrl(rawUrl);
-  if (!target || target.hostname !== COMED_HOST || !/^https?:$/.test(target.protocol)) {
+  if (!target || !isComedUrl(target.href)) {
     throw new Error("Geçersiz COMED hasta kartı adresi");
   }
 
