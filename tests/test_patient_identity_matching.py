@@ -158,13 +158,13 @@ class PatientNumberFallbackTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 422)
 
 
-class HiddenFrameCollectionTests(unittest.TestCase):
-    """Kimlik GÖRÜNMEZ ÇERÇEVEDE okunmalı; yeni sekme açılmamalı.
+class ApiIdentityCollectionTests(unittest.TestCase):
+    """Kimlik COMED API'sinden okunur; ekrana, iframe'e, panele dokunulmaz.
 
-    Önce arka planda sekme açılıyordu: sekme görünüyordu ve COMED oturumu
-    o sekmede yeniden giriş isteyebiliyordu. Doğrusu, iş listesi sayfasının
-    içinde ekrandan gizli bir iframe kullanmak — oturum aynı, doktor hiçbir
-    şey görmüyor.
+    12 Kasım 2026: panel açıp sayfadaki İLK "co-button-icon-close" düğmesine
+    basmak, şikâyetin Başlangıç Tarihi kutusunun "temizle" düğmesine denk
+    geliyordu ve doktorun tarihi ~7 sn sonra siliniyordu (canlıda iz kaydıyla
+    bulundu). Gizli iframe yöntemi de aynı tıklamaları yapıyordu.
     """
 
     @classmethod
@@ -175,17 +175,18 @@ class HiddenFrameCollectionTests(unittest.TestCase):
         cls.content = (root / "content.js").read_text(encoding="utf-8")
         cls.background = (root / "background.js").read_text(encoding="utf-8")
 
-    def test_uses_a_hidden_iframe_not_a_tab(self):
-        self.assertIn("collectIdentityInFrame", self.content)
-        self.assertIn('document.createElement("iframe")', self.content)
-        # Ekrandan tamamen gizli
-        for kural in ("position:fixed", "left:-20000px", "opacity:0",
-                      "pointer-events:none", "visibility:hidden"):
-            with self.subTest(kural=kural):
-                self.assertIn(kural, self.content)
-        self.assertIn('frame.setAttribute("aria-hidden", "true")', self.content)
-        # İş bitince iz kalmasın
-        self.assertIn("frame.remove();", self.content)
+    def test_identity_comes_from_the_comed_api(self):
+        self.assertIn("async function readIdentityFromApi(visitId)", self.content)
+        self.assertIn('comedCall("shared/visit/getVisits"', self.content)
+        self.assertIn('include: ["Patient"]', self.content)
+        self.assertIn("patient.identityNumber", self.content)
+
+    def test_never_clicks_a_page_wide_close_button_or_builds_iframes(self):
+        for kalinti in ("document.querySelector('[data-test=\"co-button-icon-close\"]')",
+                        'document.createElement("iframe")', "adOgesi.click();",
+                        "collectIdentityInFrame", "co-button-icon-patient-profile"):
+            with self.subTest(kalinti=kalinti):
+                self.assertNotIn(kalinti, self.content)
 
     def test_no_background_tab_machinery_remains(self):
         """Yanlış olan sekme yöntemi tamamen kalkmalı."""
@@ -196,16 +197,10 @@ class HiddenFrameCollectionTests(unittest.TestCase):
                 self.assertNotIn(kalinti, self.background)
         self.assertNotIn("active: false", self.background)
 
-    def test_clicks_the_patient_name_to_reveal_the_identity(self):
-        """Kimlik paneli yalnızca hasta adına tıklayınca açılıyor."""
-        self.assertIn("adOgesi.click();", self.content)
-        self.assertIn("readIdentityFromDocument", self.content)
-        # Okunan kimlik sunucuya gönderilir
+    def test_identity_is_sent_to_the_server_once_per_visit(self):
         self.assertIn('"/api/v1/mobile/comed/worklist/sync"', self.content)
         self.assertIn("tckn: identity.tckn", self.content)
-
-    def test_only_one_frame_at_a_time_and_no_retry_storm(self):
-        self.assertIn("identityFrameBusy", self.content)
+        self.assertIn("identityBusy", self.content)
         self.assertIn("identityTried", self.content)
 
 
@@ -288,12 +283,9 @@ class LabelledIdentityParsingTests(unittest.TestCase):
             self.dogum_re.search(self.PANELLI_KART).group(1), "22.10.1997"
         )
 
-    def test_cerceve_okumasi_ayni_ayristiriciyi_kullanir(self):
-        """Gorunmez cerceve kendi gevsek desenini kullanmamali."""
+    def test_ekran_okumasi_etiketli_ayristiriciyi_kullanir(self):
+        """Ekrandan kimlik okunursa gevsek "ilk 11 hane" deseni kullanilmaz."""
         self.assertIn("function parsePatientIdentity(doc = document)", self.kaynak)
-        self.assertIn(
-            "const {tckn, birth_date} = parsePatientIdentity(doc);", self.kaynak
-        )
         self.assertNotIn(r"raw.match(/\b(\d{11})\b/)", self.kaynak)
 
     def test_basarisiz_deneme_kalici_olmaz(self):

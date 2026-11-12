@@ -25,21 +25,16 @@ class ComedExtensionTests(unittest.TestCase):
         ):
             self.assertNotIn(removed, source)
 
-    def test_bridge_opens_the_patient_info_panel_to_read_identity(self):
-        """COMED kimlik alanlarini panel ACILANA kadar DOM'a basmaz (lazy render).
-
-        Canli COMED test ortaminda dogrulanan secicilier:
-          acici   : button[data-test="co-button-icon-patient-profile"]
-          kapatici: button[data-test="co-button-icon-close"]   (Escape calismaz)
-        """
+    def test_bridge_reads_identity_from_the_api_not_the_screen(self):
+        """Kimlik COMED API'sinden okunur; panel açıp sayfadaki ilk "x"e basmak
+        şikâyet Başlangıç Tarihi'ni siliyordu (12 Kasım 2026)."""
         source = (EXTENSION / "content.js").read_text(encoding="utf-8")
 
         self.assertIn("async function ensurePatientIdentityPanel", source)
-        self.assertIn('[data-test="co-button-icon-patient-profile"]', source)
-        self.assertIn('[data-test="co-button-icon-close"]', source)
         self.assertIn("await ensurePatientIdentityPanel();", source)
-        # Panel her kosulda kapatilmali.
-        self.assertIn("} finally {", source)
+        self.assertIn("readIdentityFromApi(visitId)", source)
+        self.assertNotIn('[data-test="co-button-icon-patient-profile"]', source)
+        self.assertNotIn('[data-test="co-button-icon-close"]', source)
         # Yeni kartta yeniden denenebilmeli.
         self.assertIn("identityPanelTried = false;", source)
         # Gizli dugum taramasi da korunur.

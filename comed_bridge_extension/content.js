@@ -565,37 +565,42 @@
     }, 10000);
   }
 
-  /* COMED, TCKN ve dogum tarihini yalnizca "Hasta Bilgileri" panelinde tutar ve
-     bu panel ACILANA KADAR DOM'a hic basilmaz (lazy render). Hasta mobil girisi
-     bu iki alanin ozetine dayandigi icin, kimlik yoksa kopru paneli bir kez
-     kendisi acar, okur ve hemen kapatir. Canli COMED test ortaminda dogrulandi:
-       acici : button[data-test="co-button-icon-patient-profile"]
-       kapatici: button[data-test="co-button-icon-close"]  (Escape calismiyor)
-     Bayrak kart degisince sifirlanir. */
+  /* COMED, TCKN ve dogum tarihini ekranda yalnizca "Hasta Bilgileri" panelinde
+     gosterir. Hasta mobil girisi bu iki alanin ozetine dayandigi icin kimlik
+     yoksa COMED API'sinden okunur (readIdentityFromApi). Bayrak kart
+     degisince sifirlanir. */
   async function ensurePatientIdentityPanel() {
     if (identityPanelTried || !CARD_RE.test(location.pathname)) return null;
     const current = parsePatientIdentity();
     if (current.tckn && current.birth_date) return current;
     identityPanelTried = true;
-    const opener = document.querySelector('[data-test="co-button-icon-patient-profile"]');
-    if (!opener) return null;
-    let identity = null;
-    try {
-      activateNode(opener);
-      // Kimlik DOM'da YALNIZCA panel acikken bulunur; okunan deger burada
-      // yakalanip DONDURULUR. Panel kapandiktan sonra tekrar okumak bos doner.
-      identity = await waitFor(() => {
-        const value = parsePatientIdentity();
-        return value.tckn && value.birth_date ? value : null;
-      }, 5000);
-    } finally {
-      const close = document.querySelector('[data-test="co-button-icon-close"]');
-      if (close) {
-        activateNode(close);
-        await sleep(260);
-      }
-    }
-    return identity;
+    const visitId = location.pathname.match(CARD_RE)?.[1];
+    return visitId ? readIdentityFromApi(visitId).catch(() => null) : null;
+  }
+
+  /* Hasta kimliği COMED'in kendi API'sinden, doktorun açık oturumuyla okunur.
+     Eskiden "Hasta Bilgileri" paneli ekranda açılıp sayfadaki İLK "x" düğmesine
+     basılarak kapatılıyordu. O "x" çoğu zaman şikâyetin Başlangıç Tarihi
+     kutusunun "temizle" düğmesiydi: kayıtlı tarih her açılışta ~7 sn sonra
+     siliniyordu (12 Kasım 2026, canlı COMED'de iz kaydıyla bulundu).
+     Artık kimlik için ekrana hiç dokunulmaz. */
+  async function readIdentityFromApi(visitId) {
+    const result = await comedCall("shared/visit/getVisits", {
+      model: {id: Number(visitId)}, include: ["Patient"], hasTenantFilter: false,
+    });
+    if (!result.ok) return null;
+    const payload = result.data?.data ?? result.data;
+    const visit = Array.isArray(payload) ? payload[0] : (payload?.items?.[0] || payload);
+    const patient = visit?.patient || {};
+    const tckn = String(patient.identityNumber || "").replace(/\D/g, "");
+    const born = String(patient.birthDate || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (tckn.length !== 11 || !born) return null;
+    const phone = String(patient.mobilePhone || patient.phone || "").replace(/\D/g, "");
+    return {
+      tckn,
+      birth_date: `${born[3]}.${born[2]}.${born[1]}`,
+      phone_masked: phone ? `*** ** ${phone.slice(-2)}` : "",
+    };
   }
 
   async function syncCurrentCard() {
@@ -3327,10 +3332,9 @@
      yaziyor. Hastanin randevusu bu yuzden doktor karti acana kadar
      baglanamiyordu.
 
-     Cozum: is listesi sayfasinin icinde, ekrandan tamamen gizli bir
-     <iframe> ile karti yukluyoruz; hasta adina tiklayip kimligi okuyor ve
-     cerceveyi siliyoruz. Yeni sekme ACILMAZ, doktor hicbir sey gormez,
-     oturum ayni sekmede oldugu icin yeniden giris de gerekmez. */
+     Cozum: kimlik COMED'in kendi API'sinden (shared/visit/getVisits,
+     include Patient) doktorun acik oturumuyla okunur. Ekrana, iframe'e ya da
+     panele dokunulmaz; yeni sekme acilmaz. */
   /* Ayni hastayi tur tur denemeyelim; ama BASARISIZ bir deneme de kalici
      olmamali. Eskiden visit_id denemeden ONCE isaretleniyordu: kart yavas
      yuklendiyse (30 sn asim) ya da panel acilmadiysa o hasta, doktor sayfayi
@@ -3339,112 +3343,38 @@
      olarak kapatir. */
   const IDENTITY_MAX_TRIES = 3;
   const identityTried = new Map();     // visit_id -> deneme sayisi
-  let identityFrameBusy = false;
+  let identityBusy = false;
 
-  function frameWaitFor(getter, timeoutMs) {
-    return new Promise((resolve) => {
-      const deadline = Date.now() + timeoutMs;
-      const tick = () => {
-        let value = null;
-        try { value = getter(); } catch (_) { value = null; }
-        if (value) return resolve(value);
-        if (Date.now() >= deadline) return resolve(null);
-        setTimeout(tick, 300);
-      };
-      tick();
-    });
-  }
-
-  /** Kart belgesinden T.C. kimlik ve dogum tarihini oku.
-
-     Burada eskiden govdedeki ILK 11 haneli sayi ve ILK tarih aliniyordu.
-     Kartta bunlardan bolca var -- telefon 0XXXXXXXXXX tam 11 hane, gelis
-     tarihi, protokol numarasi -- ve hepsi panel ACILMADAN da DOM'da duruyor.
-     Bu yuzden bekleme, panel acilmadan hemen YANLIS bir kimlikle doniyordu.
-     Sunucuya hatali ozet yazilinca hasta randevusuna baglanamiyor, kayit
-     "kimligi tamam" sayildigi icin bir daha da denenmiyordu; yalnizca doktor
-     karti elle acinca dogrusuyla uzerine yaziliyordu. Kullanicinin tarif
-     ettigi "bazen kartin icine girip yenileyince esliyor" tam olarak buydu.
-
-     Artik cerceve okumasi da panel okumasiyla AYNI etiketli ayristiriciyi
-     kullaniyor: "T.C. ..." ve "Dogum Tarihi ..." etiketleri yoksa kimlik yok
-     sayilir. Panel gercekten acilana kadar beklenir. */
-  function readIdentityFromDocument(doc) {
-    const {tckn, birth_date} = parsePatientIdentity(doc);
-    return {tckn, birth_date};
-  }
-
-  /** Bir hastanin kimligini gorunmez cercevede okuyup sunucuya yolla. */
-  async function collectIdentityInFrame(item) {
-    const url = item.clinical_card_url || cardUrlForVisit(item.visit_id);
-    if (!url) return false;
-    const frame = document.createElement("iframe");
-    frame.setAttribute("aria-hidden", "true");
-    frame.setAttribute("tabindex", "-1");
-    // Ekran disinda ve tiklanamaz: doktorun gorsel akisina hic girmez.
-    frame.style.cssText = "position:fixed;left:-20000px;top:0;width:1500px;"
-      + "height:1000px;opacity:0;border:0;pointer-events:none;visibility:hidden";
-    document.body.appendChild(frame);
+  /** Bir hastanin kimligini COMED API'sinden okuyup sunucuya yolla. */
+  async function collectIdentity(item) {
+    let identity = null;
     try {
-      frame.src = url;
-      // 1) Kart yuklensin: hasta adi govdede gorunene kadar bekle.
-      const ad = String(item.patient_name || "").trim().split(/\s+/)[0] || "";
-      const adOgesi = await frameWaitFor(() => {
-        const doc = frame.contentDocument;
-        if (!doc?.body) return null;
-        const adaylar = [...doc.body.querySelectorAll("*")].filter(
-          (el) => el.children.length === 0 && el.textContent
-            && (ad ? el.textContent.includes(ad) : false),
-        );
-        return adaylar[0] || null;
-      }, 30000);
-      if (!adOgesi) return false;
-      // 2) HASTA ADINA TIKLA -> "Hasta Bilgileri" paneli acilir.
-      adOgesi.click();
-      // 3) Kimlik gorunene kadar bekle.
-      const kimlikBekle = (sure) => frameWaitFor(() => {
-        const value = readIdentityFromDocument(frame.contentDocument);
-        return value.tckn && value.birth_date ? value : null;
-      }, sure);
-      let identity = await kimlikBekle(9000);
-      if (!identity) {
-        /* Ad tiklamasi her kurulumda paneli acmiyor. Acik hasta kartinda
-           calistigi olculen ikinci yol -- profil ikonu -- burada da denenir;
-           cerceve gizli oldugu icin doktor hicbir sey gormez. */
-        const ikon = frame.contentDocument
-          ?.querySelector('[data-test="co-button-icon-patient-profile"]');
-        if (ikon) {
-          activateNode(ikon);   // dosyanin her yerinde kullanilan tiklama
-          identity = await kimlikBekle(9000);
-        }
-      }
-      if (!identity) return false;
-      await request("/api/v1/mobile/comed/worklist/sync", {
-        method: "POST",
-        body: JSON.stringify({
-          items: [{
-            visit_id: item.visit_id,
-            clinical_card_id: "",
-            patient_name: item.patient_name || "COMED hastası",
-            patient_no: item.patient_no || "",
-            clinical_card_url: url,
-            tckn: identity.tckn,
-            birth_date: identity.birth_date,
-          }],
-          replace: false,
-        }),
-      });
-      return true;
+      identity = await readIdentityFromApi(item.visit_id);
     } catch (_) {
       return false;
-    } finally {
-      frame.remove();                 // izi kalmasin
     }
+    if (!identity) return false;
+    await request("/api/v1/mobile/comed/worklist/sync", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{
+          visit_id: item.visit_id,
+          clinical_card_id: "",
+          patient_name: item.patient_name || "COMED hastası",
+          patient_no: item.patient_no || "",
+          clinical_card_url: item.clinical_card_url || cardUrlForVisit(item.visit_id),
+          tckn: identity.tckn,
+          birth_date: identity.birth_date,
+        }],
+        replace: false,
+      }),
+    });
+    return true;
   }
 
   /** Is listesindeyken kimligi eksik hastalari sessizce tamamla. */
   async function collectMissingIdentities() {
-    if (identityFrameBusy) return;
+    if (identityBusy) return;
     let bekleyen;
     try {
       bekleyen = await request("/api/v1/mobile/comed/worklist/missing-identity");
@@ -3457,14 +3387,14 @@
     );
     if (!hedef) return;
     const anahtar = String(hedef.visit_id);
-    identityFrameBusy = true;         // ayni anda tek cerceve
+    identityBusy = true;         // ayni anda tek okuma
     try {
-      const basarili = await collectIdentityInFrame(hedef);
+      const basarili = await collectIdentity(hedef);
       identityTried.set(anahtar, basarili
         ? IDENTITY_MAX_TRIES                       // oldu, bir daha bakma
         : (identityTried.get(anahtar) || 0) + 1);  // olmadi, tekrar denenebilir
     } finally {
-      identityFrameBusy = false;
+      identityBusy = false;
     }
   }
 
