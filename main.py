@@ -429,6 +429,8 @@ async def index(request: Request):
         return RedirectResponse("/admin", status_code=303)
     if session and session.get("role") == "doctor":
         return RedirectResponse("/doctor", status_code=303)
+    if console._manager_session(request):
+        return RedirectResponse("/hastane", status_code=303)
     return templates.TemplateResponse(
         request, "landing.html",
         {"version": config.APP_VERSION, "year": datetime.now().year,

@@ -46,6 +46,11 @@ balon ne eklendiğini satır satır yazar. Ayrıntı: `docs/COMED_API_MAP.md`.
 - İlk kurulumda `DOCTOR_ACCOUNTS_JSON` (yoksa varsayılan test doktoru) DB'ye alınır.
 - COMED doktoru: ilk aktarımda `visit.doctorId` hesaba yazılır; başka doktorun
   hastasına aktarım engellenmez, Etkinlik'e düşer ("COMED'i sıfırla").
+- Hastane yöneticisi (`hospital_managers`, rol `manager`, çerez `onenotes_hastane`):
+  `/hastane` paneli aynı `console.html`/`console.js`'i "hospital" kipinde kullanır
+  (API `/hastane/api/*`). Yalnız kendi hastanesi; başka hastanenin doktoru 404.
+  Koltuk sınırı geçerli. Eklentiye/mobile/doktor paneline giremez. Yöneticiyi
+  biz açarız: `/admin/api/yonetim/hospitals/{id}/managers`.
 - Canlıda (DATABASE_URL varken) `ADMIN_PASS` varsayılansa yönetici girişi reddedilir.
   Sunucudaki şifre: `ssh enes@213.250.146.158 "sudo grep ADMIN_ /opt/onenotes/app/.env"`.
 

@@ -198,6 +198,43 @@ def doktor_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
     return account, None
 
 
+# ------------------------------------------------- hastane yöneticisi hesapları
+def yonetici_bilgisi(user: str) -> dict | None:
+    """Kullanılabilir hastane yöneticisi hesabı; kapalı/lisanssızsa None."""
+    try:
+        account = db.manager_get(user or "")
+    except Exception:  # noqa: BLE001
+        return None
+    if account is None or hesap_engeli(account):
+        return None
+    return account
+
+
+def yonetici_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
+    """Hastane yöneticisi şifresini doğrula. (hesap, hata) döndürür."""
+    user = (user or "").strip()
+    if giris_kilitli(user):
+        return None, "Çok fazla hatalı deneme. 5 dakika sonra tekrar deneyin."
+    try:
+        account = db.manager_get(user, with_hash=True)
+    except Exception:  # noqa: BLE001
+        account = None
+    if not account or not sifre_dogrula(sifre, account.get("password_hash", "")):
+        giris_hatali(user)
+        return None, "Kullanıcı adı veya şifre hatalı."
+    account.pop("password_hash", None)
+    problem = hesap_engeli(account)
+    if problem:
+        return None, problem
+    giris_basarili(user)
+    return account, None
+
+
+def _yonetici_tokeni_gecerli(user: str, issued_at: int) -> bool:
+    account = yonetici_bilgisi(user)
+    return bool(account) and issued_at >= int(account.get("tokens_valid_after") or 0)
+
+
 def _doktor_tokeni_gecerli(user: str, issued_at: int) -> bool:
     account = doktor_bilgisi(user)
     if not account:
@@ -241,6 +278,9 @@ def hasta_bilgisi(user: str) -> dict[str, str] | None:
 def kullanici_adi(user: str, role: str) -> str:
     if role == "admin":
         return "Yönetici"
+    if role == "manager":
+        account = yonetici_bilgisi(user)
+        return account.get("display_name", user) if account else user
     account = hasta_bilgisi(user) if role == "patient" else doktor_bilgisi(user)
     return account.get("display_name", user) if account else user
 
@@ -423,7 +463,7 @@ def token_uret(user: str, role: str = "admin", remember: bool = False) -> str:
     yeniden giris yapmak zorunda kalmasin diye giris ekranindaki "Beni
     hatirla" secenegi bunu kullanir.
     """
-    if role not in {"doctor", "admin"}:
+    if role not in {"doctor", "admin", "manager"}:
         raise ValueError("Gecersiz kullanici rolu")
     marker = "web3" if remember else "web2"
     msg = f"{marker}|{_b64_encode(user)}|{role}|{int(time.time())}"
@@ -445,7 +485,7 @@ def token_bilgisi(token: str) -> dict | None:
         remember = msg.startswith("web3|")
         if msg.startswith("web2|") or remember:
             marker, encoded_user, role, ts = msg.split("|", 3)
-            if marker not in {"web2", "web3"} or role not in {"doctor", "admin"}:
+            if marker not in {"web2", "web3"} or role not in {"doctor", "admin", "manager"}:
                 return None
             user = _b64_decode(encoded_user)
         else:
@@ -455,6 +495,8 @@ def token_bilgisi(token: str) -> dict | None:
         if (time.time() - int(ts)) >= (REMEMBER_MAX_AGE if remember else MAX_AGE):
             return None
         if role == "doctor" and not _doktor_tokeni_gecerli(user, int(ts)):
+            return None
+        if role == "manager" and not _yonetici_tokeni_gecerli(user, int(ts)):
             return None
         return {"user": user, "role": role, "display_name": kullanici_adi(user, role)}
     except Exception:

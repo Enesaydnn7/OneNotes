@@ -26,6 +26,11 @@ Son güncelleme: 12 Kasım 2026 · Canlı sürüm: v4.0.0
 - [x] Mağaza paketi betiği (`scripts/build_extension.py`), sürüm 4.0.0, APK
 - [x] Canlıda varsayılan yönetici şifresi reddediliyor; sunucuya güçlü şifre yazıldı
 - [x] Bütün testler sunucudaki PostgreSQL'de geçti; v4.0.0 canlıya alındı
+- [x] Hastane–COMED kilidi: hesap yalnız kendi hastanesinin COMED adresinde çalışır (v4.0.3)
+- [x] Hastane yöneticisi hesabı (`/hastane`, v4.0.4): başhekim / bilgi işlem yalnız kendi
+      hastanesinin doktorlarını açar, toplu ekler, şifre sıfırlar, kapatır; kendi kullanımını ve
+      etkinliğini görür. Koltuk, kota, lisans, COMED adresi yalnız bizde. Yöneticiyi biz açarız
+      (Yönetim Merkezi > Hastane yöneticileri)
 
 ## Sırada
 1. [ ] Chrome Web Store'a v4.0.0 yükleme (liste dışı) — önce 3.0.1 incelemesini iptal et (sende)

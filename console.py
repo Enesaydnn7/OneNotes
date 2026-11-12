@@ -6,13 +6,17 @@ Hastane (müşteri) açılır; lisans süresi, doktor koltuğu ve aylık görü�
 kotası verilir. Doktor hesapları burada üretilir; şifre yalnız üretildiği anda
 bir kez gösterilir, veritabanında yalnız özeti durur. Her yönetim işlemi
 etkinlik kaydına yazılır.
+
+Hastane paneli (/hastane): hastanenin kendi yöneticisi (başhekim, bilgi işlem)
+yalnız kendi doktorlarını açar, şifre sıfırlar, kapatır ve kendi kullanımını
+görür. Koltuk, kota, lisans ve COMED adresi yalnız bizde kalır.
 """
 import re
 import time
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
@@ -22,6 +26,10 @@ import db
 
 router = APIRouter()
 templates = None  # main.py bağlar (Jinja2Templates aynı örnek kullanılsın)
+
+# Hastane yöneticisinin oturumu ayrı çerezde: aynı tarayıcıda bizim yönetici
+# ya da doktor oturumuyla karışmaz, birini açmak ötekini düşürmez.
+MANAGER_COOKIE = "onenotes_hastane"
 
 ACTIVITY_LABELS = {
     "login": "Giriş",
@@ -84,6 +92,20 @@ class DoctorActiveIn(BaseModel):
 class DoctorEditIn(BaseModel):
     display_name: str | None = None
     hospital_id: int | None = None
+
+
+class ManagerIn(BaseModel):
+    display_name: str
+    username: str | None = None
+
+
+class OwnDoctorIn(BaseModel):
+    display_name: str
+    username: str | None = None
+
+
+class OwnDoctorBulkIn(BaseModel):
+    names: str
 
 
 # ------------------------------------------------------------------ yardımcılar
@@ -169,16 +191,21 @@ def _audit(session: dict, action: str, target: str, detail: dict | None = None,
                     detail={"action": action, **(detail or {})}, hospital_id=hospital_id)
 
 
-def _create_doctor(session: dict, hospital: dict, display_name: str,
-                   username: str | None = None) -> dict:
+def _new_identity(display_name: str, username: str | None, what: str) -> tuple[str, str]:
     display_name = re.sub(r"\s+", " ", display_name or "").strip()[:120]
     if not display_name:
-        raise HTTPException(status_code=400, detail="Doktor adı gerekli")
+        raise HTTPException(status_code=400, detail=f"{what} adı gerekli")
     username = (username or "").strip() or suggest_username(display_name)
     if not re.match(r"^[A-Za-z0-9._@|;-]{3,80}$", username):
         raise HTTPException(status_code=400, detail="Kullanıcı adı 3-80 karakter; harf, rakam, . _ - olabilir")
     if db.doctor_username_taken(username):
         raise HTTPException(status_code=409, detail=f"'{username}' kullanıcı adı alınmış")
+    return display_name, username
+
+
+def _create_doctor(session: dict, hospital: dict, display_name: str,
+                   username: str | None = None) -> dict:
+    display_name, username = _new_identity(display_name, username, "Doktor")
     password = auth.sifre_uret()
     db.doctor_account_create(username, display_name, hospital["id"], auth.sifre_hashle(password))
     _audit(session, "doctor.create", username, {"display_name": display_name},
@@ -200,7 +227,8 @@ async def console_page(request: Request):
     if not _admin_session(request):
         return RedirectResponse("/admin/login", status_code=303)
     return templates.TemplateResponse(
-        request, "console.html", {"version": config.APP_VERSION, "user": auth.ADMIN_USER},
+        request, "console.html",
+        {"version": config.APP_VERSION, "user": auth.ADMIN_USER, "mode": "admin"},
     )
 
 
@@ -218,6 +246,7 @@ async def console_overview(session: dict = Depends(console_admin)):
         },
         "hospitals": hospitals,
         "doctors": doctors,
+        "managers": db.manager_list(),
         "today": date.today().isoformat(),
     }
 
@@ -257,18 +286,15 @@ async def console_hospital_update(hospital_id: int, body: HospitalIn,
     return {"id": hospital_id}
 
 
-@router.post("/admin/api/yonetim/doctors")
-async def console_doctor_create(body: DoctorIn, session: dict = Depends(console_admin)):
-    hospital = _hospital_or_404(body.hospital_id)
+def _add_doctor(session: dict, hospital: dict, display_name: str,
+                username: str | None = None) -> dict:
     if _seats_left(hospital) == 0:
         raise HTTPException(status_code=409, detail="Hastanenin doktor kotası dolu")
-    return _create_doctor(session, hospital, body.display_name, body.username)
+    return _create_doctor(session, hospital, display_name, username)
 
 
-@router.post("/admin/api/yonetim/doctors/bulk")
-async def console_doctor_bulk(body: DoctorBulkIn, session: dict = Depends(console_admin)):
-    hospital = _hospital_or_404(body.hospital_id)
-    names = [n.strip() for n in body.names.splitlines() if n.strip()]
+def _add_doctors(session: dict, hospital: dict, raw_names: str) -> dict:
+    names = [n.strip() for n in raw_names.splitlines() if n.strip()]
     if not names:
         raise HTTPException(status_code=400, detail="Her satıra bir doktor adı yazın")
     if len(names) > 500:
@@ -283,9 +309,8 @@ async def console_doctor_bulk(body: DoctorBulkIn, session: dict = Depends(consol
     return {"items": created}
 
 
-@router.post("/admin/api/yonetim/doctors/{username}/reset-password")
-async def console_doctor_reset(username: str, session: dict = Depends(console_admin)):
-    account = _doctor_or_404(username)
+def _reset_doctor(session: dict, account: dict) -> dict:
+    username = account["username"]
     password = auth.sifre_uret()
     db.doctor_account_update(
         username, password_hash=auth.sifre_hashle(password),
@@ -295,21 +320,47 @@ async def console_doctor_reset(username: str, session: dict = Depends(console_ad
     return {"username": username, "password": password}
 
 
-@router.post("/admin/api/yonetim/doctors/{username}/active")
-async def console_doctor_active(username: str, body: DoctorActiveIn,
-                                session: dict = Depends(console_admin)):
-    account = _doctor_or_404(username)
-    if body.active and not account["active"] and account.get("hospital_id"):
+def _set_doctor_active(session: dict, account: dict, active: bool) -> dict:
+    username = account["username"]
+    if active and not account["active"] and account.get("hospital_id"):
         if _seats_left(_hospital_or_404(account["hospital_id"])) == 0:
             raise HTTPException(status_code=409, detail="Hastanenin doktor kotası dolu")
-    values = {"active": body.active}
-    if not body.active:
+    values = {"active": active}
+    if not active:
         # Kapatılan hesabın açık oturumları (panel, eklenti, mobil) hemen düşer.
         values["tokens_valid_after"] = int(time.time()) + 1
     db.doctor_account_update(username, **values)
-    _audit(session, "doctor.enable" if body.active else "doctor.disable", username,
+    _audit(session, "doctor.enable" if active else "doctor.disable", username,
            hospital_id=account.get("hospital_id"))
-    return {"username": username, "active": body.active}
+    return {"username": username, "active": active}
+
+
+def _unbind_doctor(session: dict, account: dict) -> dict:
+    db.doctor_account_update(account["username"], comed_user_id=None)
+    _audit(session, "doctor.unbind_comed", account["username"],
+           hospital_id=account.get("hospital_id"))
+    return {"username": account["username"]}
+
+
+@router.post("/admin/api/yonetim/doctors")
+async def console_doctor_create(body: DoctorIn, session: dict = Depends(console_admin)):
+    return _add_doctor(session, _hospital_or_404(body.hospital_id), body.display_name, body.username)
+
+
+@router.post("/admin/api/yonetim/doctors/bulk")
+async def console_doctor_bulk(body: DoctorBulkIn, session: dict = Depends(console_admin)):
+    return _add_doctors(session, _hospital_or_404(body.hospital_id), body.names)
+
+
+@router.post("/admin/api/yonetim/doctors/{username}/reset-password")
+async def console_doctor_reset(username: str, session: dict = Depends(console_admin)):
+    return _reset_doctor(session, _doctor_or_404(username))
+
+
+@router.post("/admin/api/yonetim/doctors/{username}/active")
+async def console_doctor_active(username: str, body: DoctorActiveIn,
+                                session: dict = Depends(console_admin)):
+    return _set_doctor_active(session, _doctor_or_404(username), body.active)
 
 
 @router.put("/admin/api/yonetim/doctors/{username}")
@@ -333,7 +384,203 @@ async def console_doctor_edit(username: str, body: DoctorEditIn,
 
 @router.post("/admin/api/yonetim/doctors/{username}/unbind-comed")
 async def console_doctor_unbind(username: str, session: dict = Depends(console_admin)):
-    account = _doctor_or_404(username)
-    db.doctor_account_update(username, comed_user_id=None)
-    _audit(session, "doctor.unbind_comed", username, hospital_id=account.get("hospital_id"))
-    return {"username": username}
+    return _unbind_doctor(session, _doctor_or_404(username))
+
+
+# ------------------------------------------------------------------ hastane yöneticileri (bizim panel)
+def _manager_or_404(username: str) -> dict:
+    account = db.manager_get(username)
+    if not account:
+        raise HTTPException(status_code=404, detail="Hastane yöneticisi bulunamadı")
+    return account
+
+
+@router.post("/admin/api/yonetim/hospitals/{hospital_id}/managers")
+async def console_manager_create(hospital_id: int, body: ManagerIn,
+                                 session: dict = Depends(console_admin)):
+    hospital = _hospital_or_404(hospital_id)
+    display_name, username = _new_identity(body.display_name, body.username, "Yönetici")
+    password = auth.sifre_uret()
+    db.manager_create(username, display_name, hospital["id"], auth.sifre_hashle(password))
+    _audit(session, "manager.create", username, {"display_name": display_name},
+           hospital_id=hospital["id"])
+    return {"username": username, "display_name": display_name, "password": password,
+            "hospital": hospital["name"]}
+
+
+@router.post("/admin/api/yonetim/managers/{username}/reset-password")
+async def console_manager_reset(username: str, session: dict = Depends(console_admin)):
+    account = _manager_or_404(username)
+    password = auth.sifre_uret()
+    db.manager_update(username, password_hash=auth.sifre_hashle(password),
+                      tokens_valid_after=int(time.time()))
+    _audit(session, "manager.reset_password", username, hospital_id=account["hospital_id"])
+    return {"username": username, "password": password}
+
+
+@router.post("/admin/api/yonetim/managers/{username}/active")
+async def console_manager_active(username: str, body: DoctorActiveIn,
+                                 session: dict = Depends(console_admin)):
+    account = _manager_or_404(username)
+    values = {"active": body.active}
+    if not body.active:
+        values["tokens_valid_after"] = int(time.time()) + 1
+    db.manager_update(username, **values)
+    _audit(session, "manager.enable" if body.active else "manager.disable", username,
+           hospital_id=account["hospital_id"])
+    return {"username": username, "active": body.active}
+
+
+# ------------------------------------------------------------------ hastane paneli (/hastane)
+def _manager_session(request: Request) -> dict | None:
+    """Geçerli hastane yöneticisi oturumu + hesabı; kapalı/lisanssızsa None."""
+    session = auth.token_bilgisi(request.cookies.get(MANAGER_COOKIE, ""))
+    if not session or session.get("role") != "manager":
+        return None
+    account = auth.yonetici_bilgisi(session["user"])
+    if not account:
+        return None
+    return {**session, "hospital_id": account["hospital_id"], "account": account}
+
+
+def hospital_manager(
+    request: Request,
+    x_onenotes_console: str | None = Header(default=None),
+) -> dict:
+    session = _manager_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Hastane yöneticisi oturumu gerekli")
+    if request.method != "GET" and x_onenotes_console != "1":
+        raise HTTPException(status_code=403, detail="Geçersiz istek")
+    return session
+
+
+def _own_hospital(session: dict) -> dict:
+    return _hospital_or_404(session["hospital_id"])
+
+
+def _own_doctor(session: dict, username: str) -> dict:
+    """Başka hastanenin doktoru yokmuş gibi davranılır (varlığı da sızmasın)."""
+    account = db.doctor_account_get(username)
+    if not account or account.get("hospital_id") != session["hospital_id"]:
+        raise HTTPException(status_code=404, detail="Doktor bulunamadı")
+    return account
+
+
+def _public_hospital(hospital: dict) -> dict:
+    """Hastane yöneticisine gösterilen alanlar (iç notlarımız ve API adresi değil)."""
+    keys = ("id", "name", "comed_web_base", "seat_limit", "monthly_quota", "license_until",
+            "active", "doctor_count", "active_doctor_count", "month_analyses", "month_transfers")
+    return {key: hospital.get(key) for key in keys}
+
+
+def _hospital_login_page(request: Request, hata: str | None, status_code: int = 200):
+    return templates.TemplateResponse(
+        request, "hospital_login.html", {"hata": hata, "version": config.APP_VERSION},
+        status_code=status_code,
+    )
+
+
+@router.get("/hastane/login", response_class=HTMLResponse)
+async def hospital_login_page(request: Request):
+    if _manager_session(request):
+        return RedirectResponse("/hastane", status_code=303)
+    return _hospital_login_page(request, None)
+
+
+@router.post("/hastane/login")
+async def hospital_login(request: Request, user: str = Form(""), password: str = Form("")):
+    account, problem = auth.yonetici_girisi(user.strip(), password)
+    if not account:
+        return _hospital_login_page(request, problem or "Kullanıcı adı veya şifre hatalı.", 401)
+    username = account["username"]
+    db.manager_update(username, last_login_at=datetime.now().isoformat(timespec="seconds"))
+    db.activity_add(username, "login", detail={"client": "hastane paneli"},
+                    hospital_id=account["hospital_id"])
+    response = RedirectResponse("/hastane", status_code=303)
+    response.set_cookie(MANAGER_COOKIE, auth.token_uret(username, "manager"),
+                        max_age=auth.MAX_AGE, httponly=True, samesite="lax")
+    return response
+
+
+@router.get("/hastane/logout")
+async def hospital_logout():
+    response = RedirectResponse("/hastane/login", status_code=303)
+    response.delete_cookie(MANAGER_COOKIE)
+    return response
+
+
+@router.get("/hastane", response_class=HTMLResponse)
+async def hospital_page(request: Request):
+    session = _manager_session(request)
+    if not session:
+        return RedirectResponse("/hastane/login", status_code=303)
+    return templates.TemplateResponse(
+        request, "console.html",
+        {"version": config.APP_VERSION, "user": session["display_name"], "mode": "hospital",
+         "hospital_name": session["account"]["hospital_name"]},
+    )
+
+
+@router.get("/hastane/api/overview")
+async def hospital_overview(session: dict = Depends(hospital_manager)):
+    hospital = next((h for h in db.hospital_list() if h["id"] == session["hospital_id"]), None)
+    if not hospital:
+        raise HTTPException(status_code=404, detail="Hastane bulunamadı")
+    doctors = db.doctor_account_list(session["hospital_id"])
+    return {
+        "summary": {
+            "hospitals": 1,
+            "doctors": sum(1 for d in doctors if d["active"]),
+            "month_analyses": hospital["month_analyses"],
+            "month_transfers": hospital["month_transfers"],
+            "seat_limit": hospital["seat_limit"],
+            "monthly_quota": hospital["monthly_quota"],
+            "license_until": hospital["license_until"],
+        },
+        "hospitals": [_public_hospital(hospital)],
+        "doctors": doctors,
+        "today": date.today().isoformat(),
+    }
+
+
+@router.get("/hastane/api/activity")
+async def hospital_activity(
+    kind: str | None = None,
+    limit: int = 200,
+    session: dict = Depends(hospital_manager),
+):
+    if kind == "lead":
+        return {"items": []}
+    items = db.activity_list(limit=limit, hospital_id=session["hospital_id"], kind=kind or None)
+    for item in items:
+        item["kind_label"] = ACTIVITY_LABELS.get(item["kind"], item["kind"])
+        if item["actor"] == auth.ADMIN_USER:
+            item["actor"] = "OneNotes"
+    return {"items": items}
+
+
+@router.post("/hastane/api/doctors")
+async def hospital_doctor_create(body: OwnDoctorIn, session: dict = Depends(hospital_manager)):
+    return _add_doctor(session, _own_hospital(session), body.display_name, body.username)
+
+
+@router.post("/hastane/api/doctors/bulk")
+async def hospital_doctor_bulk(body: OwnDoctorBulkIn, session: dict = Depends(hospital_manager)):
+    return _add_doctors(session, _own_hospital(session), body.names)
+
+
+@router.post("/hastane/api/doctors/{username}/reset-password")
+async def hospital_doctor_reset(username: str, session: dict = Depends(hospital_manager)):
+    return _reset_doctor(session, _own_doctor(session, username))
+
+
+@router.post("/hastane/api/doctors/{username}/active")
+async def hospital_doctor_active(username: str, body: DoctorActiveIn,
+                                 session: dict = Depends(hospital_manager)):
+    return _set_doctor_active(session, _own_doctor(session, username), body.active)
+
+
+@router.post("/hastane/api/doctors/{username}/unbind-comed")
+async def hospital_doctor_unbind(username: str, session: dict = Depends(hospital_manager)):
+    return _unbind_doctor(session, _own_doctor(session, username))

@@ -1377,6 +1377,21 @@ def _init_tenancy(c):
     c.execute("CREATE INDEX IF NOT EXISTS ix_activity_actor ON activity_log(actor, kind, at)")
     c.execute("CREATE INDEX IF NOT EXISTS ix_activity_at ON activity_log(at)")
     c.execute("CREATE INDEX IF NOT EXISTS ix_doctor_accounts_hospital ON doctor_accounts(hospital_id)")
+    # Hastane yöneticisi (başhekim / bilgi işlem): kendi hastanesinin doktor
+    # hesaplarını yönetir. Doktor değildir; eklentiye ve aktarıma giremez.
+    c.execute(f"""
+        CREATE TABLE IF NOT EXISTS hospital_managers (
+            id {pk},
+            username TEXT NOT NULL UNIQUE,
+            display_name TEXT NOT NULL,
+            hospital_id INTEGER NOT NULL,
+            password_hash TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            tokens_valid_after INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            last_login_at TEXT
+        )
+    """)
     # API aktarımının turlar arası durumu. Bellekte değil veritabanında durur:
     # sunucu yeniden başlasa da, birden çok sunucu süreci çalışsa da aynı
     # aktarım kaldığı yerden sürer.
@@ -1589,10 +1604,64 @@ def doctor_account_update(username: str, **values) -> bool:
 
 
 def doctor_username_taken(username: str) -> bool:
+    """Kullanıcı adı doktorlarda ya da hastane yöneticilerinde kullanılıyor mu?"""
     with _lock, _conn() as c:
-        return c.execute(
-            "SELECT 1 FROM doctor_accounts WHERE LOWER(username)=LOWER(?)", (username,)
-        ).fetchone() is not None
+        return any(
+            c.execute(f"SELECT 1 FROM {table} WHERE LOWER(username)=LOWER(?)", (username,)).fetchone()
+            for table in ("doctor_accounts", "hospital_managers")
+        )
+
+
+_MANAGER_SELECT = """
+    SELECT m.id, m.username, m.display_name, m.hospital_id, m.password_hash, m.active,
+           m.tokens_valid_after, m.created_at, m.last_login_at,
+           h.name AS hospital_name, h.active AS hospital_active, h.license_until,
+           h.monthly_quota, h.seat_limit
+    FROM hospital_managers m JOIN hospitals h ON h.id = m.hospital_id
+"""
+
+
+def manager_get(username: str, with_hash: bool = False) -> dict | None:
+    if not username:
+        return None
+    with _lock, _conn() as c:
+        row = c.execute(_MANAGER_SELECT + " WHERE m.username=?", (username,)).fetchone()
+    return _account_dict(row, with_hash=with_hash)
+
+
+def manager_list(hospital_id: int | None = None) -> list[dict]:
+    with _lock, _conn() as c:
+        if hospital_id is None:
+            rows = c.execute(_MANAGER_SELECT + " ORDER BY h.name, m.display_name").fetchall()
+        else:
+            rows = c.execute(_MANAGER_SELECT + " WHERE m.hospital_id=? ORDER BY m.display_name",
+                             (hospital_id,)).fetchall()
+    return [_account_dict(row) for row in rows]
+
+
+def manager_create(username: str, display_name: str, hospital_id: int, password_hash: str) -> int:
+    with _lock, _conn() as c:
+        return _insert_id(
+            c,
+            """INSERT INTO hospital_managers (username, display_name, hospital_id,
+                   password_hash, active, created_at)
+               VALUES (?, ?, ?, ?, 1, ?)""",
+            (username, display_name, hospital_id, password_hash, _now()),
+        )
+
+
+def manager_update(username: str, **values) -> bool:
+    allowed = {"display_name", "password_hash", "active", "tokens_valid_after", "last_login_at"}
+    fields = {key: value for key, value in values.items() if key in allowed}
+    if "active" in fields:
+        fields["active"] = 1 if fields["active"] else 0
+    if not fields:
+        return False
+    sets = ", ".join(f"{key}=?" for key in fields)
+    with _lock, _conn() as c:
+        cur = c.execute(f"UPDATE hospital_managers SET {sets} WHERE username=?",
+                        (*fields.values(), username))
+        return cur.rowcount > 0
 
 
 def activity_add(actor: str, kind: str, target: str | None = None,

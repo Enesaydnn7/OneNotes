@@ -75,13 +75,18 @@ def package(out_dir: Path) -> Path:
     return zip_path
 
 
+def _normal(path: Path) -> bytes:
+    return path.read_bytes().replace(bytes([13, 10]), bytes([10]))
+
+
 def differences(left: Path, right: Path) -> list[str]:
     names = {p.relative_to(left).as_posix() for p in left.rglob("*") if p.is_file()}
     names |= {p.relative_to(right).as_posix() for p in right.rglob("*") if p.is_file()}
     diff = []
     for name in sorted(names):
         a, b = left / name, right / name
-        if not a.is_file() or not b.is_file() or a.read_bytes() != b.read_bytes():
+        # Git Windows'ta metin dosyalarının satır sonunu CRLF yapabiliyor; içerik aynıdır.
+        if not a.is_file() or not b.is_file() or _normal(a) != _normal(b):
             diff.append(name)
     return diff
 

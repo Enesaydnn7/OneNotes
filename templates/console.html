@@ -1,51 +1,72 @@
 <!DOCTYPE html>
+{% set admin = mode != "hospital" %}
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
   <link rel="icon" type="image/png" href="/static/favicon.png">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex,nofollow">
-  <title>OneNotes · Yönetim Merkezi</title>
+  <title>OneNotes · {{ "Yönetim Merkezi" if admin else "Hastane Paneli" }}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="/static/style.css" rel="stylesheet">
   <link href="/static/admin.css?v={{ version }}" rel="stylesheet">
   <link href="/static/console.css?v={{ version }}" rel="stylesheet">
 </head>
-<body>
+<body data-mode="{{ 'admin' if admin else 'hospital' }}" class="{{ '' if admin else 'mode-hospital' }}">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-mark" style="background:none;padding:0;overflow:hidden"><img src="/static/onenotes-logo.png" alt="OneNotes" style="width:100%;height:100%;border-radius:inherit;display:block"></span>
         <div>
+          {% if admin %}
           <div class="brand-name">OneNotes · Yönetim Merkezi</div>
           <div class="brand-sub">hastaneler · doktor hesapları · kullanım</div>
+          {% else %}
+          <div class="brand-name">OneNotes · {{ hospital_name }}</div>
+          <div class="brand-sub">hastane paneli · doktor hesapları · kullanım</div>
+          {% endif %}
         </div>
       </div>
       <div class="topbar-meta">
         <span class="pill"><i class="bi bi-shield-lock"></i> {{ user }}</span>
+        {% if admin %}
         <a class="pill pill-link" href="/admin"><i class="bi bi-journal-text"></i> Görüşme kayıtları</a>
         <a class="pill pill-out" href="/admin/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
+        {% else %}
+        <a class="pill pill-out" href="/hastane/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
+        {% endif %}
       </div>
     </div>
   </header>
 
   <main class="wrap wrap-wide">
     <div class="stat-strip">
+      {% if admin %}
       <div class="stat-box"><div class="s-lbl">Aktif hastane</div><div class="s-val" id="s-hospitals">–</div></div>
+      {% endif %}
       <div class="stat-box"><div class="s-lbl">Aktif doktor</div><div class="s-val" id="s-doctors">–</div></div>
       <div class="stat-box"><div class="s-lbl">Bu ay görüşme</div><div class="s-val val-teal" id="s-analyses">–</div></div>
       <div class="stat-box"><div class="s-lbl">Bu ay COMED aktarımı</div><div class="s-val" id="s-transfers">–</div></div>
+      {% if not admin %}
+      <div class="stat-box"><div class="s-lbl">Lisans bitişi</div><div class="s-val" id="s-license">–</div></div>
+      {% endif %}
     </div>
 
     <nav class="c-tabs" role="tablist">
+      {% if admin %}
       <button class="c-tab active" data-tab="hospitals" role="tab"><i class="bi bi-hospital"></i> Hastaneler</button>
-      <button class="c-tab" data-tab="doctors" role="tab"><i class="bi bi-person-badge"></i> Doktorlar</button>
+      {% endif %}
+      <button class="c-tab {{ '' if admin else 'active' }}" data-tab="doctors" role="tab"><i class="bi bi-person-badge"></i> Doktorlar</button>
+      {% if admin %}
+      <button class="c-tab" data-tab="managers" role="tab"><i class="bi bi-person-gear"></i> Hastane yöneticileri</button>
+      {% endif %}
       <button class="c-tab" data-tab="activity" role="tab"><i class="bi bi-activity"></i> Etkinlik</button>
       <span class="c-refresh"><small id="c-updated"></small>
         <button class="mini-btn" id="c-refresh" type="button"><i class="bi bi-arrow-clockwise"></i> Yenile</button></span>
     </nav>
 
+    {% if admin %}
     <!-- HASTANELER -->
     <section class="c-pane" id="pane-hospitals">
       <div class="admin-tools">
@@ -77,11 +98,15 @@
         </table>
       </div>
     </section>
+    {% endif %}
 
     <!-- DOKTORLAR -->
-    <section class="c-pane hidden" id="pane-doctors">
+    <section class="c-pane {{ 'hidden' if admin else '' }}" id="pane-doctors">
+      {% if not admin %}
+      <p class="c-hint c-seat-hint" id="d-seats"></p>
+      {% endif %}
       <div class="admin-tools">
-        <select id="d-hospital" class="c-select"><option value="">Tüm hastaneler</option></select>
+        <select id="d-hospital" class="c-select {{ '' if admin else 'hidden' }}"><option value="">Tüm hastaneler</option></select>
         <div class="search-wrap"><i class="bi bi-search"></i><input id="d-q" type="text" placeholder="Doktor veya kullanıcı adı ara..."></div>
         <button class="mini-btn" id="d-bulk-open"><i class="bi bi-people"></i> Toplu ekle</button>
         <button class="mini-btn primary" id="d-new-open"><i class="bi bi-person-plus"></i> Doktor ekle</button>
@@ -89,7 +114,7 @@
       <form class="c-card c-form hidden" id="d-form" autocomplete="off">
         <h3>Doktor ekle</h3>
         <div class="c-grid">
-          <label>Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
+          <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
           <label>Ad soyad<input name="display_name" required maxlength="120" placeholder="Prof. Dr. Ayşe Yılmaz"></label>
           <label>Kullanıcı adı <small>(boş bırakılırsa üretilir)</small><input name="username" maxlength="80" placeholder="ayse.yilmaz"></label>
         </div>
@@ -102,7 +127,7 @@
         <h3>Toplu doktor ekle</h3>
         <p class="c-hint">Her satıra bir doktor adı yazın. Kullanıcı adları ve şifreler otomatik üretilir; sonuç CSV olarak indirilebilir.</p>
         <div class="c-grid">
-          <label>Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
+          <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
           <label class="c-wide">Doktorlar<textarea name="names" rows="7" placeholder="Prof. Dr. Ayşe Yılmaz&#10;Uzm. Dr. Mehmet Kaya&#10;Dr. Zeynep Demir"></textarea></label>
         </div>
         <div class="c-actions">
@@ -112,16 +137,45 @@
       </form>
       <div class="c-table-wrap">
         <table class="c-table">
-          <thead><tr><th>Doktor</th><th>Kullanıcı adı</th><th>Hastane</th><th>Son giriş</th><th>Bu ay</th><th>COMED doktoru</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
+          <thead><tr><th>Doktor</th><th>Kullanıcı adı</th><th class="col-hospital">Hastane</th><th>Son giriş</th><th>Bu ay</th><th>COMED doktoru</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
           <tbody id="d-body"><tr><td colspan="8" class="c-empty">Yükleniyor…</td></tr></tbody>
         </table>
       </div>
     </section>
 
+    {% if admin %}
+    <!-- HASTANE YÖNETİCİLERİ -->
+    <section class="c-pane hidden" id="pane-managers">
+      <p class="c-hint">Hastane yöneticisi (başhekim, bilgi işlem) <code>/hastane</code> adresinden girer; yalnız kendi hastanesinin doktorlarını açar, şifre sıfırlar ve kapatır. Koltuk, kota, lisans ve COMED adresi yalnız buradan değişir.</p>
+      <div class="admin-tools">
+        <select id="m-hospital" class="c-select"><option value="">Tüm hastaneler</option></select>
+        <button class="mini-btn primary" id="m-new-open"><i class="bi bi-person-plus"></i> Yönetici ekle</button>
+      </div>
+      <form class="c-card c-form hidden" id="m-form" autocomplete="off">
+        <h3>Hastane yöneticisi ekle</h3>
+        <div class="c-grid">
+          <label>Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
+          <label>Ad soyad<input name="display_name" required maxlength="120" placeholder="Bilgi İşlem — Ali Veli"></label>
+          <label>Kullanıcı adı <small>(boş bırakılırsa üretilir)</small><input name="username" maxlength="80" placeholder="goztepe.bilgiislem"></label>
+        </div>
+        <div class="c-actions">
+          <button type="button" class="mini-btn" data-close="m-form">Vazgeç</button>
+          <button type="submit" class="mini-btn primary"><i class="bi bi-key"></i> Hesabı aç ve şifre üret</button>
+        </div>
+      </form>
+      <div class="c-table-wrap">
+        <table class="c-table">
+          <thead><tr><th>Yönetici</th><th>Kullanıcı adı</th><th>Hastane</th><th>Son giriş</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
+          <tbody id="m-body"><tr><td colspan="6" class="c-empty">Yükleniyor…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
     <!-- ETKİNLİK -->
     <section class="c-pane hidden" id="pane-activity">
       <div class="admin-tools">
-        <select id="a-hospital" class="c-select"><option value="">Tüm hastaneler</option></select>
+        <select id="a-hospital" class="c-select {{ '' if admin else 'hidden' }}"><option value="">Tüm hastaneler</option></select>
         <select id="a-kind" class="c-select">
           <option value="">Tüm etkinlikler</option>
           <option value="analysis">Görüşme analizi</option>
@@ -129,13 +183,13 @@
           <option value="login">Giriş</option>
           <option value="admin">Yönetim işlemi</option>
           <option value="comed_lock">COMED doktoru</option>
-          <option value="lead">Demo talebi</option>
+          {% if admin %}<option value="lead">Demo talebi</option>{% endif %}
         </select>
         <button class="mini-btn" id="a-refresh"><i class="bi bi-arrow-clockwise"></i> Yenile</button>
       </div>
       <div class="c-table-wrap">
         <table class="c-table">
-          <thead><tr><th>Zaman</th><th>Kim</th><th>Hastane</th><th>Etkinlik</th><th>Ayrıntı</th></tr></thead>
+          <thead><tr><th>Zaman</th><th>Kim</th><th class="col-hospital">Hastane</th><th>Etkinlik</th><th>Ayrıntı</th></tr></thead>
           <tbody id="a-body"><tr><td colspan="5" class="c-empty">Yükleniyor…</td></tr></tbody>
         </table>
       </div>
@@ -146,7 +200,7 @@
   <div class="c-modal hidden" id="cred-modal" role="dialog" aria-modal="true" aria-labelledby="cred-title">
     <div class="c-modal-box">
       <h3 id="cred-title">Giriş bilgileri</h3>
-      <p class="c-warn"><i class="bi bi-exclamation-triangle"></i> Şifreler yalnız şimdi gösteriliyor; kapattıktan sonra tekrar görülemez. Doktora güvenli bir yoldan iletin.</p>
+      <p class="c-warn"><i class="bi bi-exclamation-triangle"></i> Şifreler yalnız şimdi gösteriliyor; kapattıktan sonra tekrar görülemez. Kişiye güvenli bir yoldan iletin.</p>
       <div id="cred-list"></div>
       <div class="c-actions">
         <button class="mini-btn" id="cred-csv"><i class="bi bi-download"></i> CSV indir</button>

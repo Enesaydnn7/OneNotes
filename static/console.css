@@ -67,3 +67,7 @@
 
 .c-refresh{margin-left:auto;display:flex;align-items:center;gap:10px;padding-bottom:6px}
 .c-refresh small{color:var(--muted);font-size:12px}
+
+/* hastane paneli: tek hastane, hastane sütunu gereksiz */
+.mode-hospital .col-hospital{display:none}
+.c-seat-hint{margin:0 0 12px}
