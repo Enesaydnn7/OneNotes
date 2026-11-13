@@ -21,6 +21,12 @@ const LINKABLE_ORIGINS = ONENOTES_DEV
    bir sonraki sayfa gecisinde kendiliginden toparliyor. */
 const BRIDGE_PANEL_PAGES = LINKABLE_ORIGINS.map((origin) => `${origin}/*`);
 
+// Simgeye basınca yan panel açılır (eski açılır pencerenin yerine). Her
+// arka plan başlangıcında yeniden söylenir; Chrome ayarı kalıcı tutar.
+if (chrome.sidePanel?.setPanelBehavior) {
+  chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true}).catch(() => {});
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   try {
     const tabs = await chrome.tabs.query({url: BRIDGE_PANEL_PAGES});
@@ -223,7 +229,7 @@ async function onenotesFetch(path, options = {}) {
   });
   const payload = await response.json().catch(() => ({}));
   if (response.status === 401) {
-    // OneNotes oturumu dustu. Kayitli tokeni silmek popup'i otomatik olarak
+    // OneNotes oturumu dustu. Kayitli tokeni silmek yan paneli otomatik olarak
     // giris ekranina dondurur; aksi halde kullanici "bagli" gorunup her
     // istekte sessizce hata alirdi.
     await chrome.storage.local.remove("token");

@@ -202,12 +202,12 @@ class ComedExtensionTests(unittest.TestCase):
         self.assertIn("openComedWithBridge", doctor_panel)
         self.assertNotIn("const opened=window.open(selectedPatient.clinical_card_url", doctor_panel)
 
-    def test_popup_has_no_draft_cleanup(self):
+    def test_side_panel_has_no_draft_cleanup(self):
         """Taslak temizleme COMED'den kayıt siliyordu; eklentide artık yok."""
-        popup = (EXTENSION / "popup.html").read_text(encoding="utf-8")
-        popup_script = (EXTENSION / "popup.js").read_text(encoding="utf-8")
-        self.assertNotIn('id="clear-draft"', popup)
-        self.assertNotIn("onenotes-clear-last-transfer", popup_script)
+        panel = (EXTENSION / "sidepanel.html").read_text(encoding="utf-8")
+        panel_script = (EXTENSION / "sidepanel.js").read_text(encoding="utf-8")
+        self.assertNotIn('id="clear-draft"', panel)
+        self.assertNotIn("onenotes-clear-last-transfer", panel_script)
 
 class HospitalComedLockTests(unittest.TestCase):
     def test_extension_reports_the_comed_host_and_stops_on_a_foreign_comed(self):

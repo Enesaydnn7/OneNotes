@@ -1,3 +1,33 @@
+## v4.1.0 — 13 Kasım 2026 · Kurumsal giriş (LDAP) ve eklenti yan paneli
+
+### Kurumsal giriş (LDAP / Active Directory)
+- Hastane Yönetim Merkezi'nde "Doktor girişi: Kurumsal giriş" seçilirse doktor,
+  hastanedeki bilgisayar kullanıcı adı ve şifresiyle girer (doktor paneli,
+  eklenti, mobil — üçü de aynı `auth.doktor_girisi`). Şifre bizde saklanmaz;
+  yalnız giriş anında LDAPS ya da StartTLS ile dizine sorulur, sertifika her
+  zaman doğrulanır, boş şifre dizine hiç gitmez (`ldap_auth.py`).
+- "enes.aydin1", "MLPCARE\enes.aydin1", "enes.aydin1@mlpcare.com" aynı hesaba
+  çıkar (`auth.giris_adi`); hesap küçük harfli kısa adla durur.
+- Kontrol yine bizde: hesabı biz ya da hastane yöneticisi açar (şifre
+  üretilmez), kapatır, koltuk sınırı geçerli. İsteğe bağlı "Yalnız bu grup
+  girebilir" (AD grubu) ve "ilk girişte onay bekleyen hesap" (Onayla / Reddet).
+- Dizine ulaşılamazsa hatalı şifre sayılmaz (kilit sayacı artmaz).
+- Yönetim Merkezi'nde "Bağlantıyı dene": kimseyle girmeden şifreli bağlantıyı
+  ve sertifikayı sınar. Yerelde gerçek MLP dizininde (VDL-DC001) doğrulandı.
+- **Canlı sunucu MLP iç ağındaki dizin sunucusuna (10.134.x) ulaşamıyor**;
+  canlıda kurumsal giriş için MLP bilgi işlemin LDAPS (636) erişimi açması gerekir.
+
+### Eklenti: yan panel (açılır pencerenin yerine)
+- Simgeye basınca sağda OneNotes paneli açılır (`sidepanel.html/js/css`).
+  COMED iş listesindeyken doktorun hastaları; hasta kartındayken o hastanın
+  kaydı buradan başlar → analiz → "COMED'e aktar". Kartı yine content.js
+  doldurur; Kaydet/İmzala doktorda.
+- Mikrofon izni yan panelde sorulamadığı için ilk seferde `mic.html` sekmesi
+  açılır, izin alınır ve kapanır.
+- Hastane–COMED kilidi yan panelde de geçerli; kayıt kaynağı `extension`.
+- Yeni uç: `GET /api/v1/mobile/comed/panel[?visit_id=]`.
+- Manifest: `sidePanel` izni, `minimum_chrome_version: 116`, `default_popup` yok.
+
 ## Doktor paneli ses kaydı — 10 Kasım 2026 (v3.0.0 üstü, eklenti/APK değişmedi)
 
 - Doktor paneline mobil uygulamadaki akışın aynısı eklendi: iş listesinden

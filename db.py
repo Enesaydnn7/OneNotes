@@ -674,6 +674,30 @@ def liste_for_doctor(doctor_user: str, limit: int = 200) -> list[dict]:
     return output
 
 
+def comed_records_for_doctor(doctor_user: str, limit: int = 300) -> list[dict]:
+    """Eklentinin yan paneli için doktorun kayıtları + bağlı COMED hastası (tek sorgu)."""
+    with _lock, _conn() as c:
+        rows = c.execute(
+            """SELECT k.id, k.olusturma, k.ozet, k.metadata,
+                      (SELECT status FROM comed_transfers t
+                       WHERE t.record_id=k.id ORDER BY t.id DESC LIMIT 1) AS comed_status
+               FROM kayitlar k
+               WHERE k.owner_user=? OR k.assigned_doctor_user=?
+               ORDER BY k.id DESC LIMIT ?""",
+            (doctor_user, doctor_user, limit),
+        ).fetchall()
+    output = []
+    for row in rows:
+        item = dict(row)
+        try:
+            metadata = json.loads(item.pop("metadata") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            metadata = {}
+        item["visit_id"] = str(((metadata or {}).get("comed_patient") or {}).get("visit_id") or "")
+        output.append(item)
+    return output
+
+
 def getir_for_doctor(kid: int, doctor_user: str) -> dict | None:
     """Kaydı yalnız sahibi veya randevuyla atanmış doktor okuyabilir."""
     with _lock, _conn() as c:
@@ -1392,6 +1416,21 @@ def _init_tenancy(c):
             last_login_at TEXT
         )
     """)
+    # Kurumsal giriş (LDAP / Active Directory): hastane kendi dizinini
+    # kullanıyorsa doktor şifresi bizde değil, hastanenin dizininde durur.
+    # Ayarları yalnız biz gireriz; hesabı açıp kapatmak yine bizde.
+    _add_columns(c, "hospitals", {
+        "login_mode": "TEXT NOT NULL DEFAULT 'password'",
+        "ldap_url": "TEXT NOT NULL DEFAULT ''",
+        "ldap_user_format": "TEXT NOT NULL DEFAULT ''",
+        "ldap_base_dn": "TEXT NOT NULL DEFAULT ''",
+        "ldap_group": "TEXT NOT NULL DEFAULT ''",
+        "ldap_auto_join": "INTEGER NOT NULL DEFAULT 0",
+        "ldap_ca_pem": "TEXT NOT NULL DEFAULT ''",
+    })
+    # İlk kurumsal girişte kendiliğinden açılan hesap, yönetici onaylayana
+    # kadar kapalı ve "onay bekliyor" durumunda kalır.
+    _add_columns(c, "doctor_accounts", {"pending": "INTEGER NOT NULL DEFAULT 0"})
     # API aktarımının turlar arası durumu. Bellekte değil veritabanında durur:
     # sunucu yeniden başlasa da, birden çok sunucu süreci çalışsa da aynı
     # aktarım kaldığı yerden sürer.
@@ -1403,6 +1442,18 @@ def _init_tenancy(c):
             updated_at TEXT NOT NULL
         )
     """)
+
+
+def _add_columns(c, table: str, columns: dict[str, str]) -> None:
+    """Eksik sütunları ekle (eski veritabanları yükseltilirken)."""
+    if DATABASE_URL:
+        for name, ddl in columns.items():
+            c.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {ddl}")
+        return
+    existing = {row[1] for row in c.execute(f"PRAGMA table_info({table})")}
+    for name, ddl in columns.items():
+        if name not in existing:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
 
 
 def tenancy_seed(accounts: dict[str, dict], password_hasher) -> int:
@@ -1445,6 +1496,7 @@ def _hospital_dict(row) -> dict | None:
         return None
     item = dict(row)
     item["active"] = bool(item.get("active"))
+    item["ldap_auto_join"] = bool(item.get("ldap_auto_join"))
     return item
 
 
@@ -1488,13 +1540,16 @@ def hospital_get(hospital_id: int) -> dict | None:
 
 
 HOSPITAL_FIELDS = ("name", "comed_web_base", "comed_api_base", "seat_limit",
-                   "monthly_quota", "license_until", "active", "notes")
+                   "monthly_quota", "license_until", "active", "notes",
+                   "login_mode", "ldap_url", "ldap_user_format", "ldap_base_dn",
+                   "ldap_group", "ldap_auto_join", "ldap_ca_pem")
 
 
 def hospital_save(values: dict, hospital_id: int | None = None) -> int:
     fields = {key: values[key] for key in HOSPITAL_FIELDS if key in values}
-    if "active" in fields:
-        fields["active"] = 1 if fields["active"] else 0
+    for key in ("active", "ldap_auto_join"):
+        if key in fields:
+            fields[key] = 1 if fields[key] else 0
     with _lock, _conn() as c:
         if hospital_id is None:
             fields.setdefault("comed_web_base", "")
@@ -1516,10 +1571,10 @@ def hospital_save(values: dict, hospital_id: int | None = None) -> int:
 _ACCOUNT_SELECT = """
     SELECT a.id, a.username, a.display_name, a.hospital_id, a.password_hash,
            a.active, a.comed_user_id, a.tokens_valid_after, a.created_at,
-           a.last_login_at, a.last_login_client,
+           a.last_login_at, a.last_login_client, a.pending,
            h.name AS hospital_name, h.active AS hospital_active,
            h.license_until, h.monthly_quota, h.seat_limit,
-           h.comed_web_base, h.comed_api_base
+           h.comed_web_base, h.comed_api_base, h.login_mode
     FROM doctor_accounts a LEFT JOIN hospitals h ON h.id = a.hospital_id
 """
 
@@ -1533,6 +1588,10 @@ def _account_dict(row, with_hash: bool = False) -> dict | None:
     item["active"] = bool(item.get("active"))
     item["hospital_active"] = (item.get("hospital_id") is None
                                or bool(item.get("hospital_active")))
+    if "pending" in item:
+        item["pending"] = bool(item.get("pending"))
+    if "login_mode" in item:
+        item["login_mode"] = item.get("login_mode") or "password"
     return item
 
 
@@ -1574,26 +1633,29 @@ def doctor_account_list(hospital_id: int | None = None) -> list[dict]:
 
 
 def doctor_account_create(username: str, display_name: str, hospital_id: int | None,
-                          password_hash: str) -> int:
+                          password_hash: str, *, active: bool = True,
+                          pending: bool = False) -> int:
     with _lock, _conn() as c:
         return _insert_id(
             c,
             """INSERT INTO doctor_accounts (username, display_name, hospital_id,
-                   password_hash, active, created_at)
-               VALUES (?, ?, ?, ?, 1, ?)""",
-            (username, display_name, hospital_id, password_hash, _now()),
+                   password_hash, active, pending, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (username, display_name, hospital_id, password_hash,
+             1 if active else 0, 1 if pending else 0, _now()),
         )
 
 
 _ACCOUNT_UPDATABLE = {"display_name", "hospital_id", "password_hash", "active",
                       "comed_user_id", "tokens_valid_after", "last_login_at",
-                      "last_login_client"}
+                      "last_login_client", "pending"}
 
 
 def doctor_account_update(username: str, **values) -> bool:
     fields = {key: value for key, value in values.items() if key in _ACCOUNT_UPDATABLE}
-    if "active" in fields:
-        fields["active"] = 1 if fields["active"] else 0
+    for key in ("active", "pending"):
+        if key in fields:
+            fields[key] = 1 if fields[key] else 0
     if not fields:
         return False
     sets = ", ".join(f"{key}=?" for key in fields)
@@ -1601,6 +1663,15 @@ def doctor_account_update(username: str, **values) -> bool:
         cur = c.execute(f"UPDATE doctor_accounts SET {sets} WHERE username=?",
                         (*fields.values(), username))
         return cur.rowcount > 0
+
+
+def ldap_hospitals() -> list[dict]:
+    """Kurumsal girişi (LDAP) açık hastaneler."""
+    with _lock, _conn() as c:
+        rows = c.execute(
+            "SELECT * FROM hospitals WHERE login_mode='ldap' AND active=1 ORDER BY id"
+        ).fetchall()
+    return [_hospital_dict(row) for row in rows]
 
 
 def doctor_username_taken(username: str) -> bool:

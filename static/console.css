@@ -71,3 +71,11 @@
 /* hastane paneli: tek hastane, hastane sütunu gereksiz */
 .mode-hospital .col-hospital{display:none}
 .c-seat-hint{margin:0 0 12px}
+
+/* kurumsal giriş (LDAP) ayarları */
+.c-ldap{border:1px dashed #9cc9c7;border-radius:12px;padding:12px 14px;margin:12px 0 4px}
+.c-ldap legend{font-weight:700;padding:0 6px;color:#016564}
+.c-ldap textarea{width:100%;font:12px ui-monospace,Consolas,monospace}
+.c-actions-left{justify-content:flex-start;align-items:center;gap:10px}
+.c-actions-left .ok{color:#0a7b4f}
+.c-actions-left .bad{color:#b42318}

@@ -87,7 +87,7 @@
         displayName: payload.display_name,
       }, () => void chrome.runtime.lastError);
     } catch (_) {
-      // Bağlanamazsa popup'tan elle bağlanma yolu zaten duruyor.
+      // Bağlanamazsa yan panelden elle bağlanma yolu zaten duruyor.
     }
   }
 

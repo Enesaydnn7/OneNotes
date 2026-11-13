@@ -631,7 +631,10 @@ async def transcribe(file: UploadFile):
 # ============================ MOBILE API v1 ============================
 @app.post("/api/v1/mobile/auth/login")
 async def mobile_login(body: MobileLoginIn):
-    role, problem = auth.api_girisi(body.username.strip(), body.password)
+    # Kurumsal (LDAP) adlar "ALAN\ad" ya da "ad@alan" yazılabilir; oturum
+    # her zaman hesaptaki ada açılır.
+    username = auth.giris_adi(body.username)
+    role, problem = auth.api_girisi(username, body.password)
     if not role:
         raise HTTPException(status_code=401, detail=problem or "Kullanıcı adı veya şifre hatalı")
     requested_role = (body.requested_role or "").strip().lower()
@@ -642,7 +645,7 @@ async def mobile_login(body: MobileLoginIn):
             status_code=403,
             detail="Yönetici hesabı yalnızca /admin panelinde kullanılabilir",
         )
-    user = body.username.strip()
+    user = username
     patient = auth.hasta_bilgisi(user) if role == "patient" else None
     if role == "doctor":
         _note_login(user, body.client_type or "mobile")
@@ -863,7 +866,9 @@ async def mobile_analyze_stream(
         "api_user": user["user"],
         "api_role": user["role"],
     }
-    mobile_body = body.model_copy(update={"source": "mobile", "metadata": metadata})
+    # Eklentinin yan panelinden gelen kayıt "extension" olarak ayrı sayılır.
+    source = "extension" if body.source == "extension" else "mobile"
+    mobile_body = body.model_copy(update={"source": source, "metadata": metadata})
     return await analyze_stream(mobile_body)
 
 
@@ -951,6 +956,41 @@ def comed_clinical_card_url(visit_id, base: str | None = None) -> str:
         f"{(base or config.COMED_WEB_BASE_URL).rstrip('/')}/hasta-tibbi-karti/{digits}"
         "/patient-clinical-card/"
     )
+
+
+@app.get("/api/v1/mobile/comed/panel")
+async def mobile_comed_panel(
+    visit_id: str = Query(default="", max_length=40),
+    user: dict = Depends(mobile_doctor),
+):
+    """Eklentinin yan paneli: iş listesi + açık karttaki hastanın görüşmeleri.
+
+    Yan panel COMED'in yanında doktor panelinin işini görür: iş listesindeyken
+    hastaları, hasta kartındayken o hastanın kayıtlarını ve aktarım durumunu
+    tek istekte alır.
+    """
+    username = user["user"]
+    base = _comed_web_base(username)
+    records = db.comed_records_for_doctor(username)
+    counts: dict[str, int] = {}
+    for record in records:
+        if record["visit_id"]:
+            counts[record["visit_id"]] = counts.get(record["visit_id"], 0) + 1
+    worklist = [
+        {**_with_card_url(item, base), "record_count": counts.get(str(item.get("visit_id") or ""), 0)}
+        for item in db.comed_worklist(limit=200, synced_by=username)
+    ]
+    visit_id = visit_id.strip()
+    visit_records = []
+    if visit_id:
+        for record in [r for r in records if r["visit_id"] == visit_id][:10]:
+            transfer = db.comed_transfer_latest_for_record(record["id"]) or {}
+            visit_records.append({
+                **record,
+                "transfer": {key: transfer.get(key) for key in ("id", "status", "stale", "error")}
+                if transfer else None,
+            })
+    return {"worklist": worklist, "records": visit_records, "web_base_url": base}
 
 
 @app.get("/api/v1/mobile/comed/worklist/missing-identity")
@@ -1314,7 +1354,7 @@ async def doctor_login(
     password: str = Form(""),
     remember: str = Form(""),
 ):
-    account, problem = auth.doktor_girisi(user.strip(), password)
+    account, problem = auth.doktor_girisi(user, password)
     if not account:
         return templates.TemplateResponse(
             request,
@@ -1325,7 +1365,7 @@ async def doctor_login(
             },
             status_code=401,
         )
-    username = user.strip()
+    username = account["username"]
     _note_login(username, "web")
     # "Beni hatırla" işaretliyse oturum 12 saat yerine 30 gün yaşar; doktor
     # her gün yeniden giriş yapmak zorunda kalmaz.

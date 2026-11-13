@@ -51,6 +51,14 @@ balon ne eklendiğini satır satır yazar. Ayrıntı: `docs/COMED_API_MAP.md`.
   (API `/hastane/api/*`). Yalnız kendi hastanesi; başka hastanenin doktoru 404.
   Koltuk sınırı geçerli. Eklentiye/mobile/doktor paneline giremez. Yöneticiyi
   biz açarız: `/admin/api/yonetim/hospitals/{id}/managers`.
+- Kurumsal giriş (v4.1.0, `ldap_auth.py`): `hospitals.login_mode='ldap'` + `ldap_url`,
+  `ldap_user_format` (`{user}@mlpcare.com`), `ldap_base_dn`, `ldap_group`, `ldap_auto_join`,
+  `ldap_ca_pem`. Doktor hesabı şifresiz (`password_hash='!ldap'`), adı küçük harf kısa ad.
+  `auth.giris_adi` "ALAN\ad"/"ad@alan" biçimini çevirir; login uçları oturumu hesaptaki
+  ada açar. Dizine ulaşılamazsa (`DizinHatasi`) kilit sayacı artmaz. `ldap_auto_join`:
+  bilinmeyen kişi dizinde doğrulanırsa KAPALI + `pending` hesap açılır (aynı dizini paylaşan
+  tek hastane varsa). Canlı sunucu MLP iç ağına (DC 10.134.194.200) ulaşamıyor — yerelde
+  `ldaps://VDL-DC001.mlpcare.com:636` çalışıyor (Windows MLP CA'ya güveniyor).
 - Canlıda (DATABASE_URL varken) `ADMIN_PASS` varsayılansa yönetici girişi reddedilir.
   Sunucudaki şifre: `ssh enes@213.250.146.158 "sudo grep ADMIN_ /opt/onenotes/app/.env"`.
 
@@ -67,11 +75,18 @@ bu, şikâyet Başlangıç Tarihi kutusunun "temizle" düğmesiydi (COMED
 ile okunuyor. Ders: COMED'de sayfa genelinde seçiciyle tıklama YAPMA.
 Bulma yöntemi: `page_trace.js`'e geçici setter-kancası + `Error.stackTraceLimit=60`.
 
+### Eklenti yan paneli (v4.1.0)
+Simgeye basınca `sidepanel.html` açılır (açılır pencere yok). Mobil API'yi
+Bearer token ile kullanır: `/api/v1/mobile/comed/panel` (iş listesi + karttaki
+hastanın kayıtları), `transcriptions`, `analyze/stream` (`source: "extension"`),
+`comed/transfers`. Kartı yine content.js doldurur. Mikrofon izni yan panelde
+sorulamıyor → `mic.html` sekmesi. Aktif sekme `chrome.tabs.query` ile izlenir.
+
 ### Geliştirme düzeni
-- Chrome'a yüklü paketlenmemiş eklenti `Klinik-Analiz\comed_bridge_extension`
-  klasöründen (ayna). Değişiklikten sonra dosyaları oraya kopyala; sunucu
-  `ONENOTES_DEV_EXTENSION_DIR` ile o klasörün parmak izini verir, eklenti
-  kendini yeniler. Yerel sunucu:
+- Yerel geliştirme eklentisi artık `OneNotes\comed_bridge_extension` (localhost'a
+  bağlı, ad "OneNotes v4 API (test)"); `Klinik-Analiz\comed_bridge_extension`
+  aynası v4.0.1'de kaldı, kullanılmıyor. Kullanıcı canlıda mağaza paketini
+  (`store_assets\chrome_magaza_paketi`) paketlenmemiş yüklüyor. Yerel sunucu:
   `ONENOTES_DEV=1 ONENOTES_DEV_EXTENSION_DIR=... DB_PATH=private_backups/onenotes_dev.db SESSION_SECRET=... python -m uvicorn main:app --port 8000`
 - Eklenti sunucu adresi `comed_bridge_extension/config.js`'te; mağaza paketi
   `python scripts/build_extension.py` ile üretilir (canlı adres, localhost yok).

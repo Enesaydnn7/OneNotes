@@ -1,4 +1,5 @@
 import hashlib
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -294,23 +295,32 @@ class BrowserStateRegressionTests(unittest.TestCase):
         # Hasta adiyla da aranabilmeli
         self.assertIn("${adSoyad}", js)
 
-    def test_popup_is_only_login_and_logout(self):
-        """12 Kasım 2026: eklenti penceresi sade. Hız kaydırıcısı, taslak
-        temizleme ve istek kaydedici düğmesi kaldırıldı (API aktarımında
-        doldurma hızı yok; temizleme COMED'e silme yazdırıyordu)."""
-        popup_js = (ROOT / "comed_bridge_extension" / "popup.js").read_text(encoding="utf-8")
-        popup_html = (ROOT / "comed_bridge_extension" / "popup.html").read_text(encoding="utf-8")
+    def test_side_panel_replaces_the_popup(self):
+        """13 Kasım 2026: simgeye basınca açılır pencere yerine yan panel açılır.
+        Hız kaydırıcısı, taslak temizleme ve istek kaydedici yine yok (API
+        aktarımında doldurma hızı yok; temizleme COMED'e silme yazdırıyordu)."""
+        ext = ROOT / "comed_bridge_extension"
+        manifest = json.loads((ext / "manifest.json").read_text(encoding="utf-8"))
+        self.assertNotIn("default_popup", manifest["action"])
+        self.assertEqual(manifest["side_panel"]["default_path"], "sidepanel.html")
+        self.assertIn("sidePanel", manifest["permissions"])
+        self.assertFalse((ext / "popup.html").exists())
+        self.assertIn("openPanelOnActionClick: true",
+                      (ext / "background.js").read_text(encoding="utf-8"))
+        panel_js = (ext / "sidepanel.js").read_text(encoding="utf-8")
+        panel_html = (ext / "sidepanel.html").read_text(encoding="utf-8")
         for removed in ('type="range"', 'id="speed-slider"', 'id="clear-draft"',
                         'id="trace-enabled"', 'id="api"'):
             with self.subTest(removed=removed):
-                self.assertNotIn(removed, popup_html)
-        for kept in ('id="user"', 'id="password"', 'id="connect"', 'id="logout"'):
+                self.assertNotIn(removed, panel_html)
+        for kept in ('id="user"', 'id="password"', 'id="connect"', 'id="logout"',
+                     'id="worklist"', 'id="recorder"', 'id="records"'):
             with self.subTest(kept=kept):
-                self.assertIn(kept, popup_html)
-        self.assertIn("/api/v1/mobile/auth/login", popup_js)
-        self.assertIn('client_type: "extension"', popup_js)
-        self.assertNotIn("traceEnabled", popup_js)
-        self.assertNotIn("fillSpeed", popup_js)
+                self.assertIn(kept, panel_html)
+        self.assertIn("/api/v1/mobile/auth/login", panel_js)
+        self.assertIn('client_type: "extension"', panel_js)
+        self.assertNotIn("traceEnabled", panel_js)
+        self.assertNotIn("fillSpeed", panel_js)
 
     def test_doctor_panel_never_reveals_the_ai_vendor(self):
         """12 Kasım 2026 kararı: doktor hangi yapay zekâ servisinin, kaç token

@@ -583,7 +583,7 @@ aktarım istenirse 403: *"Hasta bu doktorun COMED iş listesinde değil"*.
 | `doctor_bridge.js` | Yalnız OneNotes doktor panelinde çalışır. Paneldeki `window.postMessage`'ı eklentiye (`chrome.runtime.sendMessage`) iletir, cevabı geri yollar |
 | `content.js` (~3450 satır) | COMED sayfalarında çalışır: iş listesi eşitleme, hasta kimliği okuma, aktarım sorgulama, **form doldurma**, istemler, taslak geri alma, işlem günlüğü balonu |
 | `page_trace.js` | COMED sayfasının kendi JS ortamında (`world: MAIN`) çalışır; COMED API trafiğini izler (debug), "Sayfadan ayrıl?" uyarısını gerektiğinde bastırır |
-| `popup.html/js/css` | Eklenti penceresi: giriş, hız ayarı, iz kaydı düğmesi, taslağı temizle |
+| `sidepanel.html/js/css` | v4.1.0'dan beri açılır pencere yerine yan panel: giriş, iş listesi, kartta kayıt → analiz → COMED'e aktar (`mic.html` mikrofon izni) |
 
 İçerik betikleri yalnız şu adreslerde çalışır:
 `doctor_bridge.js` → `https://comed.onenotes.ai/*` ·

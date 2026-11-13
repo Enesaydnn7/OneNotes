@@ -1,6 +1,6 @@
 # OneNotes (API'li) — Yapılacaklar
 
-Son güncelleme: 12 Kasım 2026 · Canlı sürüm: v4.0.0
+Son güncelleme: 13 Kasım 2026 · Canlı sürüm: v4.1.0 · MVP dalı/etiketi: v4.0.4
 
 ## Bitti
 - [x] COMED'e API ile aktarım (muayene, sistem sorgulama, tanı, tetkik, radyoloji, ilaç, özgeçmiş, soygeçmiş, düşme riski)
@@ -31,8 +31,18 @@ Son güncelleme: 12 Kasım 2026 · Canlı sürüm: v4.0.0
       hastanesinin doktorlarını açar, toplu ekler, şifre sıfırlar, kapatır; kendi kullanımını ve
       etkinliğini görür. Koltuk, kota, lisans, COMED adresi yalnız bizde. Yöneticiyi biz açarız
       (Yönetim Merkezi > Hastane yöneticileri)
+- [x] GitHub'da `MVP` dalı ve `v4.0.4-mvp` etiketi (13 Kasım 2026)
+- [x] Kurumsal giriş (LDAP / AD, v4.1.0): şifre bizde değil; hesap açma/kapama, grup, onay bekleyen
+      hesap, "Bağlantıyı dene". Yerelde gerçek MLP dizininde doğrulandı
+- [x] Eklenti yan paneli (v4.1.0): iş listesi, kartta kayıt → analiz → COMED'e aktar
 
 ## Sırada
+0. [ ] Canlıda kurumsal giriş: MLP bilgi işlem, sunucunun dizin sunucusuna (LDAPS 636) erişimini
+       açmalı; sertifika MLP'nin kendi CA'sından (mlpcare-MLP-CA01-CA) → kök sertifika PEM'i
+       hastane ayarına girilecek. Alternatif: Microsoft ile giriş (Entra ID, internetten çalışır;
+       uygulama kaydı gerekir)
+0. [ ] Mağazaya v4.1.0: yeni izin (`sidePanel`) uyarı çıkarmaz; gizlilik sekmesinde mikrofon/ses
+       kaydı beyanı kontrol edilmeli
 1. [ ] Chrome Web Store'a v4.0.0 yükleme (liste dışı) — önce 3.0.1 incelemesini iptal et (sende)
 2. [ ] Göztepe test doktorunun canlı şifresi hâlâ "1" → Yönetim Merkezi'nden sıfırla
 3. [ ] MLP dışı COMED kurulumları (*.comed.mlpcare.com dışında adres) için eklentiye yeni adres izni gerekecek

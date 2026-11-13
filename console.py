@@ -10,7 +10,13 @@ etkinlik kaydına yazılır.
 Hastane paneli (/hastane): hastanenin kendi yöneticisi (başhekim, bilgi işlem)
 yalnız kendi doktorlarını açar, şifre sıfırlar, kapatır ve kendi kullanımını
 görür. Koltuk, kota, lisans ve COMED adresi yalnız bizde kalır.
+
+Kurumsal giriş (LDAP / Active Directory): hastane kendi dizinini kullanıyorsa
+doktor hesabı şifresiz açılır, doktor hastanedeki kullanıcı adı ve şifresiyle
+girer. Dizin ayarlarını yalnız biz gireriz; hesabı açıp kapatmak yine bizde
+ve hastane yöneticisindedir.
 """
+import asyncio
 import re
 import time
 import unicodedata
@@ -23,6 +29,7 @@ from pydantic import BaseModel
 import auth
 import config
 import db
+import ldap_auth
 
 router = APIRouter()
 templates = None  # main.py bağlar (Jinja2Templates aynı örnek kullanılsın)
@@ -72,6 +79,14 @@ class HospitalIn(BaseModel):
     license_until: str | None = None
     active: bool = True
     notes: str | None = None
+    # Kurumsal giriş; gönderilmeyen alan değişmez.
+    login_mode: str | None = None
+    ldap_url: str | None = None
+    ldap_user_format: str | None = None
+    ldap_base_dn: str | None = None
+    ldap_group: str | None = None
+    ldap_auto_join: bool | None = None
+    ldap_ca_pem: str | None = None
 
 
 class DoctorIn(BaseModel):
@@ -132,11 +147,50 @@ def _clean_date(value: str | None) -> str | None:
         raise HTTPException(status_code=400, detail="Lisans bitişi YYYY-AA-GG olmalı") from exc
 
 
+def _ldap_values(body: HospitalIn) -> dict:
+    values = {}
+    if body.login_mode is not None:
+        if body.login_mode not in {"password", "ldap"}:
+            raise HTTPException(status_code=400, detail="Giriş yöntemi 'password' ya da 'ldap' olmalı")
+        values["login_mode"] = body.login_mode
+    if body.ldap_url is not None:
+        url = body.ldap_url.strip()
+        if url and not ldap_auth.adres_gecerli(url):
+            raise HTTPException(status_code=400, detail="LDAP adresi ldaps://sunucu:636 biçiminde olmalı")
+        values["ldap_url"] = url
+    if body.ldap_user_format is not None:
+        user_format = body.ldap_user_format.strip()[:200]
+        if user_format and "{user}" not in user_format:
+            raise HTTPException(status_code=400,
+                                detail="Kullanıcı biçiminde {user} geçmeli (örn. {user}@hastane.com)")
+        values["ldap_user_format"] = user_format
+    if body.ldap_base_dn is not None:
+        values["ldap_base_dn"] = body.ldap_base_dn.strip()[:300]
+    if body.ldap_group is not None:
+        values["ldap_group"] = body.ldap_group.strip()[:300]
+    if body.ldap_auto_join is not None:
+        values["ldap_auto_join"] = bool(body.ldap_auto_join)
+    if body.ldap_ca_pem is not None:
+        pem = body.ldap_ca_pem.strip()
+        if pem and "-----BEGIN CERTIFICATE-----" not in pem:
+            raise HTTPException(status_code=400,
+                                detail="Kök sertifika PEM biçiminde olmalı (-----BEGIN CERTIFICATE-----)")
+        values["ldap_ca_pem"] = pem[:20000]
+    return values
+
+
+def _check_login_mode(hospital: dict) -> None:
+    if (hospital.get("login_mode") or "password") == "ldap" and not ldap_auth.ayar(hospital):
+        raise HTTPException(status_code=400,
+                            detail="Kurumsal giriş için LDAP adresi ve kullanıcı biçimi gerekli")
+
+
 def _hospital_values(body: HospitalIn) -> dict:
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Hastane adı gerekli")
     return {
+        **_ldap_values(body),
         "name": name[:120],
         "comed_web_base": _clean_url(body.comed_web_base),
         "comed_api_base": _clean_url(body.comed_api_base),
@@ -203,8 +257,37 @@ def _new_identity(display_name: str, username: str | None, what: str) -> tuple[s
     return display_name, username
 
 
+def _is_ldap(hospital: dict) -> bool:
+    return (hospital.get("login_mode") or "password") == "ldap"
+
+
+def _create_ldap_doctor(session: dict, hospital: dict, display_name: str,
+                        username: str | None) -> dict:
+    """Kurumsal girişli hastane: şifre üretilmez, kullanıcı adı dizindeki addır."""
+    username = (username or "").strip().lower()
+    if "\\" in username:
+        username = username.split("\\", 1)[1]
+    if "@" in username:
+        username = username.rpartition("@")[0]
+    if not ldap_auth.USER_RE.match(username):
+        raise HTTPException(
+            status_code=400,
+            detail="Kurumsal girişte doktorun hastanedeki kullanıcı adı gerekli (örn. ayse.yilmaz)",
+        )
+    display_name = re.sub(r"\s+", " ", display_name or "").strip()[:120] or username
+    if db.doctor_username_taken(username):
+        raise HTTPException(status_code=409, detail=f"'{username}' kullanıcı adı alınmış")
+    db.doctor_account_create(username, display_name, hospital["id"], auth.LDAP_PASSWORD_HASH)
+    _audit(session, "doctor.create", username, {"display_name": display_name, "login": "ldap"},
+           hospital_id=hospital["id"])
+    return {"username": username, "display_name": display_name, "password": None,
+            "login": "ldap", "hospital": hospital["name"]}
+
+
 def _create_doctor(session: dict, hospital: dict, display_name: str,
                    username: str | None = None) -> dict:
+    if _is_ldap(hospital):
+        return _create_ldap_doctor(session, hospital, display_name, username)
     display_name, username = _new_identity(display_name, username, "Doktor")
     password = auth.sifre_uret()
     db.doctor_account_create(username, display_name, hospital["id"], auth.sifre_hashle(password))
@@ -269,6 +352,7 @@ async def console_activity(
 @router.post("/admin/api/yonetim/hospitals")
 async def console_hospital_create(body: HospitalIn, session: dict = Depends(console_admin)):
     values = _hospital_values(body)
+    _check_login_mode(values)
     hospital_id = db.hospital_save(values)
     _audit(session, "hospital.create", values["name"], hospital_id=hospital_id)
     return {"id": hospital_id}
@@ -279,11 +363,26 @@ async def console_hospital_update(hospital_id: int, body: HospitalIn,
                                   session: dict = Depends(console_admin)):
     before = _hospital_or_404(hospital_id)
     values = _hospital_values(body)
+    _check_login_mode({**before, **values})
     db.hospital_save(values, hospital_id)
     changed = {k: values[k] for k in values if values[k] != before.get(k)}
     _audit(session, "hospital.update", values["name"], {"changed": sorted(changed)},
            hospital_id=hospital_id)
     return {"id": hospital_id}
+
+
+@router.post("/admin/api/yonetim/hospitals/{hospital_id}/ldap-test")
+async def console_hospital_ldap_test(hospital_id: int, session: dict = Depends(console_admin)):
+    """Kayıtlı dizin ayarıyla sunucuya şifreli bağlanılabiliyor mu (kimseyle girmeden)."""
+    hospital = _hospital_or_404(hospital_id)
+    settings = ldap_auth.ayar({**hospital, "login_mode": "ldap"})
+    if not settings:
+        raise HTTPException(status_code=400, detail="Önce LDAP adresini ve kullanıcı biçimini kaydedin")
+    try:
+        message = await asyncio.to_thread(ldap_auth.baglanti_testi, settings)
+    except ldap_auth.DizinHatasi as exc:
+        return {"ok": False, "message": str(exc)[:400]}
+    return {"ok": True, "message": message}
 
 
 def _add_doctor(session: dict, hospital: dict, display_name: str,
@@ -305,11 +404,31 @@ def _add_doctors(session: dict, hospital: dict, raw_names: str) -> dict:
             status_code=409,
             detail=f"Hastanede {left} boş doktor koltuğu var, {len(names)} ad yazıldı",
         )
+    if _is_ldap(hospital):
+        # Kurumsal girişte her satır "Ad Soyad; kullanıcı.adı" ya da yalnız "kullanıcı.adı".
+        created = []
+        for line in names:
+            parts = [part.strip() for part in re.split(r"[;\t,]", line) if part.strip()]
+            if len(parts) >= 2:
+                created.append(_create_ldap_doctor(session, hospital, parts[0], parts[-1]))
+            elif ldap_auth.USER_RE.match(line.lower()):
+                created.append(_create_ldap_doctor(session, hospital, line, line))
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{line}': kurumsal girişte kullanıcı adı gerekli (Ad Soyad; kullanıcı.adı)",
+                )
+        return {"items": created}
     created = [_create_doctor(session, hospital, name) for name in names]
     return {"items": created}
 
 
 def _reset_doctor(session: dict, account: dict) -> dict:
+    if account.get("login_mode") == "ldap":
+        raise HTTPException(
+            status_code=409,
+            detail="Bu hastane kurumsal girişle çalışıyor; şifre hastanenin kendi sisteminde değişir.",
+        )
     username = account["username"]
     password = auth.sifre_uret()
     db.doctor_account_update(
@@ -325,13 +444,16 @@ def _set_doctor_active(session: dict, account: dict, active: bool) -> dict:
     if active and not account["active"] and account.get("hospital_id"):
         if _seats_left(_hospital_or_404(account["hospital_id"])) == 0:
             raise HTTPException(status_code=409, detail="Hastanenin doktor kotası dolu")
-    values = {"active": active}
+    # Onay bekleyen hesap açılınca onaylanmış, kapatılınca reddedilmiş olur.
+    values = {"active": active, "pending": False}
     if not active:
         # Kapatılan hesabın açık oturumları (panel, eklenti, mobil) hemen düşer.
         values["tokens_valid_after"] = int(time.time()) + 1
     db.doctor_account_update(username, **values)
-    _audit(session, "doctor.enable" if active else "doctor.disable", username,
-           hospital_id=account.get("hospital_id"))
+    action = "doctor.enable" if active else "doctor.disable"
+    if account.get("pending"):
+        action = "doctor.approve" if active else "doctor.reject"
+    _audit(session, action, username, hospital_id=account.get("hospital_id"))
     return {"username": username, "active": active}
 
 
@@ -470,7 +592,8 @@ def _own_doctor(session: dict, username: str) -> dict:
 def _public_hospital(hospital: dict) -> dict:
     """Hastane yöneticisine gösterilen alanlar (iç notlarımız ve API adresi değil)."""
     keys = ("id", "name", "comed_web_base", "seat_limit", "monthly_quota", "license_until",
-            "active", "doctor_count", "active_doctor_count", "month_analyses", "month_transfers")
+            "active", "doctor_count", "active_doctor_count", "month_analyses", "month_transfers",
+            "login_mode")
     return {key: hospital.get(key) for key in keys}
 
 

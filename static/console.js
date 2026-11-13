@@ -53,6 +53,8 @@
     "doctor.update": "Doktor bilgisi güncellendi", "doctor.unbind_comed": "COMED kimliği sıfırlandı",
     "manager.create": "Hastane yöneticisi açıldı", "manager.reset_password": "Yönetici şifresi sıfırlandı",
     "manager.enable": "Yönetici hesabı açıldı", "manager.disable": "Yönetici hesabı kapatıldı",
+    "doctor.ldap_join": "Kurumsal girişle hesap istendi", "doctor.approve": "Doktor hesabı onaylandı",
+    "doctor.reject": "Hesap isteği reddedildi",
   };
 
   function fmtDate(value) {
@@ -100,7 +102,7 @@
     const rows = state.hospitals.filter((h) => !q || h.name.toLocaleLowerCase("tr-TR").includes(q));
     $("#h-body").innerHTML = rows.length ? rows.map((h) => `
       <tr class="${h.active ? "" : "off"}">
-        <td><div class="c-name">${esc(h.name)}</div><div class="c-sub">${esc(h.comed_web_base || "COMED adresi girilmedi")}</div></td>
+        <td><div class="c-name">${esc(h.name)}${h.login_mode === "ldap" ? ' <span class="c-badge ok">Kurumsal giriş</span>' : ""}</div><div class="c-sub">${esc(h.comed_web_base || "COMED adresi girilmedi")}</div></td>
         <td>${meter(h.active_doctor_count, h.seat_limit)}</td>
         <td>${meter(h.month_analyses, h.monthly_quota)}</td>
         <td>${h.month_transfers}</td>
@@ -120,22 +122,27 @@
     const rows = state.doctors.filter((d) => (!hid || String(d.hospital_id) === hid)
       && (!q || `${d.display_name} ${d.username}`.toLocaleLowerCase("tr-TR").includes(q)));
     $("#d-body").innerHTML = rows.length ? rows.map((d) => {
-      const status = !d.active ? '<span class="c-badge off">Kapalı</span>'
+      const status = d.pending ? '<span class="c-badge warn">Onay bekliyor</span>'
+        : !d.active ? '<span class="c-badge off">Kapalı</span>'
         : !d.hospital_active ? '<span class="c-badge warn">Hastane kapalı</span>'
         : '<span class="c-badge ok">Açık</span>';
+      const ldap = d.login_mode === "ldap";
+      const actions = d.pending ? `
+          <button class="mini-btn primary" data-act="d-toggle" data-user="${esc(d.username)}"><i class="bi bi-check2"></i> Onayla</button>
+          <button class="mini-btn danger" data-act="d-reject" data-user="${esc(d.username)}">Reddet</button>` : `
+          ${ldap ? "" : `<button class="mini-btn" data-act="d-reset" data-user="${esc(d.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>`}
+          ${d.comed_user_id ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
+          <button class="mini-btn ${d.active ? "danger" : ""}" data-act="d-toggle" data-user="${esc(d.username)}">${d.active ? "Kapat" : "Aç"}</button>`;
       return `
       <tr class="${d.active ? "" : "off"}">
         <td><div class="c-name">${esc(d.display_name)}</div></td>
-        <td class="c-mono">${esc(d.username)}</td>
+        <td><span class="c-mono">${esc(d.username)}</span>${ldap ? '<div class="c-sub">kurumsal giriş</div>' : ""}</td>
         <td class="col-hospital">${esc(d.hospital_name || "—")}</td>
         <td>${fmtDate(d.last_login_at)}${d.last_login_client ? `<div class="c-sub">${esc(d.last_login_client)}</div>` : ""}</td>
         <td>${d.month_analyses} görüşme<div class="c-sub">${d.month_transfers} aktarım</div></td>
         <td>${d.comed_user_id ? `<span class="c-mono">#${esc(d.comed_user_id)}</span>` : '<span class="c-sub">ilk aktarımda öğrenilir</span>'}</td>
         <td>${status}</td>
-        <td><div class="c-row-act">
-          <button class="mini-btn" data-act="d-reset" data-user="${esc(d.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>
-          ${d.comed_user_id ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
-          <button class="mini-btn ${d.active ? "danger" : ""}" data-act="d-toggle" data-user="${esc(d.username)}">${d.active ? "Kapat" : "Aç"}</button>
+        <td><div class="c-row-act">${actions}
         </div></td>
       </tr>`;
     }).join("") : '<tr><td colspan="8" class="c-empty">Bu filtrede doktor yok.</td></tr>';
@@ -209,14 +216,14 @@
       <div class="c-cred">
         <div class="c-name">${esc(c.display_name || c.username)}${c.hospital ? ` <span class="c-sub">· ${esc(c.hospital)}</span>` : ""}</div>
         <div>Kullanıcı adı: <code>${esc(c.username)}</code></div>
-        <div>Şifre: <code>${esc(c.password)}</code></div>
+        <div>${c.password ? `Şifre: <code>${esc(c.password)}</code>` : "Şifre: hastanedeki kendi şifresi (kurumsal giriş)"}</div>
       </div>`).join("");
     $("#cred-csv").classList.toggle("hidden", items.length < 2);
     $("#cred-modal").classList.remove("hidden");
   }
 
   function credText() {
-    return state.creds.map((c) => `${c.display_name || ""}\t${c.username}\t${c.password}`).join("\n");
+    return state.creds.map((c) => `${c.display_name || ""}\t${c.username}\t${c.password || "kurumsal giriş"}`).join("\n");
   }
 
   $("#cred-copy").addEventListener("click", async () => {
@@ -231,7 +238,7 @@
   $("#cred-csv").addEventListener("click", () => {
     const quote = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [["Ad soyad", "Hastane", "Kullanıcı adı", "Şifre"].map(quote).join(";")]
-      .concat(state.creds.map((c) => [c.display_name, c.hospital, c.username, c.password].map(quote).join(";")));
+      .concat(state.creds.map((c) => [c.display_name, c.hospital, c.username, c.password || "kurumsal giriş"].map(quote).join(";")));
     const blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -268,15 +275,40 @@
     $("#h-form-title").textContent = h ? `${h.name} — düzenle` : "Yeni hastane";
     hForm.elements.id.value = h ? h.id : "";
     if (h) {
-      for (const key of ["name", "comed_web_base", "comed_api_base", "seat_limit", "monthly_quota", "notes"]) {
+      for (const key of ["name", "comed_web_base", "comed_api_base", "seat_limit", "monthly_quota", "notes",
+        "ldap_url", "ldap_user_format", "ldap_base_dn", "ldap_group", "ldap_ca_pem"]) {
         hForm.elements[key].value = h[key] ?? "";
       }
       hForm.elements.license_until.value = h.license_until || "";
       hForm.elements.active.checked = Boolean(h.active);
+      hForm.elements.login_mode.value = h.login_mode || "password";
+      hForm.elements.ldap_auto_join.checked = Boolean(h.ldap_auto_join);
     }
+    syncLdapFields();
+    $("#h-ldap-result").textContent = "Önce kaydedin; deneme kimseyle giriş yapmaz, yalnız şifreli bağlantıyı ve sertifikayı sınar.";
+    $("#h-ldap-result").className = "c-sub";
     hForm.classList.remove("hidden");
     hForm.elements.name.focus();
   }
+
+  function syncLdapFields() {
+    $("#h-ldap").classList.toggle("hidden", hForm.elements.login_mode.value !== "ldap");
+    $("#h-ldap-test").disabled = !hForm.elements.id.value;
+  }
+  hForm.elements.login_mode.addEventListener("change", syncLdapFields);
+  $("#h-ldap-test").addEventListener("click", async () => {
+    const out = $("#h-ldap-result");
+    out.className = "c-sub";
+    out.textContent = "Deneniyor…";
+    try {
+      const result = await api(`${API}/hospitals/${hForm.elements.id.value}/ldap-test`, {method: "POST", body: {}});
+      out.className = result.ok ? "ok" : "bad";
+      out.textContent = result.ok ? `Bağlantı tamam — ${result.message}` : `Bağlanılamadı — ${result.message}`;
+    } catch (error) {
+      out.className = "bad";
+      out.textContent = error.message;
+    }
+  });
 
   $("#h-new").addEventListener("click", () => openHospitalForm());
   $("#h-cancel").addEventListener("click", () => hForm.classList.add("hidden"));
@@ -288,6 +320,9 @@
       name: f.name.value, comed_web_base: f.comed_web_base.value, comed_api_base: f.comed_api_base.value,
       seat_limit: Number(f.seat_limit.value || 0), monthly_quota: Number(f.monthly_quota.value || 0),
       license_until: f.license_until.value || null, notes: f.notes.value, active: f.active.checked,
+      login_mode: f.login_mode.value, ldap_url: f.ldap_url.value, ldap_user_format: f.ldap_user_format.value,
+      ldap_base_dn: f.ldap_base_dn.value, ldap_group: f.ldap_group.value, ldap_ca_pem: f.ldap_ca_pem.value,
+      ldap_auto_join: f.ldap_auto_join.checked,
     };
     try {
       if (f.id.value) {
@@ -337,7 +372,23 @@
     form.reset();
     renderHospitalSelects();
     if ($(filter)?.value) form.elements.hospital_id.value = $(filter).value;
+    syncLoginLabels(form);
     form.classList.remove("hidden");
+  }
+
+  /* Kurumsal girişli hastanede şifre üretilmez; kullanıcı adı dizindeki addır. */
+  function syncLoginLabels(form) {
+    const hospital = state.hospitals.find((h) => String(h.id) === String(form.elements.hospital_id?.value));
+    const ldap = hospital?.login_mode === "ldap";
+    for (const el of $$("[data-ldap-label]", form)) {
+      if (el.dataset.plainLabel === undefined) el.dataset.plainLabel = el.innerHTML;
+      el.innerHTML = ldap ? el.dataset.ldapLabel : el.dataset.plainLabel;
+    }
+    for (const el of $$("[data-ldap-only]", form)) el.classList.toggle("hidden", !ldap);
+    if (form.elements.username) form.elements.username.required = ldap;
+  }
+  for (const id of ["#d-form", "#d-bulk"]) {
+    $(id).elements.hospital_id.addEventListener("change", () => syncLoginLabels($(id)));
   }
 
   $("#d-new-open").addEventListener("click", () => {
@@ -401,7 +452,12 @@
       if (button.dataset.act === "d-toggle") {
         if (d.active && !confirm(`${d.display_name} hesabı kapatılsın mı? Panel, eklenti ve mobil oturumları hemen düşer.`)) return;
         await api(`${path}/active`, {method: "POST", body: {active: !d.active}});
-        toast(d.active ? "Hesap kapatıldı" : "Hesap açıldı");
+        toast(d.pending ? "Hesap onaylandı" : d.active ? "Hesap kapatıldı" : "Hesap açıldı");
+      }
+      if (button.dataset.act === "d-reject") {
+        if (!confirm(`${d.display_name} hesap isteği reddedilsin mi? Hesap kapalı kalır.`)) return;
+        await api(`${path}/active`, {method: "POST", body: {active: false}});
+        toast("İstek reddedildi");
       }
       if (button.dataset.act === "d-unbind") {
         if (!confirm("Doktorun COMED kimliği sıfırlansın mı? Bir sonraki aktarımda yeniden öğrenilir.")) return;

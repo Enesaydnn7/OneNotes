@@ -85,7 +85,30 @@
           <label class="c-wide">COMED API adresi <small>(boş bırakılabilir — web adresinden otomatik bulunur)</small><input name="comed_api_base" placeholder="https://hastaneapi.comed.mlpcare.com/tr-tr/api/json"></label>
           <label class="c-wide">Not<input name="notes" maxlength="500" placeholder="Sözleşme, iletişim kişisi..."></label>
           <label class="c-check"><input name="active" type="checkbox" checked> Erişim açık</label>
+          <label class="c-wide">Doktor girişi
+            <select name="login_mode" class="c-select">
+              <option value="password">OneNotes şifresi (şifreyi biz üretiriz)</option>
+              <option value="ldap">Kurumsal giriş — hastanenin LDAP / Active Directory hesabı</option>
+            </select>
+          </label>
         </div>
+        <fieldset class="c-ldap hidden" id="h-ldap">
+          <legend>Kurumsal giriş (LDAP)</legend>
+          <p class="c-hint">Doktor hastanedeki bilgisayar kullanıcı adı ve şifresiyle girer; şifre OneNotes'ta hiç saklanmaz,
+            yalnız giriş anında şifreli bağlantıyla hastanenin dizinine sorulur. Hesabı açıp kapatmak yine bizde.</p>
+          <div class="c-grid">
+            <label class="c-wide">LDAP adresi <small>(ldaps://sunucu:636 ya da ldap://sunucu — düz bağlantıya StartTLS zorunlu)</small><input name="ldap_url" placeholder="ldaps://dc01.hastane.com:636"></label>
+            <label>Kullanıcı biçimi <small>({user} doktorun yazdığı ad)</small><input name="ldap_user_format" placeholder="{user}@hastane.com"></label>
+            <label>Arama kökü (Base DN) <small>(ad ve grup için)</small><input name="ldap_base_dn" placeholder="DC=hastane,DC=com"></label>
+            <label class="c-wide">Yalnız bu grup girebilir <small>(isteğe bağlı; grup adı ya da tam DN)</small><input name="ldap_group" placeholder="OneNotes-Doktorlar"></label>
+            <label class="c-wide">Kök sertifika (PEM) <small>(sunucu sertifikası hastanenin kendi CA'sından ise)</small><textarea name="ldap_ca_pem" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+            <label class="c-check c-wide"><input name="ldap_auto_join" type="checkbox"> Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</label>
+          </div>
+          <div class="c-actions c-actions-left">
+            <button type="button" class="mini-btn" id="h-ldap-test"><i class="bi bi-plug"></i> Bağlantıyı dene</button>
+            <span class="c-sub" id="h-ldap-result">Önce kaydedin; deneme kimseyle giriş yapmaz, yalnız şifreli bağlantıyı ve sertifikayı sınar.</span>
+          </div>
+        </fieldset>
         <div class="c-actions">
           <button type="button" class="mini-btn" id="h-cancel">Vazgeç</button>
           <button type="submit" class="mini-btn primary"><i class="bi bi-check2"></i> Kaydet</button>
@@ -116,16 +139,17 @@
         <div class="c-grid">
           <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
           <label>Ad soyad<input name="display_name" required maxlength="120" placeholder="Prof. Dr. Ayşe Yılmaz"></label>
-          <label>Kullanıcı adı <small>(boş bırakılırsa üretilir)</small><input name="username" maxlength="80" placeholder="ayse.yilmaz"></label>
+          <label><span data-ldap-label="Hastanedeki kullanıcı adı <small>(zorunlu — doktor bununla girer)</small>">Kullanıcı adı <small>(boş bırakılırsa üretilir)</small></span><input name="username" maxlength="80" placeholder="ayse.yilmaz"></label>
         </div>
+        <p class="c-hint hidden" data-ldap-only>Kurumsal giriş: şifre üretilmez, doktor hastanedeki kendi şifresiyle girer.</p>
         <div class="c-actions">
           <button type="button" class="mini-btn" data-close="d-form">Vazgeç</button>
-          <button type="submit" class="mini-btn primary"><i class="bi bi-key"></i> Hesabı aç ve şifre üret</button>
+          <button type="submit" class="mini-btn primary"><i class="bi bi-key"></i> <span data-ldap-label="Hesabı aç">Hesabı aç ve şifre üret</span></button>
         </div>
       </form>
       <form class="c-card c-form hidden" id="d-bulk" autocomplete="off">
         <h3>Toplu doktor ekle</h3>
-        <p class="c-hint">Her satıra bir doktor adı yazın. Kullanıcı adları ve şifreler otomatik üretilir; sonuç CSV olarak indirilebilir.</p>
+        <p class="c-hint" data-ldap-label="Kurumsal giriş: her satıra &quot;Ad Soyad; kullanıcı.adı&quot; ya da yalnız hastanedeki kullanıcı adını yazın. Şifre üretilmez.">Her satıra bir doktor adı yazın. Kullanıcı adları ve şifreler otomatik üretilir; sonuç CSV olarak indirilebilir.</p>
         <div class="c-grid">
           <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
           <label class="c-wide">Doktorlar<textarea name="names" rows="7" placeholder="Prof. Dr. Ayşe Yılmaz&#10;Uzm. Dr. Mehmet Kaya&#10;Dr. Zeynep Demir"></textarea></label>

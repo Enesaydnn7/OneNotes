@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="sidepanel.css">
+  <title>OneNotes</title>
+</head>
+<body>
+  <header class="sp-head">
+    <img class="sp-logo" src="icons/icon48.png" alt="">
+    <div class="sp-brand">
+      <b>OneNotes</b>
+      <small id="who">Klinik görüşme asistanı</small>
+    </div>
+    <em id="ext-version" class="sp-version"></em>
+    <button id="logout" class="sp-icon-btn hidden" type="button" title="Çıkış yap">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>
+    </button>
+  </header>
+
+  <!-- Giriş: hastanenin verdiği OneNotes hesabı ya da kurumsal (LDAP) hesap. -->
+  <section id="login-view" class="sp-section hidden">
+    <h2>Giriş yapın</h2>
+    <label>Kullanıcı adı<input id="user" autocomplete="username" spellcheck="false"></label>
+    <label>Şifre<input id="password" type="password" autocomplete="current-password"></label>
+    <button id="connect" class="sp-btn primary" type="button">Giriş yap</button>
+    <p id="login-status" class="sp-note"></p>
+    <p class="sp-note">Hastanenizin verdiği OneNotes hesabıyla ya da hastaneniz kurumsal girişi açtıysa
+      bilgisayarınızdaki kullanıcı adı ve şifrenizle girin.</p>
+  </section>
+
+  <main id="app-view" class="hidden">
+    <div id="banner" class="sp-banner hidden"></div>
+
+    <!-- Hasta kartı: kayıt, analiz, COMED'e aktar -->
+    <section id="card-view" class="sp-section hidden">
+      <button id="back" class="sp-link" type="button">‹ İş listesi</button>
+      <div class="sp-patient" id="patient"></div>
+      <div id="recorder" class="sp-recorder"></div>
+      <h3 class="sp-sub">Bu hastanın görüşmeleri</h3>
+      <div id="records" class="sp-records"></div>
+    </section>
+
+    <!-- İş listesi -->
+    <section id="list-view" class="sp-section hidden">
+      <div id="comed-hint" class="sp-hint hidden"></div>
+      <div class="sp-search"><input id="q" type="search" placeholder="Hasta, protokol ya da hasta no ara"></div>
+      <div id="worklist" class="sp-list"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="sp-toast hidden"></div>
+  <script src="config.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

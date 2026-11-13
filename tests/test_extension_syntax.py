@@ -58,7 +58,7 @@ class ExtensionSyntaxTests(unittest.TestCase):
         referenced = set()
         for content_script in manifest.get("content_scripts", []):
             referenced.update(content_script.get("js", []))
-        for key in ("background", "action"):
+        for key in ("background", "action", "side_panel"):
             block = manifest.get(key) or {}
             if isinstance(block, dict):
                 for value in block.values():
@@ -67,15 +67,17 @@ class ExtensionSyntaxTests(unittest.TestCase):
         resources = manifest.get("web_accessible_resources", [])
         for resource in resources:
             referenced.update(resource.get("resources", []))
-        # popup.js popup.html icinden yuklenir; onu haric tut.
-        # config.js arka planda importScripts ile, popup'ta <script> ile yuklenir.
+        # Sayfa betikleri kendi HTML'lerinden yüklenir (yan panel, mikrofon izni).
+        for page in ("sidepanel.html", "mic.html"):
+            html = (EXTENSION / page).read_text(encoding="utf-8")
+            referenced.update(re.findall(r'<script src="([^"]+)"', html))
+        # config.js arka planda importScripts ile, yan panelde <script> ile yuklenir.
         background = (EXTENSION / "background.js").read_text(encoding="utf-8")
-        popup = (EXTENSION / "popup.html").read_text(encoding="utf-8")
-        if 'importScripts("config.js")' in background and 'src="config.js"' in popup:
-            referenced.add("config.js")
+        if 'importScripts("config.js")' not in background:
+            referenced.discard("config.js")
         expected = {
             script.name for script in EXTENSION.glob("*.js")
-        } - {"popup.js", "doctor_bridge.js"}
+        } - {"doctor_bridge.js"}
         missing = expected - referenced
         self.assertFalse(
             missing, f"manifest.json şu betiklere referans vermiyor: {sorted(missing)}"
@@ -119,7 +121,8 @@ class ExtensionConstantTests(unittest.TestCase):
     def test_every_constant_is_declared(self):
         config = (EXTENSION / "config.js").read_text(encoding="utf-8")
         shared = set(re.findall(r"\bconst\s+([A-Z][A-Z0-9_]+)\s*=", config))
-        for name in ("content.js", "background.js", "page_trace.js", "popup.js", "doctor_bridge.js"):
+        for name in ("content.js", "background.js", "page_trace.js", "sidepanel.js", "mic.js",
+                     "doctor_bridge.js"):
             code = self._code_only((EXTENSION / name).read_text(encoding="utf-8"))
             declared = set(re.findall(r"\b(?:const|let|var)\s+([A-Z][A-Z0-9_]+)\b", code))
             used = set(re.findall(r"(?<![.\w])([A-Z][A-Z0-9_]{2,})(?![\w(])", code))

@@ -305,7 +305,7 @@ class ApiClient implements OneNotesApi {
         'audio_id': transcription.audioId,
         'stt_usage': transcription.usage,
         'source': 'mobile',
-        'client_version': '4.0.4',
+        'client_version': '4.1.0',
         'metadata': {
           'platform': Platform.operatingSystem,
           if (comedPatient != null) 'comed_patient': comedPatient.toJson(),
