@@ -37,7 +37,10 @@ Son güncelleme: 13 Kasım 2026 · Canlı sürüm: v4.1.0 · MVP dalı/etiketi: 
 - [x] Eklenti yan paneli (v4.1.0): iş listesi, kartta kayıt → analiz → COMED'e aktar
 
 ## Sırada
-0. [ ] Canlıda kurumsal giriş: MLP bilgi işlem, sunucunun dizin sunucusuna (LDAPS 636) erişimini
+0. [ ] **Kurum hesabıyla giriş (Microsoft) — kod hazır, canlıda.** Kalan: OneNotes uygulama kaydı
+       (docs/KURUM_GIRISI_MICROSOFT.md 1. adım), sunucuya MICROSOFT_CLIENT_ID/SECRET, MLP bilgi
+       işleminin onay bağlantısına tıklaması. Sonra MLP'de gerçek deneme
+0. [ ] (Yedek yol) Canlıda LDAP: MLP bilgi işlem, sunucunun dizin sunucusuna (LDAPS 636) erişimini
        açmalı; sertifika MLP'nin kendi CA'sından (mlpcare-MLP-CA01-CA) → kök sertifika PEM'i
        hastane ayarına girilecek. Alternatif: Microsoft ile giriş (Entra ID, internetten çalışır;
        uygulama kaydı gerekir)

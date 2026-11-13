@@ -1,3 +1,20 @@
+## v4.1.0 (devam) — 13 Kasım 2026 · Kurum hesabıyla giriş (Microsoft)
+
+- "Kurum hesabıyla giriş (Microsoft)": doktor hastanesinin Microsoft giriş
+  sayfasında girer, şifre OneNotes'a gelmez (OIDC yetki kodu + PKCE, id_token
+  RS256 imzası Microsoft anahtarlarıyla doğrulanır; `sso.py`). İnternetten
+  çalışır, hastanede port açmak gerekmez; bilgi işlem bir kez yönetici onayı verir.
+- Hastane ayarı: Doktor girişi = Microsoft, kurum alan adı (`mlpcare.com`) →
+  kiracı kimliği kendiliğinden bulunur; onay bağlantısı Yönetim Merkezi'nde ve
+  hastane yöneticisinin panelinde. Doktor hesabı kurum e-postasıyla, şifresiz.
+- Hesap ilk girişte Microsoft kimliğine (kiracı + oid) bağlanır. Kiracısı
+  tanımsız kurum, hesabı olmayan, kapalı ya da onay bekleyen doktor giremez.
+- Doktor giriş sayfasında ve eklenti yan panelinde düğme; yan panel girişten
+  sonra doktor paneli üzerinden kendiliğinden bağlanır.
+- Kurulum: `docs/KURUM_GIRISI_MICROSOFT.md` (uygulama kaydı + iki sunucu ayarı).
+- Doktorun listesine yalnız kendi hastaları girer (açılan kart ancak COMED'de
+  bu doktorun hastasıysa eklenir).
+
 ## v4.1.0 — 13 Kasım 2026 · Kurumsal giriş (LDAP) ve eklenti yan paneli
 
 ### Kurumsal giriş (LDAP / Active Directory)

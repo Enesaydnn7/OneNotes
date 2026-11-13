@@ -59,6 +59,12 @@ balon ne eklendiğini satır satır yazar. Ayrıntı: `docs/COMED_API_MAP.md`.
   bilinmeyen kişi dizinde doğrulanırsa KAPALI + `pending` hesap açılır (aynı dizini paylaşan
   tek hastane varsa). Canlı sunucu MLP iç ağına (DC 10.134.194.200) ulaşamıyor — yerelde
   `ldaps://VDL-DC001.mlpcare.com:636` çalışıyor (Windows MLP CA'ya güveniyor).
+- Kurum hesabıyla giriş — Microsoft (`sso.py`, `docs/KURUM_GIRISI_MICROSOFT.md`):
+  `login_mode='microsoft'`, `sso_domain`/`sso_tenant_id` (alan adından Microsoft'a sorulur).
+  `/auth/microsoft/start|callback|consent`. Çok kiracılı uygulama kaydı OneNotes kiracısında;
+  `MICROSOFT_CLIENT_ID/SECRET`, `PUBLIC_BASE_URL` env. Hesap adı = kurum e-postası,
+  `password_hash='!sso'`, `sso_subject`=kiracı:oid ilk girişte bağlanır. İmza RS256 saf
+  Python (ek kütüphane yok). Şifre formu bu hesapları düğmeye yönlendirir.
 - Canlıda (DATABASE_URL varken) `ADMIN_PASS` varsayılansa yönetici girişi reddedilir.
   Sunucudaki şifre: `ssh enes@213.250.146.158 "sudo grep ADMIN_ /opt/onenotes/app/.env"`.
 

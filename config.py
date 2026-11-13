@@ -62,6 +62,14 @@ OPENAI_STT_PROMPT = os.getenv("OPENAI_STT_PROMPT", _DEFAULT_OPENAI_STT_PROMPT).s
 # 0 = deterministik: aynı görüşme -> mümkün olduğunca aynı çıktı
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0"))
 
+# Kurum hesabıyla giriş (Microsoft Entra ID). OneNotes'un kendi Microsoft
+# kiracısındaki ÇOK KİRACILI uygulama kaydı; her hastanenin bilgi işlemi bir kez
+# "yönetici onayı" verir. Boşsa düğme görünmez.
+MICROSOFT_CLIENT_ID = os.getenv("MICROSOFT_CLIENT_ID", "").strip()
+MICROSOFT_CLIENT_SECRET = os.getenv("MICROSOFT_CLIENT_SECRET", "").strip()
+# Microsoft'un geri döneceği adres bu kökten üretilir (uygulama kaydında da aynısı).
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://comed.onenotes.ai").strip().rstrip("/")
+
 
 def label() -> str:
     return f"Gemini · {GEMINI_MODEL}"

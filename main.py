@@ -39,6 +39,7 @@ import auth
 import comed_api
 import console
 import comed_integration
+import sso
 from api_resilience import public_error_message
 
 logger = logging.getLogger(__name__)
@@ -775,7 +776,9 @@ async def mobile_session(user: dict = Depends(mobile_auth)):
 
 @app.get("/api/v1/mobile/health")
 async def mobile_health():
-    return {"status": "ok", "version": config.APP_VERSION, "api_version": "v1", "app": "OneNotes"}
+    return {"status": "ok", "version": config.APP_VERSION, "api_version": "v1", "app": "OneNotes",
+            # Eklenti/mobil "Kurum hesabıyla giriş" düğmesini buna göre gösterir.
+            "sso": ["microsoft"] if sso.etkin() else []}
 
 
 @app.post("/api/v1/mobile/transcribe")
@@ -1359,8 +1362,84 @@ async def doctor_login_page(request: Request):
     session = web_session(request)
     if session and session.get("role") == "doctor":
         return RedirectResponse("/doctor", status_code=303)
+    return _doctor_login_page(request, None)
+
+
+def _doctor_login_page(request: Request, hata: str | None, status_code: int = 200):
     return templates.TemplateResponse(
-        request, "doctor_login.html", {"hata": None, "version": config.APP_VERSION}
+        request, "doctor_login.html",
+        {"hata": hata, "version": config.APP_VERSION, "sso": sso.etkin()},
+        status_code=status_code,
+    )
+
+
+def _doctor_session_response(username: str, target: str = "/doctor", remember: bool = False):
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(
+        auth.COOKIE,
+        auth.token_uret(username, "doctor", remember=remember),
+        max_age=auth.REMEMBER_MAX_AGE if remember else auth.MAX_AGE,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
+
+
+# ---- Kurum hesabıyla giriş (Microsoft Entra ID) ----
+@app.get("/auth/microsoft/start")
+async def microsoft_login_start(request: Request, next: str = "/doctor", hint: str = ""):
+    """Doktoru hastanesinin Microsoft giriş sayfasına gönder (eklenti de bunu açar)."""
+    try:
+        url, state_cookie = sso.baslat(next, hint)
+    except sso.GirisHatasi as exc:
+        return _doctor_login_page(request, str(exc), 400)
+    response = RedirectResponse(url, status_code=303)
+    response.set_cookie(sso.STATE_COOKIE, state_cookie, max_age=sso.STATE_MAX_AGE, httponly=True,
+                        samesite="lax", path="/auth/microsoft",
+                        secure=config.PUBLIC_BASE_URL.startswith("https://"))
+    return response
+
+
+@app.get(sso.CALLBACK_PATH)
+async def microsoft_login_callback(request: Request, code: str = "", state: str = "",
+                                   error: str = "", error_description: str = ""):
+    """Microsoft'tan dönüş: kimliği doğrula, OneNotes hesabına bağla, panele al."""
+    try:
+        if error:
+            raise sso.GirisHatasi(sso.hata_mesaji(error, error_description))
+        claims, target = await asyncio.to_thread(
+            sso.tamamla, code, state, request.cookies.get(sso.STATE_COOKIE, ""))
+    except sso.GirisHatasi as exc:
+        response = _doctor_login_page(request, str(exc), 401)
+        response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
+        return response
+    except Exception:  # noqa: BLE001 - Microsoft yanıtı beklenmedik biçimde
+        logger.exception("Kurum girişi tamamlanamadı")
+        return _doctor_login_page(request, sso.hata_mesaji(None), 502)
+    account, problem = auth.kurum_hesabi_girisi(claims)
+    if not account:
+        response = _doctor_login_page(request, problem, 401)
+        response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
+        return response
+    _note_login(account["username"], "web-kurum")
+    response = _doctor_session_response(account["username"], target, remember=True)
+    response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
+    return response
+
+
+@app.get(sso.CONSENT_PATH, response_class=HTMLResponse)
+async def microsoft_admin_consent(request: Request, admin_consent: str = "", tenant: str = "",
+                                  error: str = "", error_description: str = ""):
+    """Hastane bilgi işleminin verdiği Microsoft yönetici onayının sonucu."""
+    ok = admin_consent.strip().lower() == "true" and not error
+    message = ("Onay verildi. Bu kurumun doktorları artık OneNotes'a kurum hesaplarıyla girebilir "
+               "(hesapları Yönetim Merkezi'nden açılmış olmalı)." if ok
+               else "Onay tamamlanamadı: " + sso.hata_mesaji(error, error_description))
+    return templates.TemplateResponse(
+        request, "doctor_login.html",
+        {"hata": None if ok else message, "bilgi": message if ok else None,
+         "version": config.APP_VERSION, "sso": False},
+        status_code=200 if ok else 400,
     )
 
 
@@ -1373,29 +1452,14 @@ async def doctor_login(
 ):
     account, problem = auth.doktor_girisi(user, password)
     if not account:
-        return templates.TemplateResponse(
-            request,
-            "doctor_login.html",
-            {
-                "hata": problem or "Doktor kullanıcı adı veya şifresi hatalı.",
-                "version": config.APP_VERSION,
-            },
-            status_code=401,
-        )
+        return _doctor_login_page(
+            request, problem or "Doktor kullanıcı adı veya şifresi hatalı.", 401)
     username = account["username"]
     _note_login(username, "web")
     # "Beni hatırla" işaretliyse oturum 12 saat yerine 30 gün yaşar; doktor
     # her gün yeniden giriş yapmak zorunda kalmaz.
     hatirla = str(remember).strip().lower() in {"1", "true", "on", "yes"}
-    response = RedirectResponse("/doctor", status_code=303)
-    response.set_cookie(
-        auth.COOKIE,
-        auth.token_uret(username, "doctor", remember=hatirla),
-        max_age=auth.REMEMBER_MAX_AGE if hatirla else auth.MAX_AGE,
-        httponly=True,
-        samesite="lax",
-    )
-    return response
+    return _doctor_session_response(username, "/doctor", remember=hatirla)
 
 
 @app.get("/doctor/logout")

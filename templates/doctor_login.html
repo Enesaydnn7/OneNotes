@@ -8,7 +8,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/doctor.css?v={{ version }}">
-  <style>.login-hint{margin:10px 0 0;font-size:12px;color:#64748b;text-align:center}</style>
+  <style>.login-hint{margin:10px 0 0;font-size:12px;color:#64748b;text-align:center}
+    .sso-btn{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#0f172a;font-weight:600;text-decoration:none;margin:4px 0 14px}
+    .sso-btn:hover{border-color:#0f766e;background:#f0fdfa}
+    .sso-or{display:flex;align-items:center;gap:10px;color:#94a3b8;font-size:12px;margin:0 0 12px}
+    .sso-or::before,.sso-or::after{content:"";flex:1;height:1px;background:#e2e8f0}
+    .alert-ok{background:#ecfdf5;color:#065f46;border-color:#a7f3d0}</style>
 </head>
 <body class="login-page">
   <main class="login-card">
@@ -16,6 +21,14 @@
     <h1>OneNotes Doktor</h1>
     <p>Kendi COMED iş listeniz ve görüşme raporlarınız için giriş yapın.</p>
     {% if hata %}<div class="alert">{{ hata }}</div>{% endif %}
+    {% if bilgi %}<div class="alert alert-ok">{{ bilgi }}</div>{% endif %}
+    {% if sso %}
+    <a class="sso-btn" href="/auth/microsoft/start">
+      <svg viewBox="0 0 21 21" width="18" height="18" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+      Kurum hesabıyla giriş (Microsoft)
+    </a>
+    <div class="sso-or"><span>ya da OneNotes kullanıcı adıyla</span></div>
+    {% endif %}
     <form method="post" action="/doctor/login">
       <label>Kullanıcı adı<input name="user" autocomplete="username" required autofocus></label>
       <label>Şifre<input name="password" type="password" autocomplete="current-password" required></label>

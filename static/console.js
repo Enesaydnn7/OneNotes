@@ -54,7 +54,7 @@
     "manager.create": "Hastane yöneticisi açıldı", "manager.reset_password": "Yönetici şifresi sıfırlandı",
     "manager.enable": "Yönetici hesabı açıldı", "manager.disable": "Yönetici hesabı kapatıldı",
     "doctor.ldap_join": "Kurumsal girişle hesap istendi", "doctor.approve": "Doktor hesabı onaylandı",
-    "doctor.reject": "Hesap isteği reddedildi",
+    "doctor.reject": "Hesap isteği reddedildi", "doctor.sso_join": "Kurum hesabıyla hesap istendi",
   };
 
   function fmtDate(value) {
@@ -93,6 +93,13 @@
       $("#d-seats").textContent = left === null
         ? "Doktor hesaplarınızı buradan açın; giriş bilgilerini doktorlarınıza siz iletin."
         : `${left} boş doktor koltuğunuz var. Ek koltuk, lisans ve görüşme hakkı için OneNotes ile görüşün.`;
+      // Hastane yöneticisi (bilgi işlem) Microsoft onay bağlantısını kendi panelinde görür.
+      const own = state.hospitals[0];
+      if (!ADMIN && own?.login_mode === "microsoft" && own.sso_consent_url) {
+        const note = document.createElement("span");
+        note.innerHTML = ` Kurum hesabıyla giriş için Microsoft yöneticiniz bu bağlantıyı bir kez açıp onaylamalı: <a href="${esc(own.sso_consent_url)}" target="_blank" rel="noopener">Microsoft yönetici onayı</a>.`;
+        $("#d-seats").appendChild(note);
+      }
     }
   }
 
@@ -102,7 +109,8 @@
     const rows = state.hospitals.filter((h) => !q || h.name.toLocaleLowerCase("tr-TR").includes(q));
     $("#h-body").innerHTML = rows.length ? rows.map((h) => `
       <tr class="${h.active ? "" : "off"}">
-        <td><div class="c-name">${esc(h.name)}${h.login_mode === "ldap" ? ' <span class="c-badge ok">Kurumsal giriş</span>' : ""}</div><div class="c-sub">${esc(h.comed_web_base || "COMED adresi girilmedi")}</div></td>
+        <td><div class="c-name">${esc(h.name)}${h.login_mode === "ldap" ? ' <span class="c-badge ok">Kurumsal giriş (LDAP)</span>'
+          : h.login_mode === "microsoft" ? ' <span class="c-badge ok">Kurum hesabı (Microsoft)</span>' : ""}</div><div class="c-sub">${esc(h.comed_web_base || "COMED adresi girilmedi")}</div></td>
         <td>${meter(h.active_doctor_count, h.seat_limit)}</td>
         <td>${meter(h.month_analyses, h.monthly_quota)}</td>
         <td>${h.month_transfers}</td>
@@ -126,7 +134,7 @@
         : !d.active ? '<span class="c-badge off">Kapalı</span>'
         : !d.hospital_active ? '<span class="c-badge warn">Hastane kapalı</span>'
         : '<span class="c-badge ok">Açık</span>';
-      const ldap = d.login_mode === "ldap";
+      const ldap = d.login_mode === "ldap" || d.login_mode === "microsoft";
       const actions = d.pending ? `
           <button class="mini-btn primary" data-act="d-toggle" data-user="${esc(d.username)}"><i class="bi bi-check2"></i> Onayla</button>
           <button class="mini-btn danger" data-act="d-reject" data-user="${esc(d.username)}">Reddet</button>` : `
@@ -169,6 +177,7 @@
       state.hospitals = data.hospitals;
       state.doctors = data.doctors;
       state.managers = data.managers || [];
+      state.ssoReady = data.sso_ready;
       state.today = data.today;
       renderSummary(data.summary);
       // Açık bir form varken seçimleri silmemek için yalnız tablolar çizilir.
@@ -276,14 +285,16 @@
     hForm.elements.id.value = h ? h.id : "";
     if (h) {
       for (const key of ["name", "comed_web_base", "comed_api_base", "seat_limit", "monthly_quota", "notes",
-        "ldap_url", "ldap_user_format", "ldap_base_dn", "ldap_group", "ldap_ca_pem"]) {
+        "ldap_url", "ldap_user_format", "ldap_base_dn", "ldap_group", "ldap_ca_pem", "sso_domain"]) {
         hForm.elements[key].value = h[key] ?? "";
       }
       hForm.elements.license_until.value = h.license_until || "";
       hForm.elements.active.checked = Boolean(h.active);
       hForm.elements.login_mode.value = h.login_mode || "password";
       hForm.elements.ldap_auto_join.checked = Boolean(h.ldap_auto_join);
+      hForm.elements.sso_auto_join.checked = Boolean(h.ldap_auto_join);
     }
+    $("#h-sso-link").value = (h && h.sso_consent_url) || "";
     syncLdapFields();
     $("#h-ldap-result").textContent = "Önce kaydedin; deneme kimseyle giriş yapmaz, yalnız şifreli bağlantıyı ve sertifikayı sınar.";
     $("#h-ldap-result").className = "c-sub";
@@ -292,9 +303,22 @@
   }
 
   function syncLdapFields() {
-    $("#h-ldap").classList.toggle("hidden", hForm.elements.login_mode.value !== "ldap");
+    const mode = hForm.elements.login_mode.value;
+    $("#h-ldap").classList.toggle("hidden", mode !== "ldap");
+    $("#h-sso").classList.toggle("hidden", mode !== "microsoft");
     $("#h-ldap-test").disabled = !hForm.elements.id.value;
+    $("#h-sso-consent").classList.toggle("hidden", !$("#h-sso-link").value);
+    $("#h-sso-off").classList.toggle("hidden", state.ssoReady !== false);
   }
+  $("#h-sso-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("#h-sso-link").value);
+      toast("Onay bağlantısı kopyalandı");
+    } catch (_) {
+      $("#h-sso-link").select();
+      toast("Kopyalanamadı; bağlantıyı seçip elle kopyalayın", true);
+    }
+  });
   hForm.elements.login_mode.addEventListener("change", syncLdapFields);
   $("#h-ldap-test").addEventListener("click", async () => {
     const out = $("#h-ldap-result");
@@ -322,7 +346,9 @@
       license_until: f.license_until.value || null, notes: f.notes.value, active: f.active.checked,
       login_mode: f.login_mode.value, ldap_url: f.ldap_url.value, ldap_user_format: f.ldap_user_format.value,
       ldap_base_dn: f.ldap_base_dn.value, ldap_group: f.ldap_group.value, ldap_ca_pem: f.ldap_ca_pem.value,
-      ldap_auto_join: f.ldap_auto_join.checked,
+      // "Onay bekleyen hesap" iki kurum girişi için de aynı ayar.
+      ldap_auto_join: f.login_mode.value === "microsoft" ? f.sso_auto_join.checked : f.ldap_auto_join.checked,
+      sso_domain: f.sso_domain.value,
     };
     try {
       if (f.id.value) {
@@ -379,11 +405,14 @@
   /* Kurumsal girişli hastanede şifre üretilmez; kullanıcı adı dizindeki addır. */
   function syncLoginLabels(form) {
     const hospital = state.hospitals.find((h) => String(h.id) === String(form.elements.hospital_id?.value));
-    const ldap = hospital?.login_mode === "ldap";
+    const mode = hospital?.login_mode || "password";
+    const ldap = mode === "ldap" || mode === "microsoft";
     for (const el of $$("[data-ldap-label]", form)) {
       if (el.dataset.plainLabel === undefined) el.dataset.plainLabel = el.innerHTML;
-      el.innerHTML = ldap ? el.dataset.ldapLabel : el.dataset.plainLabel;
+      el.innerHTML = mode === "microsoft" ? (el.dataset.msLabel || el.dataset.ldapLabel)
+        : ldap ? el.dataset.ldapLabel : el.dataset.plainLabel;
     }
+    if (form.elements.username) form.elements.username.placeholder = mode === "microsoft" ? "ayse.yilmaz@hastane.com" : "ayse.yilmaz";
     for (const el of $$("[data-ldap-only]", form)) el.classList.toggle("hidden", !ldap);
     if (form.elements.username) form.elements.username.required = ldap;
   }

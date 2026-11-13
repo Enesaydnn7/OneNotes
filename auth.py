@@ -304,6 +304,63 @@ def _kurumsal_ilk_giris(user: str, sifre: str) -> str | None:
     return problem
 
 
+# --------------------------------------- kurum hesabıyla giriş (Microsoft)
+SSO_PASSWORD_HASH = "!sso"
+SSO_ONLY_MESSAGE = ("Bu hesap kurum hesabıyla girer: \"Kurum hesabıyla giriş (Microsoft)\" "
+                    "düğmesini kullanın.")
+
+
+def kurum_hesabi_girisi(claims: dict) -> tuple[dict | None, str | None]:
+    """Microsoft'un doğruladığı kimliği OneNotes doktor hesabına bağla. (hesap, hata).
+
+    Kimin girebileceğine yine biz karar veririz: kiracı (hastane) Yönetim
+    Merkezi'nde tanımlı olmalı, hesap önceden açılmış (ya da "onay bekleyen"
+    olarak açılıp onaylanmış) olmalı, kapalı/lisanssız hesap giremez.
+    """
+    tenant_id = str(claims.get("tid") or "").lower()
+    subject = f"{tenant_id}:{claims.get('oid')}"
+    upn = str(claims.get("preferred_username") or claims.get("upn") or claims.get("email") or "")
+    upn = upn.strip().lower()
+    hospitals = db.sso_hospitals(tenant_id)
+    if not hospitals:
+        return None, "Kurumunuz OneNotes'ta kurum hesabıyla girişe açılmamış. Hastane yöneticinize başvurun."
+    if "@" not in upn:
+        return None, "Kurum hesabınızın kullanıcı adı okunamadı."
+    hospital_ids = {h["id"] for h in hospitals}
+    account = db.doctor_account_get(upn)
+    name = str(claims.get("name") or "").strip()[:120]
+    if not account:
+        joinable = [h for h in hospitals if h.get("ldap_auto_join")]
+        if len(joinable) != 1 or db.doctor_username_taken(upn):
+            return None, "OneNotes hesabınız yok. Hastane yöneticinizden hesap açmasını isteyin."
+        db.doctor_account_create(upn, name or upn, joinable[0]["id"], SSO_PASSWORD_HASH,
+                                 active=False, pending=True)
+        db.doctor_account_update(upn, sso_subject=subject)
+        db.activity_add(upn, "admin", target=upn,
+                        detail={"action": "doctor.sso_join", "display_name": name or upn},
+                        hospital_id=joinable[0]["id"])
+        return None, PENDING_MESSAGE
+    if account.get("hospital_id") not in hospital_ids:
+        return None, "Bu OneNotes hesabı başka bir kurumda tanımlı."
+    bound = str(account.get("sso_subject") or "")
+    if bound and bound != subject:
+        return None, "Kurum hesabı bu OneNotes hesabıyla eşleşmiyor. Hastane yöneticinize başvurun."
+    if account.get("pending"):
+        return None, PENDING_MESSAGE
+    problem = hesap_engeli(account)
+    if problem:
+        return None, problem
+    updates = {}
+    if not bound:
+        updates["sso_subject"] = subject
+    if name and account.get("display_name") in {"", upn}:
+        updates["display_name"] = name
+        account["display_name"] = name
+    if updates:
+        db.doctor_account_update(upn, **updates)
+    return account, None
+
+
 def doktor_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
     """Doktoru doğrula (OneNotes şifresi ya da hastanenin dizini). (hesap, hata)."""
     user = giris_adi(user)
@@ -313,6 +370,9 @@ def doktor_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
         account = db.doctor_account_get(user, with_hash=True)
     except Exception:  # noqa: BLE001
         account = None
+    if account and account.get("login_mode") == "microsoft":
+        # Kurum hesabının şifresi Microsoft'ta; burada hiç sorulmaz.
+        return None, SSO_ONLY_MESSAGE
     if account and account.get("login_mode") == "ldap" and account.get("hospital_id"):
         return _kurumsal_giris(account, user, sifre)
     if not account:

@@ -88,10 +88,29 @@
           <label class="c-wide">Doktor girişi
             <select name="login_mode" class="c-select">
               <option value="password">OneNotes şifresi (şifreyi biz üretiriz)</option>
+              <option value="microsoft">Kurum hesabıyla giriş — Microsoft (Outlook / Office 365)</option>
               <option value="ldap">Kurumsal giriş — hastanenin LDAP / Active Directory hesabı</option>
             </select>
           </label>
         </div>
+        <fieldset class="c-ldap hidden" id="h-sso">
+          <legend>Kurum hesabıyla giriş (Microsoft)</legend>
+          <p class="c-hint">Doktor "Kurum hesabıyla giriş"e basar, hastanenin Microsoft sayfasında kendi mail ve şifresiyle
+            (gerekirse telefon onayıyla) girer. Şifre OneNotes'a hiç gelmez. Hesabı açıp kapatmak yine bizde.</p>
+          <div class="c-grid">
+            <label class="c-wide">Kurumun Microsoft alan adı <small>(örn. mlpcare.com — ya da kiracı kimliği)</small><input name="sso_domain" placeholder="hastane.com"></label>
+            <label class="c-check c-wide"><input name="sso_auto_join" type="checkbox"> Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</label>
+          </div>
+          <div class="c-sso-consent hidden" id="h-sso-consent">
+            <b>Bilgi işleme gönderilecek onay bağlantısı</b>
+            <p class="c-hint">Hastanenin Microsoft yöneticisi bu bağlantıyı bir kez açıp "Kabul et" der. Sonra doktorlar girebilir.</p>
+            <div class="c-actions c-actions-left">
+              <input id="h-sso-link" readonly>
+              <button type="button" class="mini-btn" id="h-sso-copy"><i class="bi bi-clipboard"></i> Kopyala</button>
+            </div>
+          </div>
+          <p class="c-sub hidden" id="h-sso-off">Sunucuda Microsoft uygulama kaydı henüz girilmedi (MICROSOFT_CLIENT_ID). Ayar kaydedilir; düğme kayıt girilince görünür.</p>
+        </fieldset>
         <fieldset class="c-ldap hidden" id="h-ldap">
           <legend>Kurumsal giriş (LDAP)</legend>
           <p class="c-hint">Doktor hastanedeki bilgisayar kullanıcı adı ve şifresiyle girer; şifre OneNotes'ta hiç saklanmaz,
@@ -139,9 +158,9 @@
         <div class="c-grid">
           <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
           <label>Ad soyad<input name="display_name" required maxlength="120" placeholder="Prof. Dr. Ayşe Yılmaz"></label>
-          <label><span data-ldap-label="Hastanedeki kullanıcı adı <small>(zorunlu — doktor bununla girer)</small>">Kullanıcı adı <small>(boş bırakılırsa üretilir)</small></span><input name="username" maxlength="80" placeholder="ayse.yilmaz"></label>
+          <label><span data-ldap-label="Hastanedeki kullanıcı adı <small>(zorunlu — doktor bununla girer)</small>" data-ms-label="Kurum e-postası <small>(zorunlu — doktor Microsoft'ta bununla girer)</small>">Kullanıcı adı <small>(boş bırakılırsa üretilir)</small></span><input name="username" maxlength="80" placeholder="ayse.yilmaz"></label>
         </div>
-        <p class="c-hint hidden" data-ldap-only>Kurumsal giriş: şifre üretilmez, doktor hastanedeki kendi şifresiyle girer.</p>
+        <p class="c-hint hidden" data-ldap-only>Kurum girişi: şifre üretilmez, doktor kurumdaki kendi hesabıyla girer.</p>
         <div class="c-actions">
           <button type="button" class="mini-btn" data-close="d-form">Vazgeç</button>
           <button type="submit" class="mini-btn primary"><i class="bi bi-key"></i> <span data-ldap-label="Hesabı aç">Hesabı aç ve şifre üret</span></button>
@@ -149,7 +168,7 @@
       </form>
       <form class="c-card c-form hidden" id="d-bulk" autocomplete="off">
         <h3>Toplu doktor ekle</h3>
-        <p class="c-hint" data-ldap-label="Kurumsal giriş: her satıra &quot;Ad Soyad; kullanıcı.adı&quot; ya da yalnız hastanedeki kullanıcı adını yazın. Şifre üretilmez.">Her satıra bir doktor adı yazın. Kullanıcı adları ve şifreler otomatik üretilir; sonuç CSV olarak indirilebilir.</p>
+        <p class="c-hint" data-ldap-label="Kurumsal giriş: her satıra &quot;Ad Soyad; kullanıcı.adı&quot; ya da yalnız hastanedeki kullanıcı adını yazın. Şifre üretilmez." data-ms-label="Microsoft kurum girişi: her satıra &quot;Ad Soyad; kurum e-postası&quot; ya da yalnız kurum e-postasını yazın. Şifre üretilmez.">Her satıra bir doktor adı yazın. Kullanıcı adları ve şifreler otomatik üretilir; sonuç CSV olarak indirilebilir.</p>
         <div class="c-grid">
           <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
           <label class="c-wide">Doktorlar<textarea name="names" rows="7" placeholder="Prof. Dr. Ayşe Yılmaz&#10;Uzm. Dr. Mehmet Kaya&#10;Dr. Zeynep Demir"></textarea></label>

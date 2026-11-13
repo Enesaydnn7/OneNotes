@@ -164,6 +164,23 @@ async function login() {
   }
 }
 
+/* Kurum hesabıyla giriş (Microsoft): sunucu açıksa düğme görünür. Giriş
+   sekmede yapılır; doktor paneli açılınca köprü (doctor_bridge.js) eklentiyi
+   aynı doktora bağlar, bu panel de depo değişince kendiliğinden yenilenir. */
+async function showSsoOption() {
+  try {
+    const response = await fetch(`${ONENOTES_API}/api/v1/mobile/health`, {headers: {Accept: "application/json"}});
+    const health = await response.json();
+    $("sso-box").classList.toggle("hidden", !(health.sso || []).includes("microsoft"));
+  } catch (_) {
+    $("sso-box").classList.add("hidden");
+  }
+}
+
+$("sso-login").addEventListener("click", () => {
+  chrome.tabs.create({url: `${ONENOTES_API}/auth/microsoft/start?next=/doctor`});
+  loginStatus("Açılan sekmede kurum hesabınızla girin…");
+});
 $("connect").addEventListener("click", login);
 $("password").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
 $("logout").addEventListener("click", async () => {
@@ -285,6 +302,7 @@ function render() {
     : "Klinik görüşme asistanı";
   if (!linked) {
     if (saved.username && !$("user").value) $("user").value = saved.username;
+    showSsoOption();
     return;
   }
   const banner = $("banner");

@@ -1427,10 +1427,16 @@ def _init_tenancy(c):
         "ldap_group": "TEXT NOT NULL DEFAULT ''",
         "ldap_auto_join": "INTEGER NOT NULL DEFAULT 0",
         "ldap_ca_pem": "TEXT NOT NULL DEFAULT ''",
+        # Kurum hesabıyla giriş (Microsoft Entra ID): hastanenin kiracı kimliği.
+        "sso_tenant_id": "TEXT NOT NULL DEFAULT ''",
+        "sso_domain": "TEXT NOT NULL DEFAULT ''",
     })
     # İlk kurumsal girişte kendiliğinden açılan hesap, yönetici onaylayana
     # kadar kapalı ve "onay bekliyor" durumunda kalır.
-    _add_columns(c, "doctor_accounts", {"pending": "INTEGER NOT NULL DEFAULT 0"})
+    # sso_subject: Microsoft hesabının değişmez kimliği (kiracı:oid). İlk girişte
+    # yazılır; aynı adı sonradan başka biri alırsa hesaba giremez.
+    _add_columns(c, "doctor_accounts", {"pending": "INTEGER NOT NULL DEFAULT 0",
+                                        "sso_subject": "TEXT NOT NULL DEFAULT ''"})
     # API aktarımının turlar arası durumu. Bellekte değil veritabanında durur:
     # sunucu yeniden başlasa da, birden çok sunucu süreci çalışsa da aynı
     # aktarım kaldığı yerden sürer.
@@ -1542,7 +1548,8 @@ def hospital_get(hospital_id: int) -> dict | None:
 HOSPITAL_FIELDS = ("name", "comed_web_base", "comed_api_base", "seat_limit",
                    "monthly_quota", "license_until", "active", "notes",
                    "login_mode", "ldap_url", "ldap_user_format", "ldap_base_dn",
-                   "ldap_group", "ldap_auto_join", "ldap_ca_pem")
+                   "ldap_group", "ldap_auto_join", "ldap_ca_pem",
+                   "sso_tenant_id", "sso_domain")
 
 
 def hospital_save(values: dict, hospital_id: int | None = None) -> int:
@@ -1571,10 +1578,10 @@ def hospital_save(values: dict, hospital_id: int | None = None) -> int:
 _ACCOUNT_SELECT = """
     SELECT a.id, a.username, a.display_name, a.hospital_id, a.password_hash,
            a.active, a.comed_user_id, a.tokens_valid_after, a.created_at,
-           a.last_login_at, a.last_login_client, a.pending,
+           a.last_login_at, a.last_login_client, a.pending, a.sso_subject,
            h.name AS hospital_name, h.active AS hospital_active,
            h.license_until, h.monthly_quota, h.seat_limit,
-           h.comed_web_base, h.comed_api_base, h.login_mode
+           h.comed_web_base, h.comed_api_base, h.login_mode, h.sso_tenant_id
     FROM doctor_accounts a LEFT JOIN hospitals h ON h.id = a.hospital_id
 """
 
@@ -1648,7 +1655,7 @@ def doctor_account_create(username: str, display_name: str, hospital_id: int | N
 
 _ACCOUNT_UPDATABLE = {"display_name", "hospital_id", "password_hash", "active",
                       "comed_user_id", "tokens_valid_after", "last_login_at",
-                      "last_login_client", "pending"}
+                      "last_login_client", "pending", "sso_subject"}
 
 
 def doctor_account_update(username: str, **values) -> bool:
@@ -1670,6 +1677,17 @@ def ldap_hospitals() -> list[dict]:
     with _lock, _conn() as c:
         rows = c.execute(
             "SELECT * FROM hospitals WHERE login_mode='ldap' AND active=1 ORDER BY id"
+        ).fetchall()
+    return [_hospital_dict(row) for row in rows]
+
+
+def sso_hospitals(tenant_id: str) -> list[dict]:
+    """Bu Microsoft kiracısıyla kurum girişi açık hastaneler."""
+    with _lock, _conn() as c:
+        rows = c.execute(
+            "SELECT * FROM hospitals WHERE login_mode='microsoft' AND active=1 "
+            "AND LOWER(sso_tenant_id)=LOWER(?) ORDER BY id",
+            (tenant_id or "",),
         ).fetchall()
     return [_hospital_dict(row) for row in rows]
 

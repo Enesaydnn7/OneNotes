@@ -22,6 +22,14 @@
   <!-- Giriş: hastanenin verdiği OneNotes hesabı ya da kurumsal (LDAP) hesap. -->
   <section id="login-view" class="sp-section hidden">
     <h2>Giriş yapın</h2>
+    <div id="sso-box" class="hidden">
+      <button id="sso-login" class="sp-btn wide sp-sso" type="button">
+        <svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022" stroke="none"/><rect x="11" y="1" width="9" height="9" fill="#7fba00" stroke="none"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef" stroke="none"/><rect x="11" y="11" width="9" height="9" fill="#ffb900" stroke="none"/></svg>
+        Kurum hesabıyla giriş (Microsoft)
+      </button>
+      <p class="sp-note">Açılan sekmede kurum hesabınızla girin; bu panel kendiliğinden bağlanır.</p>
+      <div class="sp-or"><span>ya da OneNotes kullanıcı adıyla</span></div>
+    </div>
     <label>Kullanıcı adı<input id="user" autocomplete="username" spellcheck="false"></label>
     <label>Şifre<input id="password" type="password" autocomplete="current-password"></label>
     <button id="connect" class="sp-btn primary" type="button">Giriş yap</button>

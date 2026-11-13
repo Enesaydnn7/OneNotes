@@ -79,3 +79,5 @@
 .c-actions-left{justify-content:flex-start;align-items:center;gap:10px}
 .c-actions-left .ok{color:#0a7b4f}
 .c-actions-left .bad{color:#b42318}
+.c-sso-consent{margin-top:10px;padding:10px 12px;border-radius:10px;background:#f0fdfa}
+.c-sso-consent input{flex:1;min-width:0;font:12px ui-monospace,Consolas,monospace}
