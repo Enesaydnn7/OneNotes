@@ -1021,9 +1021,26 @@ async def mobile_comed_worklist_sync(
     body: ComedWorklistSyncIn,
     user: dict = Depends(comed_host_guard),
 ):
+    # Her doktorun listesinde yalnız kendi hastaları olur. Liste COMED iş
+    # listesinden gelir (replace=True: COMED o sayfada yalnız giriş yapan
+    # doktorun hastalarını gösterir). Açılan karttan gelen (replace=False) ve
+    # listede olmayan hasta ancak COMED'de bu doktorun hastasıysa eklenir:
+    # meslektaşın hastasının kartını açmak onu bu doktorun listesine sokmaz.
+    known: set[str] = set()
+    bound = ""
+    if not body.replace:
+        known = {str(item.get("visit_id") or "")
+                 for item in db.comed_worklist(limit=500, synced_by=user["user"])}
+        bound = str((auth.doktor_hesabi(user["user"]) or {}).get("comed_user_id") or "").strip()
+    skipped = 0
     sanitized_items = []
     for raw_item in body.items[:200]:
         item = dict(raw_item)
+        comed_doctor = str(item.pop("comed_doctor_id", "") or "").strip()
+        if not body.replace and str(item.get("visit_id") or "") not in known:
+            if not (bound and comed_doctor and comed_doctor == bound):
+                skipped += 1
+                continue
         tckn = str(item.pop("tckn", item.pop("national_id", "")) or "")
         birth_date = str(item.pop("birth_date", "") or "")
         if tckn and birth_date:
@@ -1051,7 +1068,7 @@ async def mobile_comed_worklist_sync(
     count = db.comed_worklist_sync(
         sanitized_items, synced_by=user["user"], replace=body.replace
     )
-    return {"synced": count}
+    return {"synced": count, "skipped": skipped}
 
 
 def _create_comed_transfer(
@@ -1169,10 +1186,10 @@ def _comed_identity_lock(username: str, results: dict) -> None:
     """OneNotes hesabının hangi COMED doktorlarının hastalarına aktarım yaptığını izle.
 
     İlk aktarımda hastanın COMED'deki doktoru (visit.doctorId) hesaba yazılır.
-    Sonra başka bir COMED doktorunun hastasına aktarım ENGELLENMEZ — doktorlar
-    meslektaşlarının hastalarına da bakar (nöbet, devir, asistan) — ama
-    Yönetim Merkezi > Etkinlik'e "farklı COMED doktoru" diye düşer. Hesap
-    paylaşımı (lisans kötüye kullanımı) buradan görülür. Aktarım engellenmez.
+    Bu bağ, doktorun listesine yalnız kendi hastalarının girmesi için de
+    kullanılır (bkz. worklist/sync: açılan kart ancak bu doktorun hastasıysa
+    listeye eklenir). Listedeki hastaya rağmen farklı COMED doktoru çıkarsa
+    Yönetim Merkezi > Etkinlik'e "farklı COMED doktoru" diye düşer.
     """
     if not (results.get("visit") or {}).get("ok"):
         return None

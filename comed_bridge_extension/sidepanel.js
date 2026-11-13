@@ -18,6 +18,7 @@ const JOB_LIMIT_MS = 20 * 60 * 1000;
 const REFRESH_MS = 15000;
 const LOCK_CHECK_MS = 60000;
 const TRANSFER_POLL_MS = 3000;
+const CARD_RECHECK_MS = 5000;
 const PATIENT_FIELDS = ["visit_id", "clinical_card_id", "patient_id", "patient_name", "patient_no",
   "protocol_no", "department", "doctor_name", "task", "status", "clinical_card_url"];
 const TRANSFER_TEXT = {
@@ -36,6 +37,7 @@ let showList = false;          // kart açıkken doktor iş listesine döndü m�
 let data = {worklist: [], records: [], webBase: ""};
 let lock = {host: "", allowed: true, message: "", checkedAt: 0};
 let refreshTimer = null;
+let recheckFor = "";
 let toastTimer = null;
 const watching = new Set();    // izlenen aktarımlar
 const rec = {
@@ -237,6 +239,11 @@ async function refresh() {
       const t = record.transfer;
       if (t && ["queued", "filling"].includes(t.status) && !t.stale) watchTransfer(t.id);
     }
+    // Kart yeni açıldıysa köprü hastayı birkaç saniyede listeye ekler; bir kez daha bak.
+    if (page.kind === "card" && currentPatient().notInList && recheckFor !== page.visitId) {
+      recheckFor = page.visitId;
+      setTimeout(() => { if (saved.token) refresh(); }, CARD_RECHECK_MS);
+    }
   } catch (error) {
     if (saved.token) toast(error.message, true);
   }
@@ -252,11 +259,14 @@ function scheduleRefresh() {
 
 function currentPatient() {
   const found = data.worklist.find((item) => String(item.visit_id) === page.visitId);
+  // Listede olmayan hasta: ya kart yeni açıldı (eşitleme birkaç saniye sürer)
+  // ya da başka doktorun hastası. İkincisine kayıt alınmaz.
   return found || {
     visit_id: page.visitId,
     patient_name: "COMED hastası",
     protocol_no: `V-${page.visitId}`,
     clinical_card_url: page.url,
+    notInList: true,
   };
 }
 
@@ -357,6 +367,13 @@ function recClock() {
 
 function renderRecorder() {
   const box = $("recorder");
+  if (rec.state === "idle" && currentPatient().notInList) {
+    box.innerHTML = `<div class="sp-rec-title"><span class="dot"></span>Görüşme kaydı</div>
+      <p class="sp-note">Bu hasta COMED iş listenizde görünmüyor. Kendi hastanızsa birkaç saniye içinde listeye
+        eklenir; başka doktorun hastasına buradan kayıt alınmaz.</p>
+      <button class="sp-btn rec wide" type="button" disabled>● Kaydı başlat</button>`;
+    return;
+  }
   if (rec.state === "idle") {
     box.innerHTML = `<div class="sp-rec-title"><span class="dot"></span>Görüşme kaydı</div>
       <p class="sp-note">Görüşmeye başlarken kaydı başlatın. Bitince ses metne dökülür, raporlar ve COMED taslağı hazırlanır.</p>
@@ -478,6 +495,7 @@ function recDiscard() {
 async function recStart() {
   if (recBusy() || page.kind !== "card" || !lock.allowed) return;
   const patient = currentPatient();
+  if (patient.notInList) return;
   try {
     rec.stream = await openMic();
   } catch (error) {

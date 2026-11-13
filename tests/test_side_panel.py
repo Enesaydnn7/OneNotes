@@ -101,6 +101,28 @@ class SidePanelApiTests(unittest.TestCase):
         self.assertEqual(transfer["status"], "queued")
         self.assertNotIn("bundle", transfer)
 
+    def test_only_the_doctors_own_patients_enter_the_list(self):
+        """Meslektaşın hastasının kartını açmak onu doktorun listesine sokmaz."""
+        sync = lambda items, replace: self.client.post(  # noqa: E731
+            "/api/v1/mobile/comed/worklist/sync", headers=self.auth(self.ayse, **COMED),
+            json={"items": items, "replace": replace}).json()
+        listed = lambda: sorted(i["visit_id"] for i in self.client.get(  # noqa: E731
+            "/api/v1/mobile/comed/panel", headers=self.auth(self.ayse)).json()["worklist"])
+        # COMED iş listesi sayfası: doktorun kendi listesi, olduğu gibi gelir.
+        self.assertEqual(sync([patient("101", "Ali Veli")], True)["synced"], 1)
+        # Açılan kart, COMED doktoru henüz bilinmiyorken: listeye girmez.
+        self.assertEqual(sync([{**patient("201", "Meslektaş Hastası"), "comed_doctor_id": "77"}], False)["skipped"], 1)
+        db.doctor_account_update(self.ayse, comed_user_id="44524")
+        # Başka COMED doktorunun hastası: girmez.
+        self.assertEqual(sync([{**patient("202", "Meslektaş Hastası"), "comed_doctor_id": "77"}], False)["skipped"], 1)
+        # Doktor bilgisi okunamadıysa: girmez.
+        self.assertEqual(sync([patient("203", "Bilinmeyen")], False)["skipped"], 1)
+        # Kendi hastası (iş listesi aralığı dışında olsa da): girer.
+        self.assertEqual(sync([{**patient("204", "Kendi Hastası"), "comed_doctor_id": "44524"}], False)["skipped"], 0)
+        # Listede zaten olan hastanın kartı açılınca bilgisi güncellenir.
+        self.assertEqual(sync([{**patient("101", "Ali Veli Güncel"), "comed_doctor_id": "77"}], False)["skipped"], 0)
+        self.assertEqual(listed(), ["101", "204"])
+
     def test_side_panel_recordings_are_marked_as_extension(self):
         captured = {}
 

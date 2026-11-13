@@ -517,6 +517,23 @@
     };
   }
 
+  /* Kartın COMED'deki doktoru (visit.doctorId). Sunucu, listede olmayan
+     hastayı yalnız bu doktor hesabın COMED doktoruysa ekler; meslektaşın
+     hastasının kartını açmak onu doktorun listesine sokmaz. */
+  async function readVisitDoctor(visitId) {
+    try {
+      const result = await comedCall("shared/visit/getVisits", {
+        model: {id: Number(visitId)}, hasTenantFilter: false,
+      });
+      if (!result.ok) return "";
+      const payload = result.data?.data ?? result.data;
+      const visit = Array.isArray(payload) ? payload[0] : (payload?.items?.[0] || payload);
+      return String(visit?.doctorId || "");
+    } catch (_) {
+      return "";
+    }
+  }
+
   async function syncCurrentCard() {
     const match = location.pathname.match(CARD_RE);
     if (!match) return;
@@ -542,11 +559,13 @@
       visit_id: match[1],
       clinical_card_id: match[2] || selected?.clinical_card_id || "",
       clinical_card_url: location.href,
+      comed_doctor_id: await readVisitDoctor(match[1]),
     };
-    await request("/api/v1/mobile/comed/worklist/sync", {
+    const result = await request("/api/v1/mobile/comed/worklist/sync", {
       method: "POST", body: JSON.stringify({items: [item], replace: false}),
     });
     sessionStorage.removeItem(SELECTED_PATIENT_KEY);
+    if (result?.skipped) bridgeStatus("Bu hasta sizin COMED iş listenizde değil; OneNotes listenize eklenmedi", "idle");
   }
 
   // COMED is listesi varsayilan olarak yalnizca BUGUNU gosterir. Kartlar

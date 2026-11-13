@@ -108,7 +108,7 @@ class PatientNumberFallbackTests(unittest.TestCase):
                         "birth_date": "22.10.1997",
                     }
                 ],
-                "replace": False,
+                "replace": True,
             },
         )
         beklenen = auth.patient_number_hash("1300013", "22.10.1997")
@@ -131,7 +131,7 @@ class PatientNumberFallbackTests(unittest.TestCase):
                         "birth_date": "22.10.1997",
                     }
                 ],
-                "replace": False,
+                "replace": True,
             },
         )
         response = self.client.post(

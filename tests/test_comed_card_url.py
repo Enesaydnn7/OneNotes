@@ -90,7 +90,7 @@ class ComedCardUrlTests(unittest.TestCase):
                         "patient_no": "476644",
                     }
                 ],
-                "replace": False,
+                "replace": True,
             },
         )
         self.assertEqual(response.status_code, 200, response.text)

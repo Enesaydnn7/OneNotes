@@ -178,7 +178,7 @@ class ConsoleTests(unittest.TestCase):
         client = TestClient(main.app)
         headers = {"Authorization": f"Bearer {token}"}
         client.post("/api/v1/mobile/comed/worklist/sync", headers=headers,
-                    json={"items": [{"visit_id": "777", "patient_name": "Test"}], "replace": False})
+                    json={"items": [{"visit_id": "777", "patient_name": "Test"}], "replace": True})
         items = client.get("/api/v1/mobile/comed/worklist", headers=headers).json()["items"]
         self.assertTrue(items[0]["clinical_card_url"].startswith("https://baskahastane.comed.mlpcare.com/"))
 
