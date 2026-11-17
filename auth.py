@@ -26,6 +26,9 @@ MAX_AGE = int(os.getenv("SESSION_HOURS", "12")) * 3600
 MOBILE_API_MAX_AGE = int(os.getenv("MOBILE_SESSION_DAYS", "30")) * 86400
 # "Beni hatirla" isaretlenirse doktor her gun yeniden giris yapmasin.
 REMEMBER_MAX_AGE = int(os.getenv("REMEMBER_SESSION_DAYS", "30")) * 86400
+# Kurum hesabıyla (Microsoft/LDAP) girenler bu süre dolunca kurumda yeniden
+# doğrulanır: kurumdan ayrılan doktorun oturumu en geç bu kadar yaşar.
+DIRECTORY_MAX_AGE = int(os.getenv("DIRECTORY_SESSION_DAYS", "7")) * 86400
 
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS", "admin")
@@ -443,6 +446,8 @@ def _yonetici_tokeni_gecerli(user: str, issued_at: int) -> bool:
 def _doktor_tokeni_gecerli(user: str, issued_at: int) -> bool:
     account = doktor_bilgisi(user)
     if not account:
+        return False
+    if account.get("login_mode") in {"microsoft", "ldap"} and             time.time() - issued_at >= DIRECTORY_MAX_AGE:
         return False
     # Şifre sıfırlanınca/hesap kapatılıp açılınca eski oturumlar düşer.
     return issued_at >= int(account.get("tokens_valid_after") or 0)

@@ -104,6 +104,3 @@ input:focus { outline: 2px solid #9fd6d4; border-color: var(--teal-2); }
 
 .sp-toast { position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; box-shadow: 0 8px 24px #0003; z-index: 20; }
 .sp-toast.bad { background: var(--red); }
-.sp-sso { margin-bottom: 4px; }
-.sp-or { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; margin: 12px 0; }
-.sp-or::before, .sp-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }

@@ -19,23 +19,16 @@
     </button>
   </header>
 
-  <!-- Giriş: hastanenin verdiği OneNotes hesabı ya da kurumsal (LDAP) hesap. -->
+  <!-- Giriş önce yalnız e-posta: kurum e-postasıysa Microsoft sekmesi açılır;
+       şifre kutusu yalnız şifreli hesaplarda ikinci adımda görünür. -->
   <section id="login-view" class="sp-section hidden">
     <h2>Giriş yapın</h2>
-    <div id="sso-box" class="hidden">
-      <button id="sso-login" class="sp-btn wide sp-sso" type="button">
-        <svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022" stroke="none"/><rect x="11" y="1" width="9" height="9" fill="#7fba00" stroke="none"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef" stroke="none"/><rect x="11" y="11" width="9" height="9" fill="#ffb900" stroke="none"/></svg>
-        Kurum hesabıyla giriş (Microsoft)
-      </button>
-      <p class="sp-note">Açılan sekmede kurum hesabınızla girin; bu panel kendiliğinden bağlanır.</p>
-      <div class="sp-or"><span>ya da OneNotes kullanıcı adıyla</span></div>
-    </div>
-    <label>Kullanıcı adı ya da kurum e-postası<input id="user" autocomplete="username" spellcheck="false"></label>
-    <label>Şifre<input id="password" type="password" autocomplete="current-password"></label>
+    <label>E-posta<input id="user" type="text" inputmode="email" autocomplete="username"
+      spellcheck="false" placeholder="ad.soyad@hastane.com"></label>
+    <label id="password-row" class="hidden">Şifre<input id="password" type="password" autocomplete="current-password"></label>
     <button id="connect" class="sp-btn primary" type="button">Giriş yap</button>
     <p id="login-status" class="sp-note"></p>
-    <p class="sp-note">Hastanenizin verdiği OneNotes hesabıyla ya da hastaneniz kurumsal girişi açtıysa
-      bilgisayarınızdaki kullanıcı adı ve şifrenizle girin.</p>
+    <p class="sp-note">Kurum e-postanızla girin; hastanenizin giriş sayfası açılır.</p>
   </section>
 
   <main id="app-view" class="hidden">

@@ -35,15 +35,14 @@ Son güncelleme: 13 Kasım 2026 · Canlı sürüm: v4.1.0 · MVP dalı/etiketi: 
 - [x] Kurumsal giriş (LDAP / AD, v4.1.0): şifre bizde değil; hesap açma/kapama, grup, onay bekleyen
       hesap, "Bağlantıyı dene". Yerelde gerçek MLP dizininde doğrulandı
 - [x] Eklenti yan paneli (v4.1.0): iş listesi, kartta kayıt → analiz → COMED'e aktar
+- [x] Kurum hesabıyla giriş (Microsoft Entra) canlıda (17 Kasım 2026): "Comed.OneNotes" uygulama
+      kaydı, MLP yönetici onayı verildi; enes.aydin1 ve handebetul.sahin canlıda girdi.
+      Giriş web, eklenti ve mobilde yalnız e-postayla başlar (v4.1.3); kurum oturumu 7 günde bir
+      Microsoft'ta yeniden doğrulanır (`DIRECTORY_SESSION_DAYS`)
 
 ## Sırada
-0. [ ] **Kurum hesabıyla giriş (Microsoft) — kod hazır, canlıda.** Kalan: OneNotes uygulama kaydı
-       (docs/KURUM_GIRISI_MICROSOFT.md 1. adım), sunucuya MICROSOFT_CLIENT_ID/SECRET, MLP bilgi
-       işleminin onay bağlantısına tıklaması. Sonra MLP'de gerçek deneme
-0. [ ] (Yedek yol) Canlıda LDAP: MLP bilgi işlem, sunucunun dizin sunucusuna (LDAPS 636) erişimini
-       açmalı; sertifika MLP'nin kendi CA'sından (mlpcare-MLP-CA01-CA) → kök sertifika PEM'i
-       hastane ayarına girilecek. Alternatif: Microsoft ile giriş (Entra ID, internetten çalışır;
-       uygulama kaydı gerekir)
+0. [ ] (Yedek yol, gerekmiyor) Canlıda doğrudan LDAP: sunucu MLP dizinine (LDAPS 636) ulaşamıyor;
+       Microsoft girişi bunun yerine geçti. Yalnız Microsoft kullanmayan bir hastane için gündeme gelir
 0. [ ] Mağazaya v4.1.0: yeni izin (`sidePanel`) uyarı çıkarmaz; gizlilik sekmesinde mikrofon/ses
        kaydı beyanı kontrol edilmeli
 1. [ ] Chrome Web Store'a v4.0.0 yükleme (liste dışı) — önce 3.0.1 incelemesini iptal et (sende)

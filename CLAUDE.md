@@ -61,10 +61,15 @@ balon ne eklendiğini satır satır yazar. Ayrıntı: `docs/COMED_API_MAP.md`.
   `ldaps://VDL-DC001.mlpcare.com:636` çalışıyor (Windows MLP CA'ya güveniyor).
 - Kurum hesabıyla giriş — Microsoft (`sso.py`, `docs/KURUM_GIRISI_MICROSOFT.md`):
   `login_mode='microsoft'`, `sso_domain`/`sso_tenant_id` (alan adından Microsoft'a sorulur).
-  `/auth/microsoft/start|callback|consent`. Çok kiracılı uygulama kaydı OneNotes kiracısında;
-  `MICROSOFT_CLIENT_ID/SECRET`, `PUBLIC_BASE_URL` env. Hesap adı = kurum e-postası,
-  `password_hash='!sso'`, `sso_subject`=kiracı:oid ilk girişte bağlanır. İmza RS256 saf
-  Python (ek kütüphane yok). Şifre formu bu hesapları düğmeye yönlendirir.
+  `/auth/microsoft/start|callback|consent`. **Canlıda çalışıyor (17 Kasım 2026).** Uygulama
+  kaydı "Comed.OneNotes", MLP kiracısında, çok kiracılı (client id 7690b6e5-…); diğer
+  hastaneler yalnız onay bağlantısına tıklar. `MICROSOFT_CLIENT_ID/SECRET`, `PUBLIC_BASE_URL`
+  sunucu .env'inde. Hesap adı = kurum e-postası, `password_hash='!sso'`, `sso_subject`=kiracı:oid
+  ilk girişte bağlanır. İmza RS256 saf Python (ek kütüphane yok).
+  Giriş (web/eklenti/mobil) yalnız e-postayla başlar: `auth.giris_yontemi` alan adına bakar,
+  kurum e-postası Microsoft'a gider, şifreli hesapta ikinci adımda şifre sorulur.
+  Kurum hesabı oturumu `DIRECTORY_SESSION_DAYS` (7) dolunca düşer → Microsoft'ta yeniden doğrulanır.
+  Kurum e-postası şifreli şubeye eklenemez (400).
 - Canlıda (DATABASE_URL varken) `ADMIN_PASS` varsayılansa yönetici girişi reddedilir.
   Sunucudaki şifre: `ssh enes@213.250.146.158 "sudo grep ADMIN_ /opt/onenotes/app/.env"`.
 

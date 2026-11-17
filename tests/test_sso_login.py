@@ -236,6 +236,18 @@ class SsoLoginTests(unittest.TestCase):
         panel.cookies.set(auth.COOKIE, callback.cookies.get(auth.COOKIE))
         self.assertEqual(panel.get("/doctor/api/extension-token").json()["username"], "enes.aydin1@mlpcare.com")
 
+    def test_corporate_sessions_are_rechecked_with_microsoft_after_a_week(self):
+        hid = self.hospital()
+        self.doctor(hid)
+        _, _, callback = self.login()
+        token = callback.cookies.get(auth.COOKIE)
+        self.assertIsNotNone(auth.token_bilgisi(token))
+        api = auth.api_token_uret("enes.aydin1@mlpcare.com", "doctor")
+        later = time.time() + auth.DIRECTORY_MAX_AGE + 5
+        with patch("auth.time.time", return_value=later):
+            self.assertIsNone(auth.token_bilgisi(token))
+            self.assertIsNone(auth.api_token_bilgisi(api))
+
     def test_same_name_with_a_different_microsoft_identity_is_refused(self):
         hid = self.hospital()
         self.doctor(hid)

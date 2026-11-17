@@ -132,20 +132,31 @@ function loginStatus(text, kind = "") {
   $("login-status").className = `sp-note ${kind}`;
 }
 
+function passwordStep(show) {
+  $("password-row").classList.toggle("hidden", !show);
+  if (!show) $("password").value = "";
+}
+
 async function login() {
   const username = $("user").value.trim();
   const password = $("password").value;
-  if (!username) return loginStatus("Kullanıcı adı ya da kurum e-postası gerekli.", "bad");
-  // Kurum e-postası (örn. @mlpcare.com) ise şifre sorulmaz, Microsoft açılır.
-  try {
-    const method = await fetch(`${ONENOTES_API}/api/v1/mobile/auth/method?username=${encodeURIComponent(username)}`)
-      .then((r) => r.json());
-    if (method.method === "microsoft") {
+  if (!username) return loginStatus("E-posta adresinizi girin.", "bad");
+  if ($("password-row").classList.contains("hidden")) {
+    // Önce nasıl gireceğine bak: kurum e-postası Microsoft'a, şifreli hesap şifreye.
+    let method = "password";
+    try {
+      method = (await fetch(`${ONENOTES_API}/api/v1/mobile/auth/method?username=${encodeURIComponent(username)}`)
+        .then((r) => r.json())).method;
+    } catch (_) {
+      // Sunucuya sorulamazsa şifreli girişle devam edilir.
+    }
+    if (method === "microsoft") {
       chrome.tabs.create({url: `${ONENOTES_API}/auth/microsoft/start?next=/doctor&hint=${encodeURIComponent(username)}`});
       return loginStatus("Açılan sekmede kurum hesabınızla girin; bu panel kendiliğinden bağlanır.");
     }
-  } catch (_) {
-    // Sunucuya sorulamazsa şifreli girişle devam edilir.
+    passwordStep(true);
+    $("password").focus();
+    return loginStatus("");
   }
   if (!password) return loginStatus("Şifrenizi girin.", "bad");
   $("connect").disabled = true;
@@ -176,25 +187,10 @@ async function login() {
   }
 }
 
-/* Kurum hesabıyla giriş (Microsoft): sunucu açıksa düğme görünür. Giriş
-   sekmede yapılır; doktor paneli açılınca köprü (doctor_bridge.js) eklentiyi
-   aynı doktora bağlar, bu panel de depo değişince kendiliğinden yenilenir. */
-async function showSsoOption() {
-  try {
-    const response = await fetch(`${ONENOTES_API}/api/v1/mobile/health`, {headers: {Accept: "application/json"}});
-    const health = await response.json();
-    $("sso-box").classList.toggle("hidden", !(health.sso || []).includes("microsoft"));
-  } catch (_) {
-    $("sso-box").classList.add("hidden");
-  }
-}
-
-$("sso-login").addEventListener("click", () => {
-  chrome.tabs.create({url: `${ONENOTES_API}/auth/microsoft/start?next=/doctor`});
-  loginStatus("Açılan sekmede kurum hesabınızla girin…");
-});
 $("connect").addEventListener("click", login);
 $("password").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
+$("user").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
+$("user").addEventListener("input", () => passwordStep(false));
 $("logout").addEventListener("click", async () => {
   if (recBusy() && !confirm("Kayıt sürüyor. Çıkış yapılırsa kayıt kaybolur. Devam edilsin mi?")) return;
   recDiscard();
@@ -314,7 +310,6 @@ function render() {
     : "Klinik görüşme asistanı";
   if (!linked) {
     if (saved.username && !$("user").value) $("user").value = saved.username;
-    showSsoOption();
     return;
   }
   const banner = $("banner");

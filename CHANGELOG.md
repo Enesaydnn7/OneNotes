@@ -1,3 +1,13 @@
+## v4.1.3 — 17 Kasım 2026 · Giriş yalnız e-postayla; kurum oturumu haftalık doğrulanır
+
+- Doktor giriş sayfası, eklenti yan paneli ve mobil uygulama ilk adımda yalnız
+  e-posta ister. Kurum e-postası Microsoft'a gider; şifreli (kurum dışı) hesapta
+  şifre kutusu ikinci adımda açılır. Ayrı Microsoft düğmesi kaldırıldı.
+- Kurum hesabıyla (Microsoft/LDAP) açılan web, eklenti ve mobil oturumları en
+  çok 7 gün yaşar (`DIRECTORY_SESSION_DAYS`); sonra Microsoft'ta yeniden
+  doğrulanır. Kurumdan ayrılan doktor en geç bu sürede düşer; hesabı bizden
+  kapatmak her zamanki gibi anında etkilidir.
+
 ## v4.1.2 — 17 Kasım 2026 · Tek adımlı giriş (RAI Health gibi)
 
 - Ayrı "Microsoft" düğmesi yerine: doktor kullanıcı adını ya da kurum
