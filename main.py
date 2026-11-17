@@ -1490,7 +1490,7 @@ async def microsoft_admin_consent(request: Request, admin_consent: str = "", ten
     return templates.TemplateResponse(
         request, "doctor_login.html",
         {"hata": None if ok else message, "bilgi": message if ok else None,
-         "version": config.APP_VERSION, "sso": False},
+         "version": config.APP_VERSION, "sso": False, "yalniz_bilgi": ok},
         status_code=200 if ok else 400,
     )
 
