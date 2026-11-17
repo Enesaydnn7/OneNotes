@@ -414,7 +414,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     .then((data) => {
       sendResponse({ok: true, data});
       // İş listesi eşitlenince ya da aktarım ilerleyince yan panel beklemeden yenilensin.
-      if ((options.method || "GET") !== "GET" && /^\/api\/v1\/mobile\/comed\//.test(String(message.path))) {
+      if ((options.method || "GET") !== "GET" && !data?.quiet
+        && /^\/api\/v1\/mobile\/comed\//.test(String(message.path))) {
         chrome.runtime.sendMessage({type: "onenotes-panel-refresh"}).catch(() => {});
       }
     })

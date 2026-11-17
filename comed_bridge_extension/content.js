@@ -875,6 +875,31 @@
     return true;
   }
 
+  /* Doktor aktarılanları COMED'de silip kaydettiyse panel bunu görsün: kart
+     arada bir salt-okunur çağrılarla yoklanır, kararı sunucu verir. */
+  const CARD_CHECK_MS = 20000;
+  let lastCardCheckAt = 0;
+
+  async function checkCardStillHasTransfer() {
+    const match = location.pathname.match(CARD_RE);
+    if (!match || busy || Date.now() - lastCardCheckAt < CARD_CHECK_MS) return;
+    lastCardCheckAt = Date.now();
+    const results = {};
+    for (let round = 0; round < 3; round += 1) {
+      const step = await request("/api/v1/mobile/comed/bridge/card-check", {
+        method: "POST", body: JSON.stringify({visit_id: match[1], results}),
+      });
+      if (step.removed) {
+        sessionStorage.removeItem(ACTIVE_TRANSFER_KEY);
+        activeTransferId = null;
+        bridgeStatus("Aktarılanlar karttan silinmiş; OneNotes'tan yeniden aktarabilirsiniz", "idle");
+      }
+      if (step.done || !step.calls?.length) return;
+      const answers = await Promise.all(step.calls.map((call) => comedCall(call.path, call.body)));
+      step.calls.forEach((call, index) => { results[call.id] = answers[index]; });
+    }
+  }
+
   async function pollTransfer() {
     const match = location.pathname.match(CARD_RE);
     if (!match || busy) return;
@@ -1019,6 +1044,8 @@
           lastCardSyncAt = Date.now();
         }
         await pollTransfer();
+        if (routeChanged) lastCardCheckAt = Date.now() - CARD_CHECK_MS + 4000;
+        await checkCardStillHasTransfer();
       }
     } catch (error) {
       if (!/bağlı değil/i.test(error.message)) bridgeStatus(error.message, "bad");

@@ -354,7 +354,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   onenotesFetch(message.path, options)
     .then((data) => {
       sendResponse({ok: true, data});
-      if ((options.method || "GET") !== "GET" && /^\/api\/v1\/mobile\/comed\//.test(String(message.path))) {
+      if ((options.method || "GET") !== "GET" && !data?.quiet
+        && /^\/api\/v1\/mobile\/comed\//.test(String(message.path))) {
         chrome.runtime.sendMessage({type: "onenotes-panel-refresh"}).catch(() => {});
       }
     })

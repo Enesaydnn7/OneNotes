@@ -1272,3 +1272,63 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
     if failures:
         message += f" · {len(failures)} hata"
     return finish(message, failed=bool(failures) and not done_count)
+
+
+# ------------------------------------------------- kart hâlâ dolu mu? ---
+# Doktor aktarımdan sonra karttaki her şeyi silip kaydedebiliyor. Panel o
+# zaman "karta yazıldı / tamamlamanız gerekenler" demeye devam etmesin diye
+# kart salt-okunur çağrılarla yoklanır. Yalnız TANI, MUAYENE METNİ ve İSTEM
+# üçü birden boşsa "silinmiş" denir; okuma başarısızsa karar verilmez.
+CARD_TEXT_CODES = ("patient_complaint", "patient_story", "exam_simple_textarea", "treatment_note_v2")
+
+
+def _value_text(values: dict, code: str) -> str:
+    for entry in values.get(code) or []:
+        for item in (entry.get("values") if isinstance(entry, dict) else None) or []:
+            text = item.get("text") or item.get("value") if isinstance(item, dict) else item
+            if str(text or "").strip():
+                return str(text)
+    return ""
+
+
+def _live(item: Any) -> bool:
+    return isinstance(item, dict) and not any(
+        item.get(key) for key in ("disabled", "isDeleted", "deleted", "isCancelled", "cancelled", "deleteNote"))
+
+
+def card_check(visit_id: int, since: datetime, results: dict, *, now: datetime | None = None) -> dict:
+    """Dönüş: {"calls": [...], "done": bool, "present": True/False/None}."""
+    now = now or datetime.now()
+    calls: list[dict] = []
+
+    def want(call_id: str, path: str, body: dict) -> None:
+        if call_id not in results:
+            calls.append(_call(call_id, path, body))
+
+    want("visit", "shared/visit/getVisits", {"model": {"id": visit_id}, "hasTenantFilter": False})
+    if "visit" not in results:
+        return {"calls": calls, "done": False, "present": None}
+    visit = _first(_payload(results, "visit"))
+    if not isinstance(visit, dict):
+        return {"calls": [], "done": True, "present": None}
+    day = since.replace(hour=0, minute=0, second=0, microsecond=0)
+    want("documents", "forms/document/getDocumentProcesses", {
+        "model": {"contextId": visit_id, "type": 0}, "orderBy": "DocumentDate DESC",
+        "where": "parentId == null && masterId == null", "include": ["Values"]})
+    want("visit_diagnoses", "medical/treatment/getVisitDiagnoses", {
+        "model": {"visit": {"id": visit_id, "patientId": visit.get("patientId")}}, "include": ["ICD"]})
+    want("plans", "shared/order/getPlans", {
+        "from": _stamp(day), "to": _stamp(now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)),
+        "search": "", "model": {"visitId": visit_id, "type": 1}, "orderTypes": ORDER_TYPES_ALL,
+        "orderBy": "Id DESC", "isOnline": True})
+    if calls:
+        return {"calls": calls, "done": False, "present": None}
+    if not all(_result_ok(results, key) for key in ("documents", "visit_diagnoses", "plans")):
+        return {"calls": [], "done": True, "present": None}
+    has_text = any(
+        doc.get("document") == EXAM_DOCUMENT and _live(doc)
+        and any(_value_text(doc.get("values") or {}, code) for code in CARD_TEXT_CODES)
+        for doc in _rows(_payload(results, "documents")) if isinstance(doc, dict))
+    has_dx = any(_live(d) for d in _rows(_payload(results, "visit_diagnoses")))
+    has_plan = any(_live(p) for p in _rows(_payload(results, "plans")))
+    return {"calls": [], "done": True, "present": has_text or has_dx or has_plan}

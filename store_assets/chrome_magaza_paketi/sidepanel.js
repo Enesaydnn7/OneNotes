@@ -19,6 +19,7 @@ const TRANSFER_TEXT = {
   ready_for_review: ["Karta yazıldı", "ok"],
   completed: ["COMED kaydı tamam", "ok"],
   failed: ["Aktarım başarısız", "bad"],
+  removed: ["Karttan silinmiş", ""],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -412,10 +413,10 @@ function renderLatest(r) {
   const info = transferInfo(t);
   const action = info.running
     ? '<button class="sp-btn big" type="button" disabled><span class="sp-spin"></span>COMED\'e yazılıyor…</button>'
-    : t && !t.stale && t.status !== "failed"
+    : t && !t.stale && !["failed", "removed"].includes(t.status)
       ? `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>Yeniden aktar</button>`
       : `<button class="sp-btn big primary" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
-          ${t ? "Yeniden aktar" : "COMED'e aktar"}</button>`;
+          ${t && t.status !== "removed" ? "Yeniden aktar" : "COMED'e aktar"}</button>`;
   const open = epikrizOpen.has(r.id);
   return `<div class="sp-latest" id="record-${r.id}">
     <div class="sp-record-head"><span class="sp-kicker">Son görüşme · ${esc(fmtTime(r.olusturma))}</span>
@@ -440,7 +441,7 @@ function renderRecord(r) {
     ${r.ozet ? `<p>${esc(r.ozet)}</p>` : ""}
     <div class="sp-record-actions">
       ${info.running ? "" : `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
-        ${t ? "Yeniden aktar" : "COMED'e aktar"}</button>`}
+        ${t && t.status !== "removed" ? "Yeniden aktar" : "COMED'e aktar"}</button>`}
       <button class="sp-btn small" type="button" data-open-panel="${r.id}">Panelde aç</button></div>
   </div>`;
 }

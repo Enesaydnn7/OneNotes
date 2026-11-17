@@ -1,3 +1,12 @@
+## v4.1.6 — 17 Kasım 2026 · Karttan silinen aktarım panelde "aktarılmadı" görünür
+
+- Doktor aktarılanları COMED kartında silip kaydederse eklenti bunu kartı
+  20 saniyede bir salt-okunur yoklayarak görür (tanı, muayene metni, istem
+  üçü de boşsa). Aktarım "Karttan silinmiş" olur: yan panelde "Karta yazıldı"
+  ve "Sizin tamamlamanız gerekenler" kalkar, büyük "COMED'e aktar" döner;
+  doktor panelinde "Kontrol bekliyor" yerine kayıt yeniden aktarılabilir
+  görünür. Okuma başarısızsa karar verilmez; karar sunucuda.
+
 ## v4.1.5 — 17 Kasım 2026 · Yan panelden hasta açarken "Siteden çıkılsın mı?" yok
 
 - Yan panelde hastaya tıklayınca (ya da COMED'e aktar kartı açarken) hasta

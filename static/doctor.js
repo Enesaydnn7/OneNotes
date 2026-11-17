@@ -114,7 +114,7 @@ function patientBadge(records) {
   }
   const done = records.some(r => r.comed_status === "completed");
   const review = records.some(r => r.comed_status === "ready_for_review");
-  const busy = records.some(r => r.comed_status && !["completed", "ready_for_review"].includes(r.comed_status));
+  const busy = records.some(r => r.comed_status && !["completed", "ready_for_review", "removed"].includes(r.comed_status));
   if (done) return '<span class="wl-tag ok"><i class="bi bi-check-circle-fill"></i> COMED tamam</span>';
   if (review) return '<span class="wl-tag review"><i class="bi bi-eye-fill"></i> Kontrol bekliyor</span>';
   if (busy) return '<span class="wl-tag busy"><i class="bi bi-arrow-repeat"></i> Aktarılıyor</span>';
@@ -207,7 +207,7 @@ function renderRecords() {
       ? '<span class="badge-comed done" title="COMED"><i class="bi bi-check-circle"></i> COMED</span>'
       : k.comed_status === "ready_for_review"
         ? '<span class="badge-comed review" title="COMED doktor kontrolü"><i class="bi bi-eye"></i> COMED</span>'
-        : k.comed_status
+        : k.comed_status && k.comed_status !== "removed"
           ? '<span class="badge-comed pending" title="COMED aktarımı sürüyor"><i class="bi bi-arrow-repeat"></i> COMED</span>'
           : "";
     // COMED'deki gibi hasta bilgisi sutunu: ad soyad + protokol/hasta no.
@@ -438,6 +438,7 @@ function statusText(status) {
     queued: "Aktarım sırada", filling: "COMED alanları dolduruluyor",
     ready_for_review: "Aktarım bitti · Genel doktor kontrolü gerekli",
     completed: "COMED kaydı tamamlandı", failed: "Aktarım başarısız",
+    removed: "Aktarılanlar COMED kartından silinmiş · yeniden aktarabilirsiniz",
   }[status] || "Hazır";
 }
 

@@ -1030,6 +1030,18 @@ def comed_transfer_latest_for_record(record_id: int) -> dict | None:
     return _transfer_dict(row)
 
 
+def comed_transfer_finished_for_visit(visit_id: str, requested_by: str) -> dict | None:
+    """Bu hastanın karta yazılmış son aktarımı (kart hâlâ dolu mu yoklaması için)."""
+    with _lock, _conn() as c:
+        row = c.execute(
+            """SELECT * FROM comed_transfers WHERE visit_id=? AND requested_by=?
+               ORDER BY id DESC LIMIT 1""",
+            (str(visit_id), requested_by),
+        ).fetchone()
+    transfer = _transfer_dict(row)
+    return transfer if transfer and transfer.get("status") in {"ready_for_review", "completed"} else None
+
+
 def comed_transfer_pending(visit_id: str | None = None,
                            requested_by: str | None = None,
                            limit: int = 20) -> list[dict]:
@@ -1064,7 +1076,7 @@ def comed_transfer_pending(visit_id: str | None = None,
 def comed_transfer_update(transfer_id: int, status_value: str,
                            error: str | None = None,
                            debug: dict | None = None) -> dict | None:
-    allowed = {"queued", "filling", "ready_for_review", "completed", "failed"}
+    allowed = {"queued", "filling", "ready_for_review", "completed", "failed", "removed"}
     if status_value not in allowed:
         raise ValueError("Geçersiz COMED aktarım durumu")
     now = datetime.now().isoformat(timespec="seconds")

@@ -1348,6 +1348,32 @@ async def mobile_comed_bridge_api_step(
     return step
 
 
+class ComedCardCheckIn(BaseModel):
+    visit_id: str
+    results: dict[str, Any] = {}
+
+
+@app.post("/api/v1/mobile/comed/bridge/card-check")
+async def mobile_comed_bridge_card_check(
+    body: ComedCardCheckIn,
+    user: dict = Depends(comed_host_guard),
+):
+    """Karta yazılan aktarım hâlâ kartta mı? (bkz. comed_api.card_check)
+
+    Doktor aktarılanların hepsini COMED'de silip kaydettiyse aktarım "removed"
+    olur; yan panel ve doktor paneli kaydı yeniden "aktarılmadı" gösterir.
+    Eklenti yalnız sunucunun verdiği salt-okunur çağrıları yürütür."""
+    transfer = db.comed_transfer_finished_for_visit(body.visit_id, user["user"])
+    if not transfer or not body.visit_id.isdigit():
+        return {"calls": [], "done": True, "quiet": True}
+    since = datetime.fromisoformat(str(transfer.get("created_at") or datetime.now().isoformat())[:19])
+    step = comed_api.card_check(int(body.visit_id), since, body.results or {})
+    if step["done"] and step["present"] is False:
+        db.comed_transfer_update(transfer["id"], "removed", "Aktarılanlar COMED kartından silinmiş")
+        return {"calls": [], "done": True, "removed": True}
+    return {"calls": step["calls"], "done": step["done"], "quiet": True}
+
+
 @app.post("/api/v1/mobile/comed/request-log")
 async def mobile_comed_trace_capture(
     body: ComedTraceBatchIn,
