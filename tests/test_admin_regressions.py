@@ -215,7 +215,7 @@ class BrowserStateRegressionTests(unittest.TestCase):
 
         # Yonlendirmeden ONCE bayrak kurulur
         self.assertIn('{type: "onenotes-suppress-unload-prompt"}', background)
-        self.assertIn("const yonlendirilecek = !sameComedTarget", background)
+        self.assertIn("let yonlendirilecek = !sameComedTarget", background)
         # content.js bayragi zaman damgasiyla yazar
         self.assertIn('message?.type === "onenotes-suppress-unload-prompt"', content)
         self.assertIn("String(Date.now())", content)

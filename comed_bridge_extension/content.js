@@ -1059,6 +1059,22 @@
       sendResponse({ok: true});
       return false;
     }
+    // Yan panelden hasta seçildi: iş listesindeki "Göreve Git"e basılır. Sayfa
+    // yeniden yüklenmez, COMED'in "Siteden çıkılsın mı?" sorusu hiç çıkmaz.
+    if (message?.type === "onenotes-open-visit") {
+      const row = WORKLIST_RE.test(location.pathname) ? rowForVisit(message.visitId) : null;
+      const button = [...(row?.querySelectorAll("button") || [])]
+        .find((item) => textOf(item) === "Göreve Git");
+      if (!button) {
+        sendResponse({ok: false});
+        return false;
+      }
+      const selected = parseRow(row);
+      if (selected) sessionStorage.setItem(SELECTED_PATIENT_KEY, JSON.stringify(selected));
+      button.click();
+      sendResponse({ok: true});
+      return false;
+    }
     if (message?.type === "onenotes-suppress-unload-prompt") {
       try {
         sessionStorage.setItem(SUPPRESS_RELOAD_PROMPT_KEY, String(Date.now()));

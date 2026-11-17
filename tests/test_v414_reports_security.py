@@ -162,3 +162,18 @@ class SecurityHeaderTests(unittest.TestCase):
         for path in (ROOT / "comed_bridge_extension").glob("*.js"):
             text = path.read_text(encoding="utf-8")
             self.assertIsNone(re.search(r"gemini|openai|gpt-", text, re.I), path.name)
+
+
+class OpenCardWithoutLeavePromptTests(unittest.TestCase):
+    def test_side_panel_opens_cards_by_clicking_the_worklist_row(self):
+        ext = ROOT / "comed_bridge_extension"
+        background = (ext / "background.js").read_text(encoding="utf-8")
+        content = (ext / "content.js").read_text(encoding="utf-8")
+        # Önce sayfanın içinde "Göreve Git" denenir; adres değişikliği yalnız yedek yol.
+        click = background.index("await openVisitInPage(tab.id, visitId)")
+        navigate = background.index("...(yonlendirilecek ? {url: target.href} : {})")
+        self.assertLess(click, navigate)
+        self.assertIn('message?.type === "onenotes-open-visit"', content)
+        handler = content[content.index('message?.type === "onenotes-open-visit"'):][:900]
+        self.assertIn('textOf(item) === "Göreve Git"', handler)
+        self.assertIn("button.click()", handler)

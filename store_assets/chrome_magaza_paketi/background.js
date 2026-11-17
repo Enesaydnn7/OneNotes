@@ -74,6 +74,17 @@ function withTimeout(promise, ms, label) {
   ]);
 }
 
+async function openVisitInPage(tabId, visitId) {
+  try {
+    const response = await withTimeout(
+      chrome.tabs.sendMessage(tabId, {type: "onenotes-open-visit", visitId: String(visitId)}),
+      2000, "kart açma");
+    return Boolean(response?.ok);
+  } catch (_) {
+    return false;
+  }
+}
+
 async function suppressUnloadPrompt(tabId) {
   try {
     await withTimeout(chrome.scripting.executeScript({
@@ -135,7 +146,12 @@ async function openComedTarget(rawUrl, sender) {
       url: target.href,
       createdAt: Date.now(),
     });
-    const yonlendirilecek = !sameComedTarget(tab.url, target.href);
+    let yonlendirilecek = !sameComedTarget(tab.url, target.href);
+    const visitId = target.pathname.match(/\/hasta-tibbi-karti\/(\d+)\//)?.[1];
+    if (yonlendirilecek && visitId && await openVisitInPage(tab.id, visitId)) {
+      yonlendirilecek = false;
+      await sessionRemove(PENDING_COMED_KEY);
+    }
     if (yonlendirilecek) {
       await suppressUnloadPrompt(tab.id);
     }

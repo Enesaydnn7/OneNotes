@@ -1,3 +1,10 @@
+## v4.1.5 — 17 Kasım 2026 · Yan panelden hasta açarken "Siteden çıkılsın mı?" yok
+
+- Yan panelde hastaya tıklayınca (ya da COMED'e aktar kartı açarken) hasta
+  COMED iş listesinde görünüyorsa eklenti satırdaki "Göreve Git"e basar: sayfa
+  yeniden yüklenmez, tarayıcının "Siteden çıkılsın mı?" sorusu çıkmaz. Liste
+  açık değilse eski yol (adres + uyarı bastırma) yedek olarak kalır.
+
 ## v4.1.4 — 17 Kasım 2026 · Yeni yan panel, hastane raporları, güvenlik sıkılaştırma
 
 - Eklenti yan paneli yenilendi: COMED kapalıyken ya da COMED girişi
