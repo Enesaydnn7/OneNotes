@@ -381,3 +381,32 @@ class SsoLoginTests(unittest.TestCase):
         self.ms.claims = self.claims(query["nonce"][0])
         callback = client.get(f"/auth/microsoft/callback?code=k&state={query['state'][0]}", follow_redirects=False)
         self.assertEqual(callback.headers["location"], "/doctor")
+
+    def test_mobile_app_collects_the_login_once_with_its_verifier(self):
+        hid = self.hospital()
+        self.doctor(hid)
+        request_id = b64(b"mobil-istek-kimligi-0123456789-abcdef")
+        verifier = b64(b"uygulamanin-gizli-dogrulayicisi-0123456789")
+        challenge = b64(hashlib.sha256(verifier.encode()).digest())
+        browser = self.client()
+        # Uygulama isteği olmadan mobil giriş başlamaz.
+        self.assertEqual(browser.get("/auth/microsoft/start?next=/mobile", follow_redirects=False).status_code, 400)
+        start = browser.get(f"/auth/microsoft/start?next=/mobile&app_request={request_id}&app_challenge={challenge}",
+                            follow_redirects=False)
+        query = parse_qs(urlsplit(start.headers["location"]).query)
+        app = self.client()
+        collect = lambda v=verifier: app.post("/api/v1/mobile/auth/sso/collect",  # noqa: E731
+                                              json={"request_id": request_id, "verifier": v})
+        self.assertEqual(collect().status_code, 202)  # henüz girmedi
+        self.ms.claims = self.claims(query["nonce"][0])
+        done = browser.get(f"/auth/microsoft/callback?code=k&state={query['state'][0]}", follow_redirects=False)
+        self.assertEqual(done.status_code, 200)
+        self.assertIn("uygulamasına geri dönün", done.text)
+        self.assertIsNone(self.session_user(done))  # tarayıcıda oturum açılmaz
+        self.assertEqual(collect("baska-dogrulayici-0123456789-0123456789").status_code, 403)
+        ok = collect()
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual(ok.json()["user"]["username"], "enes.aydin1@mlpcare.com")
+        info = auth.api_token_bilgisi(ok.json()["access_token"])
+        self.assertEqual((info["user"], info["role"]), ("enes.aydin1@mlpcare.com", "doctor"))
+        self.assertEqual(collect().status_code, 202)  # tek kullanımlık

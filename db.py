@@ -15,6 +15,7 @@ tutucusu, ``LIMIT -1``, LIKE, eklenen satırın kimliği) yalnız bu dosyada
 """
 import os
 import json
+import time
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -1437,6 +1438,16 @@ def _init_tenancy(c):
     # yazılır; aynı adı sonradan başka biri alırsa hesaba giremez.
     _add_columns(c, "doctor_accounts", {"pending": "INTEGER NOT NULL DEFAULT 0",
                                         "sso_subject": "TEXT NOT NULL DEFAULT ''"})
+    # Mobil kurum girişi: telefonun tarayıcısında biten Microsoft girişi,
+    # uygulamaya bu tek kullanımlık kayıtla teslim edilir (bkz. main.py).
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS sso_mobile_requests (
+            id TEXT PRIMARY KEY,
+            challenge TEXT NOT NULL,
+            username TEXT NOT NULL,
+            created_at BIGINT NOT NULL
+        )
+    """)
     # API aktarımının turlar arası durumu. Bellekte değil veritabanında durur:
     # sunucu yeniden başlasa da, birden çok sunucu süreci çalışsa da aynı
     # aktarım kaldığı yerden sürer.
@@ -1690,6 +1701,31 @@ def sso_hospitals(tenant_id: str) -> list[dict]:
             (tenant_id or "",),
         ).fetchall()
     return [_hospital_dict(row) for row in rows]
+
+
+SSO_MOBILE_TTL = 300
+
+
+def sso_mobile_put(request_id: str, challenge: str, username: str) -> None:
+    now = int(time.time())
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM sso_mobile_requests WHERE created_at < ? OR id = ?",
+                  (now - SSO_MOBILE_TTL, request_id))
+        c.execute("INSERT INTO sso_mobile_requests (id, challenge, username, created_at) "
+                  "VALUES (?, ?, ?, ?)", (request_id, challenge, username, now))
+
+
+def sso_mobile_get(request_id: str) -> dict | None:
+    with _lock, _conn() as c:
+        row = c.execute("SELECT * FROM sso_mobile_requests WHERE id = ? AND created_at >= ?",
+                        (request_id, int(time.time()) - SSO_MOBILE_TTL)).fetchone()
+    return dict(row) if row else None
+
+
+def sso_mobile_take(request_id: str) -> bool:
+    """Kaydı sil; yalnız ilk alan True görür (tek kullanımlık)."""
+    with _lock, _conn() as c:
+        return c.execute("DELETE FROM sso_mobile_requests WHERE id = ?", (request_id,)).rowcount > 0
 
 
 def doctor_username_taken(username: str) -> bool:

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
@@ -305,7 +307,7 @@ class ApiClient implements OneNotesApi {
         'audio_id': transcription.audioId,
         'stt_usage': transcription.usage,
         'source': 'mobile',
-        'client_version': '4.1.0',
+        'client_version': '4.1.1',
         'metadata': {
           'platform': Platform.operatingSystem,
           if (comedPatient != null) 'comed_patient': comedPatient.toJson(),
@@ -444,5 +446,80 @@ class ApiClient implements OneNotesApi {
         match?.group(1)?.trim() ??
         'saglik_raporu_${DateTime.now().millisecondsSinceEpoch}.pdf';
     return DownloadedPdf(bytes: response.bodyBytes, fileName: fileName);
+  }
+}
+
+
+/// Kurum hesabıyla giriş (Microsoft). Giriş telefonun tarayıcısında yapılır;
+/// uygulama sonucu sunucudan bir kez alır. Uygulamaya geri dönüş bağlantısı
+/// gerekmez. İstek kimliği ve doğrulayıcı yalnız bu uygulamada durur; sunucu
+/// sonucu ancak doğrulayıcıyı bilene verir.
+class KurumGirisi {
+  KurumGirisi(String baseUrl, {http.Client? client})
+    : baseUrl = baseUrl.replaceFirst(RegExp(r'/$'), ''),
+      _client = client ?? http.Client(),
+      requestId = _rastgele(),
+      verifier = _rastgele();
+
+  final String baseUrl;
+  final http.Client _client;
+  final String requestId;
+  final String verifier;
+
+  static String _rastgele() {
+    final random = Random.secure();
+    return base64Url
+        .encode(List<int>.generate(32, (_) => random.nextInt(256)))
+        .replaceAll('=', '');
+  }
+
+  String get _challenge => base64Url
+      .encode(sha256.convert(utf8.encode(verifier)).bytes)
+      .replaceAll('=', '');
+
+  /// Sunucuda kurum girişi açık mı?
+  Future<bool> acik() async {
+    try {
+      final response = await _client
+          .get(Uri.parse('$baseUrl/api/v1/mobile/health'))
+          .timeout(const Duration(seconds: 10));
+      final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+      return (data['sso'] as List?)?.contains('microsoft') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Uri girisAdresi() => Uri.parse('$baseUrl/auth/microsoft/start').replace(
+    queryParameters: {
+      'next': '/mobile',
+      'app_request': requestId,
+      'app_challenge': _challenge,
+    },
+  );
+
+  /// Giriş bittiyse oturumu döndürür, henüz bitmediyse null.
+  Future<UserSession?> sonucuAl() async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/mobile/auth/sso/collect'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'request_id': requestId, 'verifier': verifier}),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode == 202) return null;
+    Map<String, dynamic> data = const {};
+    try {
+      data = Map<String, dynamic>.from(jsonDecode(utf8.decode(response.bodyBytes)));
+    } catch (_) {
+      // Hata metni okunamazsa aşağıdaki genel mesaj kullanılır.
+    }
+    if (response.statusCode != 200) {
+      throw ApiException(
+        data['detail']?.toString() ?? 'Kurum hesabıyla giriş tamamlanamadı.',
+        response.statusCode,
+      );
+    }
+    return UserSession.fromJson(data);
   }
 }

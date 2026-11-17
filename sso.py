@@ -102,17 +102,32 @@ def kiraci_bul(value: str) -> str:
 
 
 # ------------------------------------------------------------ başlat
-def baslat(next_path: str = "/doctor", login_hint: str = "") -> tuple[str, str]:
+APP_REQUEST_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+
+
+def baslat(next_path: str = "/doctor", login_hint: str = "",
+           app: dict | None = None) -> tuple[str, str]:
     """(Microsoft giriş adresi, imzalı durum çerezi). Durum, nonce ve PKCE
-    doğrulayıcısı çerezde imzalı durur; sunucuda oturum tutmaya gerek yok."""
+    doğrulayıcısı çerezde imzalı durur; sunucuda oturum tutmaya gerek yok.
+
+    Mobil uygulama (next="/mobile") kendi istek kimliğini ve doğrulayıcısının
+    özetini verir; giriş bitince sonuç ancak doğrulayıcıyı bilen uygulamaya
+    teslim edilir."""
     if not etkin():
         raise GirisHatasi("Kurum hesabıyla giriş bu sunucuda açık değil")
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(48)
-    next_path = next_path if re.match(r"^/doctor(/[\w/-]*)?$", next_path or "") else "/doctor"
+    if next_path == "/mobile":
+        app = app or {}
+        if not (APP_REQUEST_RE.match(app.get("id") or "") and APP_REQUEST_RE.match(app.get("challenge") or "")):
+            raise GirisHatasi("Uygulama giriş isteği eksik. Uygulamadan yeniden deneyin.")
+        app = {"id": app["id"], "challenge": app["challenge"]}
+    else:
+        app = None
+        next_path = next_path if re.match(r"^/doctor(/[\w/-]*)?$", next_path or "") else "/doctor"
     body = _b64url(json.dumps({"s": state, "n": nonce, "v": verifier, "next": next_path,
-                               "t": int(time.time())}).encode())
+                               "app": app, "t": int(time.time())}).encode())
     cookie = f"{body}.{_sign(body)}"
     params = {
         "client_id": config.MICROSOFT_CLIENT_ID,
@@ -211,8 +226,10 @@ def kimlik_dogrula(id_token: str, nonce: str) -> dict:
 
 
 # ------------------------------------------------------------ geri dönüş
-def tamamla(code: str, state: str, cookie: str) -> tuple[dict, str]:
-    """Microsoft'tan dönen kodu kimliğe çevir: (doğrulanmış talepler, sonraki sayfa)."""
+def tamamla(code: str, state: str, cookie: str) -> tuple[dict, dict]:
+    """Microsoft'tan dönen kodu kimliğe çevir: (doğrulanmış talepler, giriş durumu).
+
+    Durumda "next" (sonraki sayfa) ve mobil girişte "app" (istek kimliği) var."""
     data = _read_state(cookie, state)
     if not code:
         raise GirisHatasi("Microsoft giriş kodu gelmedi")
@@ -231,7 +248,7 @@ def tamamla(code: str, state: str, cookie: str) -> tuple[dict, str]:
     payload = response.json() if response.content else {}
     if response.status_code != 200 or not payload.get("id_token"):
         raise GirisHatasi(hata_mesaji(payload.get("error"), payload.get("error_description")))
-    return kimlik_dogrula(payload["id_token"], data["n"]), data.get("next") or "/doctor"
+    return kimlik_dogrula(payload["id_token"], data["n"]), data
 
 
 def hata_mesaji(error: str | None, description: str | None = None) -> str:

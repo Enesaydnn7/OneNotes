@@ -29,6 +29,7 @@
     </a>
     <div class="sso-or"><span>ya da OneNotes kullanıcı adıyla</span></div>
     {% endif %}
+    {% if not yalniz_bilgi %}
     <form method="post" action="/doctor/login">
       <label>Kullanıcı adı<input name="user" autocomplete="username" required autofocus></label>
       <label>Şifre<input name="password" type="password" autocomplete="current-password" required></label>
@@ -39,6 +40,7 @@
       <button type="submit">Doktor paneline gir</button>
       <p class="login-hint">Hastaneniz kurumsal girişi açtıysa bilgisayarınızdaki kullanıcı adı ve şifrenizle girin.</p>
     </form>
+    {% endif %}
     <a class="admin-link" href="/">← OneNotes ana sayfa</a>
   </main>
 </body>

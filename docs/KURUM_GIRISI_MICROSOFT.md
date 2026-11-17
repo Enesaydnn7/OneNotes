@@ -63,6 +63,12 @@ eklentinin yan panelinde "Kurum hesabıyla giriş (Microsoft)" düğmesi görün
    **Kullanıcı ataması gerekli = Evet** ve yalnız doktor grubunu ata. Böylece
    gruptaki olmayan biri girmeye çalışırsa Microsoft daha baştan reddeder.
 
+## Mobil uygulama
+
+Mobilde aynı düğme var. Giriş telefonun tarayıcısında açılır; doktor girince
+"OneNotes uygulamasına geri dönün" yazar, uygulama girişi kendiliğinden alır.
+Azure'da ek ayar gerekmez (aynı Web geri dönüş adresi kullanılır).
+
 ## Güvenlik notları
 
 - Yetki kodu akışı + PKCE; durum (state) ve tek kullanımlık nonce imzalı çerezde.

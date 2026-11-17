@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
 import 'models.dart';
@@ -57,7 +60,7 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
   final _username = TextEditingController();
   final _password = TextEditingController();
@@ -69,9 +72,87 @@ class _LoginScreenState extends State<LoginScreen> {
   var _selectedRole = 'doctor';
   PatientOtpChallenge? _challenge;
   String? _error;
+  // Kurum hesabıyla giriş (Microsoft): yalnız gerçek sunucu istemcisinde ve
+  // sunucu açık dediğinde görünür.
+  var _kurumAcik = false;
+  KurumGirisi? _kurum;
+  Timer? _kurumTimer;
+  DateTime? _kurumBitis;
+
+  String? get _baseUrl {
+    final api = widget.api;
+    return api is ApiClient ? api.baseUrl : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final base = _baseUrl;
+    if (base != null) {
+      KurumGirisi(base).acik().then((acik) {
+        if (mounted && acik) setState(() => _kurumAcik = true);
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Tarayıcıdan uygulamaya dönülünce hemen bak.
+    if (state == AppLifecycleState.resumed && _kurum != null) _kurumKontrol();
+  }
+
+  Future<void> _kurumGirisi() async {
+    final base = _baseUrl;
+    if (base == null) return;
+    final kurum = KurumGirisi(base);
+    setState(() {
+      _error = null;
+      _kurum = kurum;
+      _kurumBitis = DateTime.now().add(const Duration(minutes: 5));
+    });
+    final acildi = await launchUrl(kurum.girisAdresi(), mode: LaunchMode.externalApplication);
+    if (!acildi) {
+      _kurumBirak('Tarayıcı açılamadı.');
+      return;
+    }
+    _kurumTimer?.cancel();
+    _kurumTimer = Timer.periodic(const Duration(seconds: 2), (_) => _kurumKontrol());
+  }
+
+  Future<void> _kurumKontrol() async {
+    final kurum = _kurum;
+    if (kurum == null) return;
+    if (_kurumBitis != null && DateTime.now().isAfter(_kurumBitis!)) {
+      _kurumBirak('Giriş süresi doldu. Yeniden deneyin.');
+      return;
+    }
+    try {
+      final session = await kurum.sonucuAl();
+      if (session == null || _kurum != kurum) return;
+      _kurumBirak(null);
+      widget.onLoggedIn(session);
+    } on ApiException catch (error) {
+      _kurumBirak(error.message);
+    } catch (_) {
+      // Ağ kesintisi: bir sonraki denemede yeniden bakılır.
+    }
+  }
+
+  void _kurumBirak(String? hata) {
+    _kurumTimer?.cancel();
+    _kurumTimer = null;
+    if (!mounted) return;
+    setState(() {
+      _kurum = null;
+      _error = hata;
+    });
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _kurumTimer?.cancel();
     _username.dispose();
     _password.dispose();
     _tckn.dispose();
@@ -196,6 +277,37 @@ class _LoginScreenState extends State<LoginScreen> {
                           showSelectedIcon: false,
                         ),
                         const SizedBox(height: 22),
+                        if (!patient && _kurumAcik) ...[
+                          if (_kurum == null)
+                            OutlinedButton.icon(
+                              key: const Key('kurumLoginButton'),
+                              onPressed: _busy ? null : _kurumGirisi,
+                              icon: const Icon(Icons.business_outlined),
+                              label: const Text('Kurum hesabıyla giriş (Microsoft)'),
+                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                            )
+                          else ...[
+                            const Text(
+                              'Açılan tarayıcıda kurum hesabınızla girin.\nGiriş bitince bu ekrana dönün; kendiliğinden devam eder.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Color(0xFF60777D), height: 1.45),
+                            ),
+                            const SizedBox(height: 8),
+                            const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))),
+                            TextButton(onPressed: () => _kurumBirak(null), child: const Text('Vazgeç')),
+                          ],
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 14),
+                            child: Row(children: [
+                              Expanded(child: Divider()),
+                              Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 10),
+                                child: Text('ya da OneNotes kullanıcı adıyla', style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
+                              ),
+                              Expanded(child: Divider()),
+                            ]),
+                          ),
+                        ],
                         if (!patient) ...[
                           TextFormField(
                             key: const Key('usernameField'),
@@ -302,7 +414,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           label: Text(_busy ? 'Bağlanıyor…' : patient && _challenge == null ? 'SMS kodu gönder' : 'Giriş yap'),
                         ),
                         const SizedBox(height: 18),
-                        const Text('OneNotes · v4.1.0', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
+                        const Text('OneNotes · v4.1.1', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
                       ],
                     ),
                   ),

@@ -1,3 +1,10 @@
+## v4.1.1 — 17 Kasım 2026 · Mobilde kurum hesabıyla giriş
+
+- Mobil uygulamada "Kurum hesabıyla giriş (Microsoft)": giriş telefonun
+  tarayıcısında yapılır, uygulama sonucu `/api/v1/mobile/auth/sso/collect` ile
+  bir kez alır (istek kimliği + doğrulayıcı; sunucu SHA-256 özetini tutar,
+  5 dk geçerli, tek kullanımlık). Uygulamaya geri dönüş bağlantısı gerekmez.
+
 ## v4.1.0 (devam) — 13 Kasım 2026 · Kurum hesabıyla giriş (Microsoft)
 
 - "Kurum hesabıyla giriş (Microsoft)": doktor hastanesinin Microsoft giriş

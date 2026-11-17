@@ -8,7 +8,9 @@ Kullanıcı paneli : http://127.0.0.1:8000
 Admin paneli     : http://127.0.0.1:8000/admin   (kullanıcı: admin / şifre: admin)
 """
 import asyncio
+import base64
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -647,9 +649,13 @@ async def mobile_login(body: MobileLoginIn):
             detail="Yönetici hesabı yalnızca /admin panelinde kullanılabilir",
         )
     user = username
-    patient = auth.hasta_bilgisi(user) if role == "patient" else None
     if role == "doctor":
         _note_login(user, body.client_type or "mobile")
+    return _mobile_login_payload(user, role)
+
+
+def _mobile_login_payload(user: str, role: str) -> dict:
+    patient = auth.hasta_bilgisi(user) if role == "patient" else None
     return {
         "access_token": auth.api_token_uret(user, role),
         "token_type": "bearer",
@@ -1387,10 +1393,11 @@ def _doctor_session_response(username: str, target: str = "/doctor", remember: b
 
 # ---- Kurum hesabıyla giriş (Microsoft Entra ID) ----
 @app.get("/auth/microsoft/start")
-async def microsoft_login_start(request: Request, next: str = "/doctor", hint: str = ""):
-    """Doktoru hastanesinin Microsoft giriş sayfasına gönder (eklenti de bunu açar)."""
+async def microsoft_login_start(request: Request, next: str = "/doctor", hint: str = "",
+                                app_request: str = "", app_challenge: str = ""):
+    """Doktoru hastanesinin Microsoft giriş sayfasına gönder (eklenti ve mobil de bunu açar)."""
     try:
-        url, state_cookie = sso.baslat(next, hint)
+        url, state_cookie = sso.baslat(next, hint, {"id": app_request, "challenge": app_challenge})
     except sso.GirisHatasi as exc:
         return _doctor_login_page(request, str(exc), 400)
     response = RedirectResponse(url, status_code=303)
@@ -1407,7 +1414,7 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
     try:
         if error:
             raise sso.GirisHatasi(sso.hata_mesaji(error, error_description))
-        claims, target = await asyncio.to_thread(
+        claims, login_state = await asyncio.to_thread(
             sso.tamamla, code, state, request.cookies.get(sso.STATE_COOKIE, ""))
     except sso.GirisHatasi as exc:
         response = _doctor_login_page(request, str(exc), 401)
@@ -1421,10 +1428,48 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
         response = _doctor_login_page(request, problem, 401)
         response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
         return response
-    _note_login(account["username"], "web-kurum")
-    response = _doctor_session_response(account["username"], target, remember=True)
+    app_request = login_state.get("app")
+    if login_state.get("next") == "/mobile" and app_request:
+        # Mobil: tarayıcıda oturum açılmaz; giriş, doğrulayıcıyı bilen uygulamaya
+        # /api/v1/mobile/auth/sso/collect ile bir kez teslim edilir.
+        db.sso_mobile_put(app_request["id"], app_request["challenge"], account["username"])
+        response = templates.TemplateResponse(
+            request, "doctor_login.html",
+            {"hata": None, "bilgi": "Giriş tamamlandı. OneNotes uygulamasına geri dönün.",
+             "version": config.APP_VERSION, "sso": False, "yalniz_bilgi": True})
+    else:
+        _note_login(account["username"], "web-kurum")
+        response = _doctor_session_response(account["username"], login_state.get("next") or "/doctor",
+                                            remember=True)
     response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
     return response
+
+
+class MobileSsoCollectIn(BaseModel):
+    request_id: str
+    verifier: str
+
+
+@app.post("/api/v1/mobile/auth/sso/collect")
+async def mobile_sso_collect(body: MobileSsoCollectIn):
+    """Mobil uygulama, tarayıcıda biten kurum girişini alır (tek kullanımlık).
+
+    Henüz bitmediyse 202 "pending". Doğrulayıcının SHA-256 özeti girişi
+    başlatırken verilen özetle tutmazsa reddedilir; kayıt yalnız bir kez alınır.
+    """
+    pending = db.sso_mobile_get(body.request_id.strip())
+    if not pending:
+        return JSONResponse({"status": "pending"}, status_code=202)
+    digest = base64.urlsafe_b64encode(hashlib.sha256(body.verifier.encode()).digest()).decode().rstrip("=")
+    if not hmac.compare_digest(digest, pending["challenge"]):
+        raise HTTPException(status_code=403, detail="Giriş isteği bu uygulamaya ait değil")
+    if not db.sso_mobile_take(pending["id"]):
+        return JSONResponse({"status": "pending"}, status_code=202)
+    username = pending["username"]
+    if not auth.doktor_bilgisi(username):
+        raise HTTPException(status_code=401, detail="Hesabınız kullanılamıyor. Hastane yöneticinize başvurun.")
+    _note_login(username, "mobile-kurum")
+    return _mobile_login_payload(username, "doctor")
 
 
 @app.get(sso.CONSENT_PATH, response_class=HTMLResponse)
