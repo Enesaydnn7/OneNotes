@@ -1,15 +1,8 @@
 (() => {
-  // Arka plan, canlı kopya yoksa bu betiği açık sekmeye yeniden enjekte eder.
-  // Eklenti yenilenince Chrome eski ve yeni kopyayı AYNI ortamda çalıştırıyor:
-  // "zaten yüklendim" bayrağı yeni kopyayı engelliyor, eski kopya ise durmuş
-  // oluyordu ve hiçbir kopya aktarım yoklamıyordu. Artık her kopya kendi
-  // jetonunu yazar; en son gelen çalışır, eskiler bunu görünce kendini durdurur.
   const INSTANCE_TOKEN = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   globalThis.__onenotesContentToken = INSTANCE_TOKEN;
   const isCurrentInstance = () => globalThis.__onenotesContentToken === INSTANCE_TOKEN;
   const HEARTBEAT_ATTR = "data-onenotes-content-beat";
-  // Some COMED cards are opened before a clinical-card id is assigned. Both
-  // /patient-clinical-card/ and /patient-clinical-card/<id>/ are valid cards.
   const CARD_RE = /\/hasta-tibbi-karti\/(\d+)\/patient-clinical-card(?:\/(\d+))?\/?/;
   const WORKLIST_RE = /\/medical(?:\/hasta-tibbi-karti)?\/?$/;
   const SELECTED_PATIENT_KEY = "onenotes-comed-selected-patient";
@@ -30,9 +23,6 @@
   let identityPanelTried = false;
   let identitySyncTimer = null;
   let openingVisitId = null;
-  // COMED istek kaydedici ("kara kutu") VARSAYILAN KAPALI: doktorun COMED'de
-  // baktığı her şeyi sunucuya yazıyordu. Yalnız sorun ararken eklenti
-  // penceresinden elle açılır. Aktarımın kendisi buna ihtiyaç duymaz.
   let traceEnabled = false;
   let traceFlushTimer = null;
   const traceQueue = [];
@@ -65,7 +55,6 @@
         chrome.runtime.sendMessage({type: "onenotes-dev-log", text: `iz gönderilemedi (${events.length}): ${error?.message || error}`},
           () => void chrome.runtime.lastError);
       } catch (_) {
-        // Arka plan yoksa sessiz geç.
       }
       traceQueue.unshift(...events);
       if (traceQueue.length > 250) traceQueue.splice(0, traceQueue.length - 250);
@@ -128,9 +117,6 @@
     const match = location.pathname.match(CARD_RE);
     const patientNo = body.match(/Hasta\s*No[:\s]*(\d+)/i)?.[1] || "";
     const protocol = body.match(/\bV-(\d+)\b/)?.[0] || (match ? `V-${match[1]}` : "");
-    // Hasta adi YALNIZCA hasta kartinda okunur. Is listesi sayfasinda sayfa
-    // govdesinin basi arac cubugudur ("Is Listesi Havuz Is Listesi Randevular
-    // ...") ve bu metin hasta adi sanilip seride basiliyordu.
     const patientName = match
       ? cleanPatientName(
         body.match(/^(.{3,80}?)(?=\s+(?:K|E|\d{1,3}\s*y|Hasta\s*No|V-))/i)?.[1],
@@ -159,8 +145,6 @@
       #onenotes-comed-bridge [data-onenotes-log-orb]{position:relative;height:56px;width:56px;padding:0;border:0;border-radius:28px;background:linear-gradient(135deg,#019593,#016564);color:#fff;display:flex;align-items:center;overflow:hidden;cursor:grab;box-shadow:0 10px 30px #082c3855;transition:width .26s cubic-bezier(.22,1,.36,1),border-radius .26s ease,background .2s ease,transform .18s ease;touch-action:none;animation:onenotes-orb-in .32s cubic-bezier(.22,1,.36,1)}
       #onenotes-comed-bridge [data-onenotes-log-orb]:active{cursor:grabbing;transform:scale(.96)}
       #onenotes-comed-bridge [data-onenotes-log-orb][data-onenotes-busy="1"]{animation:onenotes-pulse 1.8s ease-out infinite}
-      /* TEK balon: hem fare uzerine gelince hem islem sirasinda ayni balon yana
-         acilir ve o anki adimi gosterir. Ayri bir durum seridi yok. */
       #onenotes-comed-bridge [data-onenotes-log-orb]:hover,
       #onenotes-comed-bridge [data-onenotes-log-orb]:focus-visible,
       #onenotes-comed-bridge [data-onenotes-log-orb][data-live="1"]{width:max-content;max-width:min(360px,calc(100vw - 60px));border-radius:28px}
@@ -193,8 +177,6 @@
       panel.setAttribute("aria-hidden", String(!open));
       orb.setAttribute("aria-expanded", String(open));
       orb.setAttribute("aria-label", open ? "OneNotes işlem günlüğünü kapat" : "OneNotes işlem günlüğünü aç");
-      // Gunluk acikken canli serit panelin uzerine binmesin.
-      // Gunluk acikken balon kucuk kalsin.
       if (open) orb.dataset.live = "0";
     };
     let drag = null;
@@ -235,7 +217,6 @@
 
   function renderBridgeStatus(text, state) {
     const box = ensureBridgeBox();
-    // Logonun yeşili; yalnız doktorun bakması gereken durumda kırmızı.
     const theme = state === "bad"
       ? {solid: "#b5322d", grad: "linear-gradient(135deg,#d2514a,#a62b26)", tag: "Kontrol gerekli"}
       : {solid: "#016564", grad: "linear-gradient(135deg,#019593,#016564)",
@@ -248,7 +229,8 @@
     box.querySelector("[data-onenotes-log-title]").textContent = `OneNotes · ${text}`;
     renderBridgeCaption(box, text, state);
     box.querySelector("[data-onenotes-log-context]").textContent = bridgeContext();
-    const logs = bridgeLogs().slice().reverse();
+    const logs = bridgeLogs().slice().reverse()
+      .sort((a, b) => Number(b.state === "bad") - Number(a.state === "bad"));
     box.querySelector("[data-onenotes-log-count]").textContent = String(logs.length);
     box.querySelector("[data-onenotes-log-panel-count]").textContent = `${logs.length} işlem`;
     const list = box.querySelector("[data-onenotes-log-list]");
@@ -280,9 +262,6 @@
     }));
   }
 
-  /* Panel acmadan, orbun yaninda gorunen canli durum seridi. Doktor aktarim
-     sirasinda hangi alanin islendigini anlik gorur; detayli gunluk yine
-     balona tiklayinca acilir. Son adimda mesaj kalici kalir. */
   const BRIDGE_FINAL_TEXT = "Aktarım bitti · Genel doktor kontrolü gerekli";
   const API_FINAL_HINT = " · Kartı kontrol edin; kayıt ve imza sizde";
 
@@ -291,16 +270,10 @@
     if (!orb) return;
     const panelOpen = box.querySelector("[data-onenotes-log-panel]")
       ?.getAttribute("aria-hidden") === "false";
-    // Ekran doldurma yolunun son mesajı BRIDGE_FINAL_TEXT ile, API yolununki
-    // "Aktarım bitti · 15 kayıt …" ile başlıyor; ikisi de son mesajdır ve
-    // balon açık kalmalı (eskiden API mesajı tanınmayıp 6 sn sonra kapanıyordu).
     const API_HINT = API_FINAL_HINT;
     const isApiFinal = String(text).startsWith("Aktarım bitti") && String(text).includes(API_HINT);
     const isFinal = String(text).startsWith(BRIDGE_FINAL_TEXT) || isApiFinal;
-    // Uzun baglam metni tek satirda kalmali.
     const context = bridgeContext() || "COMED aktarımı";
-    // Son mesajin sonunda "· 19 sn · 1× hız" olabilir; balonda da gorunsun
-    // ki doktor hiz ayarinin etkisini rakamla karsilastirabilsin.
     const olcum = !isFinal ? ""
       : isApiFinal ? String(text).replace(API_HINT, "").slice("Aktarım bitti".length)
       : String(text).slice(BRIDGE_FINAL_TEXT.length);
@@ -312,7 +285,6 @@
     orb.dataset.live = panelOpen ? "0" : "1";
 
     clearTimeout(captionTimer);
-    // Son mesaj doktorun imza adimidir; balon acik kalir.
     if (!isFinal) {
       captionTimer = setTimeout(() => { orb.dataset.live = "0"; }, 6000);
     }
@@ -330,18 +302,12 @@
     return (root?.innerText || "").replace(/\s+/g, " ").trim();
   }
 
-  // ``innerText`` yalnızca görünen metni döndürür; gizli paneldeki kimlik
-  // alanlarını da okuyabilmek için ham metin içeriğini verir.
   function deepTextOf(root) {
     return (root?.textContent || "").replace(/\s+/g, " ").trim();
   }
 
   function parsePatientIdentity(doc = document) {
     const identityRoots = [...(doc?.querySelectorAll('[role="dialog"],.co-popover,.co-drawer,.patient-info') || [])];
-    // COMED, hasta kimlik alanlar\u0131n\u0131 yaln\u0131zca "Hasta Bilgileri" a\u00e7\u0131l\u0131r panelinde
-    // g\u00f6sterir. ``innerText`` sadece g\u00f6r\u00fcnen metni verdi\u011fi i\u00e7in panel kapal\u0131yken
-    // TCKN ve do\u011fum tarihi okunam\u0131yor, hasta giri\u015fi de e\u015fle\u015femiyordu. Bu y\u00fczden
-    // g\u00f6r\u00fcn\u00fcr metne ek olarak gizli d\u00fc\u011f\u00fcmleri de kapsayan ``textContent`` taran\u0131r.
     const raw = [
       identityRoots.map(textOf).join(" "),
       textOf(doc?.body),
@@ -380,15 +346,9 @@
     }, 350);
   }
 
-  // COMED'in kart basligi ismin hemen ardindan cinsiyet, yas, dogum tarihi ve
-  // hasta numarasini bosluksuz ekler: "Sena Nur ... K28yil22.10.1997 Hasta No:1300013".
-  // Ilk meta isaretinden itibaren keserek yalnizca ad soyadi birak.
   function cleanPatientName(value) {
     const name = String(value || "")
       .split(
-        // Cinsiyet kodu ancak bir harfin ardindan GELMIYORSA meta sayilir; aksi
-        // halde "Ayse 45yil" gibi bir metinde ismin son harfi kesilirdi. JS'te
-        // \b Turkce harflerde guvenilir olmadigi icin acik lookbehind kullanilir.
         /\s*(?:(?<![A-Za-zÇĞİÖŞÜçğıöşü])[KE]\s*\d{1,3}\s*y[ıi]l|\d{2}[.\/-]\d{2}[.\/-]\d{4}|Hasta\s*No|Merkez\s*Hasta|Protokol|V-\d)/i,
       )[0]
       .replace(/[\s|·,;:-]+$/u, "")
@@ -396,7 +356,6 @@
     return name.length >= 3 ? name.slice(0, 80) : "";
   }
 
-  /** Ziyaret kimliginden COMED hasta kartinin adresini uret. */
   function cardUrlForVisit(visitId) {
     const id = String(visitId || "").trim();
     if (!/^\d+$/.test(id)) return "";
@@ -420,10 +379,6 @@
     const taskText = textOf(cells[6]) || raw;
     const doctorLines = (cells[9]?.innerText || "")
       .split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
-    // COMED is listesi satiri dogum tarihini gosteriyor ("28yıl 22.10.1997").
-    // TCKN burada YOK -- o yalnizca hasta kartindaki "Hasta Bilgileri"
-    // panelinde. Yine de dogum tarihini simdiden gonderiyoruz; hasta
-    // eslesmesi icin gereken ikinci parca kart acilinca tamamlanir.
     const birthDate = (patientCell?.innerText || "")
       .match(/\b(\d{2})[.\/-](\d{2})[.\/-](\d{4})\b/);
     return {
@@ -437,12 +392,6 @@
       doctor_name: doctorLines.at(-1) || "",
       task: taskText,
       status: /Bekliyor/i.test(raw) ? "Bekliyor" : "",
-      // Is listesi satirinda kartin adresi YOK. Eskiden bos biraktigimiz icin
-      // doktor "COMED'e aktar" dediginde panel bos adres gonderiyor, kart
-      // acilamiyor ve bos bir sekme kaliyordu. Adres yalnizca doktor o karti
-      // bir kez actiginda (syncCurrentCard) doluyordu. Oysa COMED kart
-      // adresi visit_id'den uretilebiliyor: klinik kart kimligi henuz
-      // atanmamis kartlar da /patient-clinical-card/ ile acilabiliyor.
       clinical_card_url: card.url || cardUrlForVisit(visitId),
       ...(birthDate ? {birth_date: `${birthDate[1]}.${birthDate[2]}.${birthDate[3]}`} : {}),
     };
@@ -479,10 +428,6 @@
     }, 10000);
   }
 
-  /* COMED, TCKN ve dogum tarihini ekranda yalnizca "Hasta Bilgileri" panelinde
-     gosterir. Hasta mobil girisi bu iki alanin ozetine dayandigi icin kimlik
-     yoksa COMED API'sinden okunur (readIdentityFromApi). Bayrak kart
-     degisince sifirlanir. */
   async function ensurePatientIdentityPanel() {
     if (identityPanelTried || !CARD_RE.test(location.pathname)) return null;
     const current = parsePatientIdentity();
@@ -492,12 +437,6 @@
     return visitId ? readIdentityFromApi(visitId).catch(() => null) : null;
   }
 
-  /* Hasta kimliği COMED'in kendi API'sinden, doktorun açık oturumuyla okunur.
-     Eskiden "Hasta Bilgileri" paneli ekranda açılıp sayfadaki İLK "x" düğmesine
-     basılarak kapatılıyordu. O "x" çoğu zaman şikâyetin Başlangıç Tarihi
-     kutusunun "temizle" düğmesiydi: kayıtlı tarih her açılışta ~7 sn sonra
-     siliniyordu (12 Kasım 2026, canlı COMED'de iz kaydıyla bulundu).
-     Artık kimlik için ekrana hiç dokunulmaz. */
   async function readIdentityFromApi(visitId) {
     const result = await comedCall("shared/visit/getVisits", {
       model: {id: Number(visitId)}, include: ["Patient"], hasTenantFilter: false,
@@ -517,9 +456,6 @@
     };
   }
 
-  /* Kartın COMED'deki doktoru (visit.doctorId). Sunucu, listede olmayan
-     hastayı yalnız bu doktor hesabın COMED doktoruysa ekler; meslektaşın
-     hastasının kartını açmak onu doktorun listesine sokmaz. */
   async function readVisitDoctor(visitId) {
     try {
       const result = await comedCall("shared/visit/getVisits", {
@@ -537,8 +473,6 @@
   async function syncCurrentCard() {
     const match = location.pathname.match(CARD_RE);
     if (!match) return;
-    // Panel kapandiktan sonra kimlik DOM'dan silindigi icin DONEN deger
-    // kullanilir; dogrudan tekrar okumak bos sonuc verirdi.
     const panelIdentity = await ensurePatientIdentityPanel();
     let selected = null;
     try {
@@ -568,11 +502,6 @@
     if (result?.skipped) bridgeStatus("Bu hasta sizin COMED iş listenizde değil; OneNotes listenize eklenmedi", "idle");
   }
 
-  // COMED is listesi varsayilan olarak yalnizca BUGUNU gosterir. Kartlar
-  // genelde gecmis tarihli oldugu icin liste bos gorunur ve koprunun
-  // esitleyecek satiri kalmaz. Sayfa her yuklendiginde bir kez "3 Ay" araligi
-  // secilir. Doktor sonradan araligi degistirirse tekrar zorlanmaz; bayrak
-  // yalnizca sayfa yenilendiginde sifirlanir.
   const RANGE_RE = /(\d{2}\.\d{2}\.\d{4})\s*-\s*(\d{2}\.\d{2}\.\d{4})/;
 
   function rangeValueOf(node) {
@@ -581,24 +510,15 @@
     return (raw.match(RANGE_RE) || [""])[0];
   }
 
-  // Araligin gercekten genisledigini dogrular: iki tarih artik farkli olmali.
   function rangeIsWide(node) {
     const match = rangeValueOf(node).match(RANGE_RE);
     return Boolean(match && match[1] !== match[2]);
   }
 
-  // COMED is listesi varsayilan olarak yalnizca BUGUNU gosterir. Kartlar
-  // genelde gecmis tarihli oldugu icin liste bos gorunur ve koprunun
-  // esitleyecek satiri kalmaz. Bu yuzden bir kez "3 Ay" araligi secilir.
-  // ONEMLI: bayrak yalnizca BASARIDAN SONRA set edilir. Onceki surumde bayrak
-  // denemeden once set edildigi icin ilk deneme erken calisip basarisiz
-  // oldugunda bir daha hic denenmiyordu.
   async function ensureWorklistDateRange() {
     if (dateRangeApplied || dateRangeTries >= 8) return;
     dateRangeTries += 1;
     try {
-      // Tarih kutusu COMED'de ``disabled`` bir input'tur; ona tiklamak hicbir
-      // olay tetiklemez. Takvimi yalnizca yanindaki ikon dugmesi acar.
       const picker = await waitFor(
         () => document.querySelector('[data-test="co-date-time-picker"]'), 6000,
       );
@@ -620,8 +540,6 @@
       if (!monthButton) return;
       activateNode(monthButton);
 
-      // "3 Ay" secimi araligi aninda uygular ve paneli kapatir; "Tamam" yalnizca
-      // acik kalirsa gereklidir.
       await sleep(320);
       const confirm = [...document.querySelectorAll("button")].find(
         (element) => element.offsetParent !== null && textOf(element) === "Tamam",
@@ -634,7 +552,6 @@
         bridgeStatus("İş listesi son 3 aya genişletildi", "ok");
       }
     } catch (_) {
-      // COMED arayuzu degisirse koprunun geri kalani calismaya devam etsin.
     }
   }
 
@@ -642,10 +559,6 @@
     await ensureWorklistDateRange();
     const items = parseWorklist();
     try {
-      // Boş ayrıştırma neredeyse her zaman "sayfa henüz yüklenmedi" demektir;
-      // doktorun gerçekten sıfır hastası olduğu anlamına gelmez. Bu durumda
-      // ``replace`` göndermeyiz, aksi halde sunucu mevcut iş listesini ve
-      // hastanın kimlik eşleşmesini siler.
       await request("/api/v1/mobile/comed/worklist/sync", {
         method: "POST", body: JSON.stringify({items, replace: items.length > 0}),
       });
@@ -658,9 +571,6 @@
     }
   }
 
-  // Koprunun kendisi asla Kaydet veya Kaydet ve Imzala dugmesine basmaz;
-  // COMED'e yazma yalniz sunucunun planladigi API cagrilariyla yapilir
-  // (bkz. runApiTransfer). Ekranda yalniz is listesi tarih araligi secilir.
   function activateNode(node) {
     if (!node) return false;
     const target = node.matches("button,label,input,[role=radio],[role=checkbox],.toggle-button__item,.autocomplete__item")
@@ -693,8 +603,6 @@
     return null;
   }
 
-  /* COMED bir tiklamadan sonra DOM'u parca parca gunceller; sayfa sakinlesene
-     kadar beklenir (ust sinirli). */
   function waitForDomQuiet(root = document.body, quietMs = 220, timeoutMs = 2200) {
     if (!root) return Promise.resolve();
     return new Promise((resolve) => {
@@ -726,15 +634,8 @@
     );
   }
 
-  /* ---- v4: COMED API ile aktarım (ekrana tıklama yok) ----
-     Sunucu her turda "şu COMED uçlarını şu gövdelerle çağır" listesini
-     verir. Çağrıyı page_trace.js'teki yürütücü, COMED sayfasının içinden
-     doktorun açık oturumuyla yapar; oturum başlıkları bu betiğe bile gelmez.
-     Bu betik yalnız kuryedir: kararların hepsi sunucuda (comed_api.py). */
   const EXEC_SOURCE = "onenotes-comed-exec-v4";
   const EXEC_RESULT_SOURCE = "onenotes-comed-exec-result-v4";
-  // Özgeçmiş kalemleri COMED'e tek tek ve sırayla gittiği için tur sayısı
-  // kalem sayısıyla artar (demo: 12 tur). Bu yalnız sonsuz döngü sigortası.
   const API_MAX_ROUNDS = 60;
 
   function comedCall(path, body) {
@@ -757,7 +658,6 @@
     });
   }
 
-  // Başka bir sekmenin yürüttüğü aktarımlar: tekrar tekrar denenmesin.
   const transfersOwnedElsewhere = new Set();
 
   async function runApiTransfer(transfer) {
@@ -765,7 +665,6 @@
     busy = true;
     const startedAt = Date.now();
     try {
-      // Önce sahiplik: ilk adım isteği aktarımı bu sekmeye kilitler.
       let pending = {};
       let step = await request(`/api/v1/mobile/comed/bridge/transfers/${transfer.id}/api-step`, {
         method: "POST", body: JSON.stringify({results: pending, claim: INSTANCE_TOKEN}),
@@ -795,8 +694,6 @@
           return;
         }
         bridgeStatus(`${step.message || "COMED'e aktarılıyor"} · ${round}. adım`);
-        // Bir turdaki çağrılar birbirinden bağımsızdır; COMED ekranı da
-        // isteklerini paralel atıyor.
         const calls = step.calls || [];
         const answers = await Promise.all(calls.map((call) => comedCall(call.path, call.body)));
         calls.forEach((call, index) => { pending[call.id] = answers[index]; });
@@ -804,7 +701,6 @@
       throw new Error(`API aktarımı ${API_MAX_ROUNDS} adımda bitmedi`);
     } catch (error) {
       if (/başka bir COMED sekmesi/.test(error.message)) {
-        // Aynı hasta başka sekmede de açık ve aktarımı o sekme yürütüyor.
         transfersOwnedElsewhere.add(transfer.id);
         return;
       }
@@ -817,8 +713,6 @@
     }
   }
 
-  /* Aktarım raporu balonun günlüğüne satır satır yazılır: doktor neyin
-     eklendiğini, neyin zaten var olduğunu, neyin kendisine bırakıldığını görür. */
   const REPORT_STATES = {
     "eklendi": "ok", "oluşturuldu": "ok", "güncellendi": "ok", "mevcut": "ok",
     "atlandı": "bad", "hata": "bad",
@@ -842,10 +736,6 @@
     sessionStorage.setItem(BRIDGE_LOG_KEY, JSON.stringify(logs.slice(-120)));
   }
 
-  /* Aktarım COMED'e API ile yazar; açık ekran bunu kendiliğinden göstermez.
-     Kart, aktarımın hastasıysa kısa bir bekleyişten sonra yenilenir ve balon
-     yenilemeden sonra aynı son mesajı göstermeye devam eder. COMED'in
-     "kaydedilmemiş değişiklik" uyarısı yalnız bu tek yenilemede bastırılır. */
   const CARD_REFRESH_NOTE_KEY = "onenotes_card_refresh_note_v1";
   const CARD_REFRESH_DELAY_MS = 1800;
 
@@ -886,26 +776,10 @@
     }
   }
 
-  /* ---- gorunmez cerceveyle kimlik toplama ----
-     COMED is listesinde T.C. kimlik numarasi yok; kimlik yalnizca hasta
-     kartinda, HASTA ADINA tiklayinca acilan "Hasta Bilgileri" panelinde
-     yaziyor. Hastanin randevusu bu yuzden doktor karti acana kadar
-     baglanamiyordu.
-
-     Cozum: kimlik COMED'in kendi API'sinden (shared/visit/getVisits,
-     include Patient) doktorun acik oturumuyla okunur. Ekrana, iframe'e ya da
-     panele dokunulmaz; yeni sekme acilmaz. */
-  /* Ayni hastayi tur tur denemeyelim; ama BASARISIZ bir deneme de kalici
-     olmamali. Eskiden visit_id denemeden ONCE isaretleniyordu: kart yavas
-     yuklendiyse (30 sn asim) ya da panel acilmadiysa o hasta, doktor sayfayi
-     yenileyene kadar bir daha hic denenmiyordu. Simdi deneme sayisi
-     tutuluyor -- basarisizlik sinirli sayida tekrarlanir, basari kalici
-     olarak kapatir. */
   const IDENTITY_MAX_TRIES = 3;
   const identityTried = new Map();     // visit_id -> deneme sayisi
   let identityBusy = false;
 
-  /** Bir hastanin kimligini COMED API'sinden okuyup sunucuya yolla. */
   async function collectIdentity(item) {
     let identity = null;
     try {
@@ -932,7 +806,6 @@
     return true;
   }
 
-  /** Is listesindeyken kimligi eksik hastalari sessizce tamamla. */
   async function collectMissingIdentities() {
     if (identityBusy) return;
     let bekleyen;
@@ -958,9 +831,6 @@
     }
   }
 
-  /* Hastane–COMED kilidi: bu OneNotes hesabı bu COMED adresinde çalışabilir mi?
-     Çalışamıyorsa iş listesi eşitlenmez, aktarım yürütülmez; balon kırmızı
-     uyarıyı gösterir. Sunucu da aynı kuralı ayrıca uygular. */
   let hostCheck = {checkedAt: 0, allowed: true, message: ""};
 
   async function comedHostAllowed() {
@@ -975,7 +845,6 @@
           : "",
       };
     } catch (error) {
-      // Sunucuya ulaşılamadı ya da oturum yok: mevcut akış hatayı zaten gösterir.
       hostCheck = {checkedAt: Date.now(), allowed: true, message: ""};
     }
     if (!hostCheck.allowed) bridgeStatus(hostCheck.message, "bad");
@@ -993,13 +862,9 @@
         lastPath = path;
         openingVisitId = null;
         lastIdentityFingerprint = "";
-        // Yeni kartta kimlik paneli bir kez daha acilabilmeli.
         identityPanelTried = false;
       }
       if (WORKLIST_RE.test(path)) {
-        // Tarih araligi her turda (5 sn) denenir; basarili olunca kendini
-        // kapatir. Esitleme 60 saniyede bir yapildigi icin burada beklemek
-        // ilk denemenin basarisiz olmasi halinde cok gec kalirdi.
         const widened = !dateRangeApplied;
         await ensureWorklistDateRange();
         if (routeChanged || (widened && dateRangeApplied)
@@ -1008,8 +873,6 @@
           lastWorklistSyncAt = Date.now();
         }
         await openPendingTransferFromWorklist();
-        // Kimligi eksik hastalari arka planda tamamla: hasta, doktor karti
-        // acmadan da randevusuna baglanabilsin.
         await collectMissingIdentities();
       } else if (CARD_RE.test(path)) {
         if (routeChanged || Date.now() - lastCardSyncAt >= 15000) {
@@ -1045,13 +908,6 @@
   }, true);
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    /* "COMED'e aktar" doktorun acik sekmesini hasta kartina yonlendiriyor.
-       COMED'de yarim kalmis bir form varsa tarayici "Siteden cikilsin mi?"
-       diye soruyor ve doktor her aktarimda bu kutuyla ugrasiyordu. Bayragi
-       kuruyoruz; page_trace.js document_start'ta kurdugu dinleyiciyle bir
-       sonraki cikisi sessizce geciriyor. Yonlendirme OneNotes'un kendi
-       istegidir, doktor veri kaybetmez: kart zaten ayni hastaya acilir. */
-    // Eski (durmuş) kopyalar mesajlara cevap vermez; yalnız güncel kopya.
     if (!isCurrentInstance()) return false;
     if (message?.type === "onenotes-ping") {
       sendResponse({ok: true});
@@ -1074,9 +930,6 @@
     childList: true, subtree: true, characterData: true,
   });
 
-  /* Eklenti yenilenince bu kopya sahipsiz kalır (chrome.runtime gider).
-     Sahipsiz kopya çalışmayı sürdürürse yenisiyle aynı aktarımı ikinci kez
-     yürütebilir; bu yüzden kendini durdurur. */
   function extensionAlive() {
     try {
       return Boolean(chrome.runtime?.id);
@@ -1092,14 +945,11 @@
       patientIdentityObserver.disconnect();
       return;
     }
-    // Arka plan bu kalp atışına bakarak sekmede çalışan bir kopya olup
-    // olmadığına karar verir (bkz. background.js ensureComedScripts).
     document.documentElement.setAttribute(HEARTBEAT_ATTR, String(Date.now()));
     ensureBridgeVisible();
     try {
       chrome.runtime.sendMessage({type: "onenotes-dev-tick"}, () => void chrome.runtime.lastError);
     } catch (_) {
-      // Arka plan uykudaysa bir sonraki turda yeniden denenir.
     }
     monitorRoute();
   }
@@ -1108,17 +958,11 @@
     try {
       chrome.runtime.sendMessage({type: "onenotes-dev-log", text: String(text)}, () => void chrome.runtime.lastError);
     } catch (_) {
-      // Arka plan yoksa sessiz geç.
     }
   }
   devLog(`içerik betiği başladı ${INSTANCE_TOKEN} ${location.pathname}`);
-  // Sayfa açılışındaki (bu betikten önce giden) COMED isteklerinin izlerini iste.
   window.postMessage({source: "onenotes-comed-trace-replay-v4"}, location.origin);
 
-  // Balon HER ZAMAN görünür (kullanıcı kuralı). Eskiden yalnız yeni bir durum
-  // mesajında çiziliyordu; API aktarımından sonra kart yenilenince hiç
-  // görünmüyordu. Yoksa (ilk açılış ya da COMED sayfayı yeniden çizip
-  // sildiyse) son durumuyla yeniden çiz; monitorTick her turda bunu çağırır.
   function ensureBridgeVisible() {
     if (document.getElementById("onenotes-comed-bridge") || !document.body) return;
     const last = bridgeLogs().at(-1);
@@ -1127,8 +971,6 @@
   }
   if (!finishCardRefresh()) ensureBridgeVisible();
 
-  /* Sayfa açılınca balon birkaç saniye bağlantıyı söyler: doktor eklentinin
-     çalıştığını ve hangi OneNotes hesabıyla bağlı olduğunu görür. */
   function announceConnection() {
     try {
       chrome.storage.local.get(["token", "displayName", "username"], (saved) => {
@@ -1150,7 +992,6 @@
         captionTimer = setTimeout(() => { orb.dataset.live = "0"; }, 6000);
       });
     } catch (_) {
-      // Eklenti yenilendiyse bu kopya sahipsizdir; yenisi kendi duyurusunu yapar.
     }
   }
   setTimeout(announceConnection, 800);

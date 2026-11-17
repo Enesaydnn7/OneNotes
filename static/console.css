@@ -81,3 +81,16 @@
 .c-actions-left .bad{color:#b42318}
 .c-sso-consent{margin-top:10px;padding:10px 12px;border-radius:10px;background:#f0fdfa}
 .c-sso-consent input{flex:1;min-width:0;font:12px ui-monospace,Consolas,monospace}
+
+/* Hastane yöneticisi: görüşmeler ve verimlilik */
+.c-h3 { font-size: 15px; margin: 18px 0 10px; display: flex; align-items: center; gap: 8px; }
+.c-h3 small { font-weight: 400; color: #64748b; font-size: 12px; }
+.c-score { display: inline-block; min-width: 34px; text-align: center; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+.c-score.high { background: #e2f5ec; color: #0a7b4f; }
+.c-score.mid { background: #fff4e0; color: #b26b0a; }
+.c-score.low { background: #fdecea; color: #c2362f; }
+.r-ozet { max-width: 420px; }
+.r-detail td { background: #f8fafb; }
+.r-det { padding: 6px 2px; }
+.r-det audio { width: 100%; max-width: 520px; }
+.c-search{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:14px;min-width:240px}

@@ -139,7 +139,7 @@
           <button class="mini-btn primary" data-act="d-toggle" data-user="${esc(d.username)}"><i class="bi bi-check2"></i> Onayla</button>
           <button class="mini-btn danger" data-act="d-reject" data-user="${esc(d.username)}">Reddet</button>` : `
           ${ldap ? "" : `<button class="mini-btn" data-act="d-reset" data-user="${esc(d.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>`}
-          ${d.comed_user_id ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
+          ${ADMIN && d.comed_user_id ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
           <button class="mini-btn ${d.active ? "danger" : ""}" data-act="d-toggle" data-user="${esc(d.username)}">${d.active ? "Kapat" : "Aç"}</button>`;
       return `
       <tr class="${d.active ? "" : "off"}">
@@ -268,8 +268,116 @@
       for (const other of $$(".c-tab")) other.classList.toggle("active", other === tab);
       for (const pane of $$(".c-pane")) pane.classList.toggle("hidden", pane.id !== `pane-${tab.dataset.tab}`);
       if (tab.dataset.tab === "activity") loadActivity();
+      if (tab.dataset.tab === "reports") loadReports();
     });
   }
+
+  // ------------------------------------------------------------ görüşmeler ve verimlilik (hastane kipi)
+  const reports = {items: [], doctors: [], open: null, tab: "doktor", cache: {}};
+  const COMED_LABELS = {ready_for_review: "Aktarıldı", completed: "Aktarıldı", failed: "Başarısız",
+    queued: "Sürüyor", filling: "Sürüyor"};
+  const scoreCell = (value) => value == null ? '<span class="c-sub">—</span>'
+    : `<span class="c-score ${value < 50 ? "low" : value < 75 ? "mid" : "high"}">${value}</span>`;
+
+  async function loadReports() {
+    if (ADMIN || !$("#pane-reports")) return;
+    try {
+      const data = await api(`${API}/records`);
+      reports.items = data.items || [];
+      reports.doctors = data.doctors || [];
+    } catch (error) {
+      toast(error.message, true);
+      return;
+    }
+    const select = $("#r-doctor");
+    const chosen = select.value;
+    select.innerHTML = '<option value="">Tüm doktorlar</option>' + reports.doctors
+      .map((d) => `<option value="${esc(d.username)}">${esc(d.doctor)}</option>`).join("");
+    select.value = chosen;
+    $("#r-doctors").innerHTML = reports.doctors.length ? reports.doctors.map((d) => `<tr>
+        <td><div class="c-name">${esc(d.doctor)}</div><div class="c-sub c-mono">${esc(d.username)}</div></td>
+        <td>${d.count}</td><td>${d.month}</td><td>${d.transfers}</td>
+        <td>${scoreCell(d.scores.genel)}</td><td>${scoreCell(d.scores.empati)}</td><td>${scoreCell(d.scores.netlik)}</td>
+        <td>${scoreCell(d.scores.dinleme)}</td><td>${scoreCell(d.scores.verimlilik)}</td>
+        <td>${d.flags ? `<span class="c-badge warn">${d.flags} görüşme</span>` : '<span class="c-sub">—</span>'}</td></tr>`).join("")
+      : '<tr><td colspan="10" class="c-empty">Henüz görüşme yok.</td></tr>';
+    renderReports();
+  }
+
+  function renderReports() {
+    const who = $("#r-doctor").value;
+    const q = $("#r-q").value.trim().toLocaleLowerCase("tr-TR");
+    const rows = reports.items.filter((r) => (!who || r.username === who)
+      && (!q || `${r.ozet} ${r.doctor}`.toLocaleLowerCase("tr-TR").includes(q)));
+    $("#r-body").innerHTML = rows.length ? rows.map((r) => `
+      <tr class="r-row">
+        <td>${fmtDate(r.olusturma)}</td>
+        <td>${esc(r.doctor)}</td>
+        <td class="r-ozet">${esc(r.ozet || "—")}${r.risk && !["yok", ""].includes(r.risk)
+          ? ` <span class="c-badge warn">risk: ${esc(r.risk)}</span>` : ""}</td>
+        <td>${scoreCell(r.score)}</td>
+        <td>${r.ses_var ? '<i class="bi bi-volume-up" title="Ses kaydı var"></i>' : '<span class="c-sub">—</span>'}</td>
+        <td>${r.comed_status ? esc(COMED_LABELS[r.comed_status] || r.comed_status) : '<span class="c-sub">—</span>'}</td>
+        <td><button class="mini-btn" data-act="r-open" data-rid="${r.id}">${reports.open === r.id ? "Kapat" : "Raporlar"}</button></td>
+      </tr>
+      ${reports.open === r.id ? `<tr class="r-detail"><td colspan="7"><div id="r-det-${r.id}" class="r-det"></div></td></tr>` : ""}`).join("")
+      : '<tr><td colspan="7" class="c-empty">Bu filtrede görüşme yok.</td></tr>';
+    if (reports.open) drawReport(reports.open, reports.tab);
+  }
+
+  async function openReport(id) {
+    reports.open = reports.open === id ? null : id;
+    reports.tab = "doktor";
+    renderReports();
+    if (!reports.open || reports.cache[id]) return;
+    try {
+      reports.cache[id] = await api(`${API}/records/${id}`);
+    } catch (error) {
+      reports.cache[id] = {error: error.message};
+    }
+    if (reports.open === id) drawReport(id, "doktor");
+  }
+
+  function drawReport(id, tab) {
+    const box = $(`#r-det-${id}`);
+    if (!box) return;
+    const k = reports.cache[id];
+    if (!k) { box.innerHTML = '<div class="det-loading">Yükleniyor…</div>'; return; }
+    if (k.error) { box.innerHTML = `<div class="det-loading">${esc(k.error)}</div>`; return; }
+    reports.tab = tab;
+    const tabs = [["doktor", "AI epikriz", "file-medical"], ["yonetim", "Yönetici raporu", "shield-check"],
+      ["hasta", "Hasta özeti", "person-heart"], ["transkript", "Görüşme metni", "chat-left-text"]];
+    const keepAudio = box.querySelector("audio");
+    box.innerHTML = `
+      ${k.ses_var ? '<div class="det-audio"><span class="da-lbl"><i class="bi bi-volume-up"></i> Görüşme ses kaydı</span><span class="r-audio"></span></div>' : ""}
+      <div class="det-tabs">${tabs.map(([key, label, icon]) => `<button class="det-tab ${key === tab ? "active" : ""}"
+        data-act="r-tab" data-rid="${id}" data-tab-name="${key}"><i class="bi bi-${icon}"></i> ${label}</button>`).join("")}</div>
+      <div class="det-body">${bodyHTML(k, tab)}</div>`;
+    const slot = box.querySelector(".r-audio");
+    if (!slot) return;
+    if (keepAudio) {
+      slot.replaceWith(keepAudio);
+      return;
+    }
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.preload = "metadata";
+    audio.src = `${API}/records/${id}/audio`;
+    slot.replaceWith(audio);
+    prepareAudioTimeline(audio);
+  }
+
+  if (!ADMIN && $("#pane-reports")) {
+    $("#r-q").addEventListener("input", renderReports);
+    $("#r-doctor").addEventListener("change", renderReports);
+    $("#pane-reports").addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-act]");
+      if (!button) return;
+      if (button.dataset.act === "r-open") openReport(Number(button.dataset.rid));
+      if (button.dataset.act === "r-tab") drawReport(Number(button.dataset.rid), button.dataset.tabName);
+    });
+  }
+
 
   function openTab(name) {
     $(`.c-tab[data-tab="${name}"]`).click();
@@ -570,6 +678,8 @@
   async function refreshAll() {
     await load();
     if (!$("#pane-activity").classList.contains("hidden")) await loadActivity();
+    // Açık rapor okunurken liste yenilenip kapanmasın.
+    if ($("#pane-reports") && !$("#pane-reports").classList.contains("hidden") && !reports.open) await loadReports();
   }
   $("#c-refresh").addEventListener("click", refreshAll);
   setInterval(() => {

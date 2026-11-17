@@ -367,6 +367,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       token: message.token,
       username: message.username || "",
       displayName: message.displayName || message.username || "",
+      hospitalName: String(message.hospitalName || ""),
+      comedWebBase: String(message.comedWebBase || ""),
     }).then(() => sendResponse({ok: true}));
     return true;
   }
@@ -391,7 +393,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     options.headers = {...(options.headers || {}), "X-OneNotes-Comed-Host": senderUrl.hostname};
   }
   onenotesFetch(message.path, options)
-    .then((data) => sendResponse({ok: true, data}))
+    .then((data) => {
+      sendResponse({ok: true, data});
+      // İş listesi eşitlenince ya da aktarım ilerleyince yan panel beklemeden yenilensin.
+      if ((options.method || "GET") !== "GET" && /^\/api\/v1\/mobile\/comed\//.test(String(message.path))) {
+        chrome.runtime.sendMessage({type: "onenotes-panel-refresh"}).catch(() => {});
+      }
+    })
     .catch((error) => sendResponse({ok: false, error: error.message}));
   return true;
 });

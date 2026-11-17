@@ -1,28 +1,16 @@
 importScripts("config.js");
 
 const DEFAULT_API = ONENOTES_API;
-// Bütün MLP hastanelerinin COMED'i *.comed.mlpcare.com altında.
 const COMED_DOMAIN = ".comed.mlpcare.com";
 const COMED_MEDICAL_PAGES = ["https://*.comed.mlpcare.com/tr-tr/medical/*"];
 const PENDING_COMED_KEY = "pendingComedNavigation";
 const DEV_HASH_KEY = "devExtensionHash";
-// Panelden gelen bağlantı isteği yalnız bu kökenlerden kabul edilir.
 const LINKABLE_ORIGINS = ONENOTES_DEV
   ? [ONENOTES_API, "http://localhost:8000", "http://127.0.0.1:8000"]
   : [ONENOTES_API];
 
-/* Eklenti guncellendiginde acik sekmelerdeki content script'ler sahipsiz
-   kalir. Doktora "sayfayi yenileyin" dedirtmemek icin ONENOTES PANELI
-   sekmelerini kendimiz yeniliyoruz.
-
-   COMED sekmeleri BILEREK yenilenmez: doldurulmus bir muayene formu varsa
-   tarayici "siteden ayrilmak istiyor musunuz?" diye soruyor ve doktorun
-   kaydedilmemis verisi riske giriyor. COMED tarafindaki kopru zaten doktorun
-   bir sonraki sayfa gecisinde kendiliginden toparliyor. */
 const BRIDGE_PANEL_PAGES = LINKABLE_ORIGINS.map((origin) => `${origin}/*`);
 
-// Simgeye basınca yan panel açılır (eski açılır pencerenin yerine). Her
-// arka plan başlangıcında yeniden söylenir; Chrome ayarı kalıcı tutar.
 if (chrome.sidePanel?.setPanelBehavior) {
   chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true}).catch(() => {});
 }
@@ -34,7 +22,6 @@ chrome.runtime.onInstalled.addListener(async () => {
       chrome.tabs.reload(tab.id, {bypassCache: false}).catch(() => {});
     }
   } catch (_) {
-    // Sekme erisimi yoksa sessiz gec; kopru bir sonraki yenilemede toparlar.
   }
 });
 
@@ -78,14 +65,8 @@ async function sessionRemove(key) {
   await chrome.storage.session.remove(key);
 }
 
-/* "Siteden çıkılsın mı?" uyarısını bu tek yönlendirme için bastır.
-   Bayrak doğrudan sayfaya yazılır (sessionStorage, page_trace.js okur); içerik
-   betiğine mesaja güvenilmez: eklenti yeni yenilendiyse sekmedeki eski kopya
-   sahipsizdir ve mesaj hiç ulaşmaz (12 Kasım canlı testinde uyarı böyle çıktı). */
 const SUPPRESS_RELOAD_PROMPT_KEY = "onenotes-comed-suppress-reload-prompt-once";
 
-// Arka plandaki (dondurulmuş) sekmede executeScript hiç dönmeyebiliyor;
-// beklemeyi sınırla ki bir sekme diğerlerini de kilitlemesin.
 function withTimeout(promise, ms, label) {
   return Promise.race([
     promise,
@@ -103,15 +84,12 @@ async function suppressUnloadPrompt(tabId) {
     }), 2500, "uyarı bastırma");
     return;
   } catch (_) {
-    // Sekme donmuş ya da erişilemiyorsa içerik betiğine mesajla dene.
   }
   await chrome.tabs
     .sendMessage(tabId, {type: "onenotes-suppress-unload-prompt"})
     .catch(() => {});
 }
 
-/* Doktor panelindeki balon için: eklenti bağlı mı, COMED sekmesi açık ve
-   köprü canlı mı? Kalp atışı content.js'in sayfaya yazdığı zaman damgası. */
 async function bridgeStatusSummary() {
   const {token, displayName, username} = await chrome.storage.local.get(["token", "displayName", "username"]);
   const tabs = (await chrome.tabs.query({})).filter((tab) => isComedUrl(tab.url));
@@ -124,7 +102,6 @@ async function bridgeStatusSummary() {
       }), 1500, "kalp atışı");
       if (Date.now() - Number(probe?.result || 0) < 90000) alive = true;
     } catch (_) {
-      // Donmuş sekme: bir sonraki yoklamada tekrar bakılır.
     }
   }
   return {
@@ -160,10 +137,6 @@ async function openComedTarget(rawUrl, sender) {
     });
     const yonlendirilecek = !sameComedTarget(tab.url, target.href);
     if (yonlendirilecek) {
-      /* COMED'de yarim kalmis bir form varsa tarayici "Siteden cikilsin mi?"
-         kutusunu aciyor ve doktor her aktarimda onunla ugrasiyordu. Sekmeyi
-         yonlendirmeden ONCE content.js'e haber verip bu tek cikisi
-         sessizlestiriyoruz (page_trace.js'teki dinleyici halleder). */
       await suppressUnloadPrompt(tab.id);
     }
     selected = await chrome.tabs.update(tab.id, {
@@ -173,9 +146,6 @@ async function openComedTarget(rawUrl, sender) {
     await chrome.windows.update(tab.windowId, {focused: true}).catch(() => {});
     if (sameComedTarget(tab.url, target.href)) await sessionRemove(PENDING_COMED_KEY);
   } else {
-    // Dogrudan hedef adresle ac. Onceden "about:blank" acilip ardindan
-    // yonlendiriliyordu; ikinci adim basarisiz olursa doktorun onunde BOS
-    // bir sekme kaliyordu.
     selected = await chrome.tabs.create({url: target.href, active: true});
     await sessionSet(PENDING_COMED_KEY, {
       tabId: selected.id,
@@ -229,9 +199,6 @@ async function onenotesFetch(path, options = {}) {
   });
   const payload = await response.json().catch(() => ({}));
   if (response.status === 401) {
-    // OneNotes oturumu dustu. Kayitli tokeni silmek yan paneli otomatik olarak
-    // giris ekranina dondurur; aksi halde kullanici "bagli" gorunup her
-    // istekte sessizce hata alirdi.
     await chrome.storage.local.remove("token");
     throw new Error("OneNotes oturumu sona erdi. Eklentiden tekrar bağlanın.");
   }
@@ -239,22 +206,14 @@ async function onenotesFetch(path, options = {}) {
   return payload;
 }
 
-/* ---- Yerel geliştirme: eklenti kendini diskten yeniler ----
-   Paketlenmemiş eklentinin kodu değişince doktorun chrome://extensions'a
-   gidip "yenile"ye basması gerekiyordu. Yerel sunucu (ONENOTES_DEV=1)
-   dosyaların parmak izini verir; değişmişse eklenti kendini yeniden yükler,
-   açık COMED sekmelerine betikleri sayfa yenilenmeden yeniden enjekte eder.
-   Yalnız API adresi localhost iken çalışır; canlıda hiçbir etkisi yoktur. */
 let devCheckRunning = false;
 
-/** Yalnız yerel geliştirmede: arka plan hatasını yerel sunucu günlüğüne yaz. */
 async function devLog(message) {
   try {
     const {apiBase} = await settings();
     if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(apiBase)) return;
     await fetch(`${apiBase}/dev/log?m=${encodeURIComponent(String(message).slice(0, 1500))}`, {cache: "no-store"});
   } catch (_) {
-    // Günlük yazılamazsa sessiz geç.
   }
 }
 
@@ -274,20 +233,11 @@ async function devReloadCheck() {
       chrome.runtime.reload();
     }
   } catch (_) {
-    // Yerel sunucu kapalıysa sessiz geç.
   } finally {
     devCheckRunning = false;
   }
 }
 
-/** Açık COMED sekmelerinde canlı içerik betiği yoksa enjekte et.
-
-    Eklenti açılınca/yenilenince Chrome mevcut sekmelere içerik betiği
-    koymaz; sayfa yenilenene kadar köprü yoktur. COMED sekmesini yenilemek
-    doktorun doldurulmuş formunu riske attığı için betikleri burada koyuyoruz.
-    Canlı bir betik "onenotes-ping"e cevap verir; veremeyen sekmeye konur. */
-// Aynı sekmeye dakikada en çok bir kez enjekte et (yavaş sekmede üst üste
-// kopya birikmesin).
 const lastInjectAt = new Map();
 
 async function ensureComedScripts() {
@@ -300,8 +250,6 @@ async function ensureComedScripts() {
   }
   devLog(`ensureComedScripts: ${tabs.length} COMED sekmesi`);
   for (const tab of tabs) {
-    // Canlılık mesaja cevapla değil kalp atışıyla ölçülür: eklenti
-    // yenilenince durmuş eski kopyanın dinleyicisi hâlâ cevap verebiliyordu.
     let alive = false;
     try {
       const [probe] = await withTimeout(chrome.scripting.executeScript({
@@ -309,8 +257,6 @@ async function ensureComedScripts() {
         injectImmediately: true,
         func: () => Number(document.documentElement.getAttribute("data-onenotes-content-beat") || 0),
       }), 4000, "kalp atışı sorgusu");
-      // Arka plandaki sekmede Chrome zamanlayıcıları dakikada bire indiriyor;
-      // kalp atışı 5 sn yerine ~60 sn'de bir gelebilir.
       alive = Date.now() - Number(probe?.result || 0) < 90000;
       devLog(`sekme ${tab.id} ${new URL(tab.url).pathname.slice(0, 60)} kalp atışı ${
         probe?.result ? Math.round((Date.now() - probe.result) / 1000) + " sn önce" : "yok"}`);
@@ -330,7 +276,6 @@ async function ensureComedScripts() {
       }), 8000, "content enjeksiyonu");
       devLog(`COMED sekmesine betikler enjekte edildi (sekme ${tab.id})`);
     } catch (error) {
-      // Sekme o an erişilemezse bir sonraki denetimde tekrar denenir.
       devLog(`COMED sekmesine enjekte edilemedi (sekme ${tab.id}): ${error?.message || error}`);
     }
   }
@@ -367,6 +312,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       token: message.token,
       username: message.username || "",
       displayName: message.displayName || message.username || "",
+      hospitalName: String(message.hospitalName || ""),
+      comedWebBase: String(message.comedWebBase || ""),
     }).then(() => sendResponse({ok: true}));
     return true;
   }
@@ -383,15 +330,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message?.type !== "onenotes-request") return false;
-  // Hastane–COMED kilidi: isteğin geldiği COMED sekmesinin ana makinesi
-  // sunucuya bildirilir (sekme adresinden; içerik betiğinin sözüne güvenilmez).
   const senderUrl = parsedUrl(_sender?.tab?.url || "");
   const options = {...(message.options || {})};
   if (senderUrl && isComedUrl(senderUrl.href)) {
     options.headers = {...(options.headers || {}), "X-OneNotes-Comed-Host": senderUrl.hostname};
   }
   onenotesFetch(message.path, options)
-    .then((data) => sendResponse({ok: true, data}))
+    .then((data) => {
+      sendResponse({ok: true, data});
+      if ((options.method || "GET") !== "GET" && /^\/api\/v1\/mobile\/comed\//.test(String(message.path))) {
+        chrome.runtime.sendMessage({type: "onenotes-panel-refresh"}).catch(() => {});
+      }
+    })
     .catch((error) => sendResponse({ok: false, error: error.message}));
   return true;
 });

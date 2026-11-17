@@ -40,6 +40,10 @@ Son güncelleme: 13 Kasım 2026 · Canlı sürüm: v4.1.0 · MVP dalı/etiketi: 
       Giriş web, eklenti ve mobilde yalnız e-postayla başlar (v4.1.3); kurum oturumu 7 günde bir
       Microsoft'ta yeniden doğrulanır (`DIRECTORY_SESSION_DAYS`)
 
+- [x] v4.1.4: yeni yan panel (COMED kapısı, son görüşme + COMED'e aktar + doktora bırakılanlar +
+      epikriz), hastane yöneticisine "Görüşmeler ve verimlilik", güvenlik başlıkları, Secure çerez,
+      hasta test kodu varsayılan kapalı, mağaza paketinde yorum yok. MVP dalı = v4.1.3 (`v4.1.3-mvp`)
+
 ## Sırada
 0. [ ] (Yedek yol, gerekmiyor) Canlıda doğrudan LDAP: sunucu MLP dizinine (LDAPS 636) ulaşamıyor;
        Microsoft girişi bunun yerine geçti. Yalnız Microsoft kullanmayan bir hastane için gündeme gelir
@@ -48,6 +52,11 @@ Son güncelleme: 13 Kasım 2026 · Canlı sürüm: v4.1.0 · MVP dalı/etiketi: 
 1. [ ] Chrome Web Store'a v4.0.0 yükleme (liste dışı) — önce 3.0.1 incelemesini iptal et (sende)
 2. [ ] Göztepe test doktorunun canlı şifresi hâlâ "1" → Yönetim Merkezi'nden sıfırla
 3. [ ] MLP dışı COMED kurulumları (*.comed.mlpcare.com dışında adres) için eklentiye yeni adres izni gerekecek
+
+4. [ ] Hasta girişi canlıda kapalı (test kodu kapatıldı) → SMS sağlayıcısı bağlanınca açılır.
+       Yalnız test için: sunucu .env'e PATIENT_TEST_OTP_ENABLED=true (gerçek hasta verisinde ASLA)
+5. [ ] İzleme: dış uptime denetimi (/health) + hata bildirimi (Sentry vb.) — hesap açılması gerekiyor
+6. [ ] Hastane yöneticisinin doktor ekle/çıkar yetkisi kalsın mı? (yöneticiye sorulacak)
 
 ## İsteğe bağlı
 - [ ] Demo: hazır demo kaydını yeni hastanenin test hastasına aktarma

@@ -45,6 +45,44 @@ def live_manifest(manifest: dict) -> dict:
     return manifest
 
 
+def strip_comments(text: str, suffix: str) -> str:
+    """Mağaza paketinde iç açıklamalar olmasın (paket herkese açık okunur).
+
+    Bilerek temkinli: yalnız satırın kendisi yorumsa (// … ya da /* … */
+    satır başında) silinir; satır içi yorumlara ve dizgelere dokunulmaz, kod
+    davranışı değişmez. HTML'de <!-- … --> blokları silinir."""
+    if suffix == ".html":
+        return re.sub(r"[ \t]*<!--.*?-->[ \t]*\n?", "", text, flags=re.S)
+    if suffix not in {".js", ".css"}:
+        return text
+    out, in_block = [], False
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if in_block:
+            end = line.find("*/")
+            if end < 0:
+                continue
+            in_block = False
+            rest = line[end + 2:]
+            if rest.strip():
+                out.append(rest)
+            continue
+        if suffix == ".js" and stripped.startswith("//"):
+            continue
+        if stripped.startswith("/*"):
+            end = stripped.find("*/", 2)
+            if end < 0:
+                in_block = True
+                continue
+            rest = stripped[end + 2:]
+            if rest.strip():
+                out.append(line[: len(line) - len(stripped)] + rest.lstrip())
+            continue
+        out.append(line)
+    cleaned = "\n".join(out)
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip() + "\n"
+
+
 def build(out_dir: Path) -> Path:
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -52,7 +90,11 @@ def build(out_dir: Path) -> Path:
         if path.is_file() and path.suffix in PACKAGED:
             target = out_dir / path.relative_to(DAILY)
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, target)
+            if path.suffix in {".js", ".css", ".html"}:
+                text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+                target.write_text(strip_comments(text, path.suffix), encoding="utf-8", newline="\n")
+            else:
+                shutil.copyfile(path, target)
     (out_dir / "config.js").write_text(LIVE_CONFIG, encoding="utf-8", newline="\n")
     manifest = json.loads((DAILY / "manifest.json").read_text(encoding="utf-8"))
     (out_dir / "manifest.json").write_text(

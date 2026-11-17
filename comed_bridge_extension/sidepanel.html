@@ -34,13 +34,18 @@
   <main id="app-view" class="hidden">
     <div id="banner" class="sp-banner hidden"></div>
 
-    <!-- Hasta kartı: kayıt, analiz, COMED'e aktar -->
+    <!-- COMED açık değilken ya da COMED'e giriş yapılmamışken yalnız bu görünür. -->
+    <section id="gate-view" class="sp-section hidden">
+      <div id="gate" class="sp-gate"></div>
+    </section>
+
+    <!-- Hasta kartı: son görüşme, COMED'e aktar, epikriz, yeni kayıt -->
     <section id="card-view" class="sp-section hidden">
       <button id="back" class="sp-link" type="button">‹ İş listesi</button>
       <div class="sp-patient" id="patient"></div>
+      <div id="latest"></div>
       <div id="recorder" class="sp-recorder"></div>
-      <h3 class="sp-sub">Bu hastanın görüşmeleri</h3>
-      <div id="records" class="sp-records"></div>
+      <div id="older"></div>
     </section>
 
     <!-- İş listesi -->

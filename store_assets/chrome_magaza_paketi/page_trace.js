@@ -1,13 +1,4 @@
 (() => {
-  // COMED freezes the global Window object.  Adding ad-hoc properties to it
-  // therefore throws before the tracer can install.  Keep the idempotency
-  // marker on the DOM and all trace state inside this closure instead.
-  //
-  // Eklenti yenilenince bu betik açık sekmeye yeniden enjekte edilir; eski
-  // kopya sayfada (MAIN world) yaşamaya devam eder. Sürüm değişmediyse
-  // ikinci kez kurulmaz. Değiştiyse yenisi kurulur ve "sahip" işaretini
-  // alır: iz kaydı ve POST yürütücüsü yalnız sahip kopyada çalışır, eski
-  // kopyalar sessizce susar (aynı isteği iki kez göndermemek için).
   const SCRIPT_VERSION = "4.0.0-api-2";
   const TRACE_MARKER = "data-onenotes-comed-trace-v4";
   const OWNER_MARKER = "data-onenotes-comed-exec-owner";
@@ -24,9 +15,6 @@
   const EXEC_RESULT_SOURCE = "onenotes-comed-exec-result-v4";
   const API_PREFIX = "/tr-tr/api/json/";
   const SUPPRESS_RELOAD_PROMPT_KEY = "onenotes-comed-suppress-reload-prompt-once";
-  // Her hastanenin COMED'i ayrı alt alan adında: web "x.comed.mlpcare.com",
-  // API "xapi.comed.mlpcare.com". API ana makinesi sayfanın adresinden türetilir
-  // ve yalnız *.comed.mlpcare.com kabul edilir.
   const COMED_DOMAIN = ".comed.mlpcare.com";
   const API_HOST = (() => {
     const host = location.hostname;
@@ -39,19 +27,11 @@
   const sessionHeaders = new Map();
   const traceEvents = [];
 
-  // OneNotes'un KENDİ başlattığı tek sayfa geçişinde COMED'in "kaydedilmemiş
-  // değişiklik" uyarısını bastır. İki yerde kullanılır: taslak temizlemeden
-  // sonraki yenileme ve "COMED'e aktar" sırasında hasta kartının açılması.
-  // Dinleyici document_start'ta, uygulama dinleyicilerinden önce kurulur ve
-  // yalnızca sessionStorage bayrağının bulunduğu bir sonraki çıkışta çalışır.
   const SUPPRESS_TTL_MS = 15000;
   window.addEventListener("beforeunload", (event) => {
     const flag = sessionStorage.getItem(SUPPRESS_RELOAD_PROMPT_KEY);
     if (!flag) return;
     sessionStorage.removeItem(SUPPRESS_RELOAD_PROMPT_KEY);
-    // Bayrak zaman damgası taşır ("1" eski sürümlerle uyum için kabul edilir).
-    // Geçiş bir şekilde olmadıysa bayrak asılı kalır; eskimiş bir bayrak
-    // doktorun GERÇEK çıkışını sessizce yutmamalı.
     const stamp = Number(flag);
     if (Number.isFinite(stamp) && stamp > 1 && Date.now() - stamp > SUPPRESS_TTL_MS) {
       return;
@@ -135,10 +115,8 @@
     try {
       new Headers(headers || {}).forEach((value, name) => captureSessionHeader(name, value));
     } catch (_) {
-      // A malformed third-party header bag must not affect COMED.
     }
   }
-
 
   function emit(event) {
     if (!isOwner()) return;
@@ -154,10 +132,6 @@
         response_body: redact(event.response_body),
         captured_at: new Date().toISOString(),
       };
-      // COMED zaten bu istek ve cevap verilerini sayfa belleğinde işler. Son
-      // şekilleri yalnız test/doğrulama amacıyla aynı sayfa belleğinde tutmak,
-      // oturum başlıklarını DOM'a veya OneNotes sunucusuna taşımadan doğrulamayı
-      // mümkün kılar.
       traceEvents.push(safeEvent);
       if (traceEvents.length > 250) traceEvents.splice(0, traceEvents.length - 250);
       window.postMessage({
@@ -165,7 +139,6 @@
         event: safeEvent,
       }, location.origin);
     } catch (_) {
-      // Tracing must never alter COMED behavior.
     }
   }
 
@@ -251,17 +224,6 @@
     };
   }
 
-  /* ---- POST yürütücüsü (v4 API aktarımı) ----
-     Sunucu COMED paketlerini hazırlar; içerik betiği (content.js) burada
-     yalnız "şu ucu şu gövdeyle çağır" der. Çağrı, COMED ekranının kendi
-     isteklerinden yakalanan oturum başlıklarıyla bu sayfanın içinden yapılır.
-     Başlıklar bu kapanışın dışına hiç çıkmaz: içerik betiğine, eklenti
-     deposuna ya da OneNotes sunucusuna gitmez.
-
-     Güvenlik:
-     - Yalnız aşağıdaki okuma kalıpları ve adı tek tek yazılmış kayıt uçları.
-     - İmza, imza geri alma, silme, durdurma, iptal hiçbir koşulda çağrılmaz.
-     - Belge kaydında autoSign her zaman false'a zorlanır. */
   const WRITE_ENDPOINTS = new Set([
     "forms/document/saveDocumentProcesses",
     "medical/treatment/savevisitdiagnoses",
@@ -339,9 +301,6 @@
     }
   }
 
-  // Sayfa açılırken COMED'in ilk istekleri içerik betiği (document_idle)
-  // dinlemeye başlamadan gidiyor ve iz kaydına hiç düşmüyordu. İçerik betiği
-  // başlayınca isterse bellekteki son istekleri yeniden yayınla.
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin) return;
     if (event.data?.source !== TRACE_REPLAY_SOURCE || !isOwner()) return;

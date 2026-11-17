@@ -12,6 +12,10 @@ import tempfile
 
 _TMP = tempfile.mkdtemp(prefix="onenotes-test-")
 os.environ.setdefault("DB_PATH", os.path.join(_TMP, "test.db"))
+# Test istemcisi http üzerinden konuşur; Secure çerezler geri gönderilmezdi.
+os.environ.setdefault("COOKIE_SECURE", "false")
+# Hasta girişi akışı testlerde sabit test koduyla sınanır (canlıda varsayılan kapalı).
+os.environ.setdefault("PATIENT_TEST_OTP_ENABLED", "true")
 
 import pytest  # noqa: E402
 

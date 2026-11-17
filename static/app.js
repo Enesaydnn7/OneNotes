@@ -576,8 +576,8 @@ async function sendAudio(fileOrBlob,name){
       const rolEk=rol ? ` + rol tespiti: ${fmtNum(rol.total)} token, ${fmtUsd(rol.cost_usd)}` : "";
       const yedekEk=yedek ? ` + yedek STT: ${fmtNum(yedek.audio_seconds)} sn, ${fmtUsd(yedek.cost_usd)}` : "";
       ek=` <span class="mon-sub">(${olcu}, ${fmtUsd(data.usage.cost_usd)}${yedekEk}${rolEk})</span>`;
-      if(yedek) ek += ' <span class="mon-sub">İlk STT boş döndü; yedek OpenAI modeli kullanıldı.</span>';
-      if(data.usage.provider_fallback_used) ek += ' <span class="mon-sub">Scribe kullanılamadı; OpenAI yedeği kullanıldı.</span>';
+      if(yedek) ek += ' <span class="mon-sub">İlk döküm boş döndü; yedek döküm kullanıldı.</span>';
+      if(data.usage.provider_fallback_used) ek += ' <span class="mon-sub">Birincil döküm kullanılamadı; yedek döküm kullanıldı.</span>';
       ek += String(data.usage.role_method||"").startsWith("semantic")
         ? ' <span class="mon-sub">Doktor/hasta anlamdan belirlendi.</span>'
         : ' <span class="mon-sub">Rol kesinleşmedi; etiketleri kontrol edin.</span>';
@@ -605,7 +605,7 @@ function monRow(label, u){
 function renderMonitor(analiz, ses){
   const box=$("monitor");
   if(!analiz){ box.classList.add("hidden"); return; }
-  const model=((document.querySelector(".pill-model")||{}).textContent||"Gemini").trim();
+  const model=((document.querySelector(".pill-model")||{}).textContent||"Analiz").trim();
   const sttModel=ses ? `${ses.provider||"STT"} · ${ses.model||""}` : "";
   const rows=[];
   if(ses){ rows.push(monRow("Ses → metin", ses)); }
@@ -624,7 +624,7 @@ function renderMonitor(analiz, ses){
       ${rows.join("")}
       <div class="mon-row mon-tot"><span>TOPLAM</span><span>${fmtNum(totTok)}</span><span>${fmtUsd(totCost)}</span><span>—</span></div>
     </div>
-    <div class="mon-foot">Ses dökümü ${sttModel||"STT API"}; rol tespiti ve üç rapor analizi Gemini API ile çalışır.
-      Scribe kullanılamazsa mevcut OpenAI STT otomatik yedek olarak çağrılır.</div>`;
+    <div class="mon-foot">Ses dökümü ${sttModel||"sunucu"}; rol tespiti ve üç rapor analizi sunucuda yapılır.
+      Birincil döküm kullanılamazsa yedek döküm otomatik çağrılır.</div>`;
   box.classList.remove("hidden");
 }

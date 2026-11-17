@@ -678,7 +678,7 @@ async def hospital_login(request: Request, user: str = Form(""), password: str =
                     hospital_id=account["hospital_id"])
     response = RedirectResponse("/hastane", status_code=303)
     response.set_cookie(MANAGER_COOKIE, auth.token_uret(username, "manager"),
-                        max_age=auth.MAX_AGE, httponly=True, samesite="lax")
+                        max_age=auth.MAX_AGE, httponly=True, samesite="lax", secure=config.COOKIE_SECURE)
     return response
 
 
@@ -761,6 +761,65 @@ async def hospital_doctor_active(username: str, body: DoctorActiveIn,
     return _set_doctor_active(session, _own_doctor(session, username), body.active)
 
 
-@router.post("/hastane/api/doctors/{username}/unbind-comed")
-async def hospital_doctor_unbind(username: str, session: dict = Depends(hospital_manager)):
-    return _unbind_doctor(session, _own_doctor(session, username))
+# COMED kimliğini sıfırlamak yalnız bizde (Yönetim Merkezi); hastane yöneticisi izler.
+
+SCORE_KEYS = ("genel", "empati", "netlik", "dinleme", "verimlilik")
+
+
+def _score(record: dict) -> dict:
+    skor = (record.get("yonetim") or {}).get("skor") or {}
+    out = {}
+    for key in SCORE_KEYS:
+        try:
+            out[key] = round(float(skor.get(key)))
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+@router.get("/hastane/api/records")
+async def hospital_records(session: dict = Depends(hospital_manager)):
+    """Görüşmeler ve doktor verimliliği: yönetim raporundaki skorların özeti."""
+    records = db.records_for_hospital(session["hospital_id"])
+    month = date.today().isoformat()[:7]
+    doctors: dict[str, dict] = {}
+    items = []
+    for record in records:
+        score = _score(record)
+        yonetim = record.get("yonetim") or {}
+        risk = str(yonetim.get("risk") or "yok").lower()
+        guvenlik = str(((yonetim.get("guvenlik") or {}).get("durum")) or "temiz").lower()
+        items.append({
+            "id": record["id"], "olusturma": record["olusturma"], "ozet": record.get("ozet") or "",
+            "doctor": record.get("doctor_name") or record["owner_user"], "username": record["owner_user"],
+            "ses_var": bool(record.get("ses_var")), "comed_status": record.get("comed_status"),
+            "score": score.get("genel"), "risk": risk, "guvenlik": guvenlik,
+        })
+        stat = doctors.setdefault(record["owner_user"], {
+            "username": record["owner_user"], "doctor": record.get("doctor_name") or record["owner_user"],
+            "count": 0, "month": 0, "transfers": 0, "flags": 0, "_sum": {k: 0 for k in SCORE_KEYS},
+            "_n": {k: 0 for k in SCORE_KEYS}})
+        stat["count"] += 1
+        stat["month"] += 1 if str(record["olusturma"]).startswith(month) else 0
+        stat["transfers"] += 1 if record.get("comed_status") in {"ready_for_review", "completed"} else 0
+        stat["flags"] += 1 if risk in {"orta", "yüksek"} or guvenlik in {"dikkat", "sorun"} else 0
+        for key, value in score.items():
+            stat["_sum"][key] += value
+            stat["_n"][key] += 1
+    summary = []
+    for stat in doctors.values():
+        sums, counts = stat.pop("_sum"), stat.pop("_n")
+        stat["scores"] = {k: round(sums[k] / counts[k]) for k in SCORE_KEYS if counts[k]}
+        summary.append(stat)
+    summary.sort(key=lambda s: -s["count"])
+    return {"items": items, "doctors": summary}
+
+
+@router.get("/hastane/api/records/{kid}")
+async def hospital_record(kid: int, session: dict = Depends(hospital_manager)):
+    record = db.record_for_hospital(kid, session["hospital_id"])
+    if not record:
+        raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
+    return {key: record.get(key) for key in (
+        "id", "olusturma", "ozet", "doctor_name", "ses_var", "comed_status",
+        "hasta", "doktor", "yonetim", "transkript")}

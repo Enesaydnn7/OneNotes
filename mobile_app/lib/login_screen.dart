@@ -414,7 +414,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                           label: Text(_busy ? 'Bağlanıyor…' : patient && _challenge == null ? 'SMS kodu gönder' : 'Giriş yap'),
                         ),
                         const SizedBox(height: 18),
-                        const Text('OneNotes · v4.1.3', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
+                        const Text('OneNotes · v4.1.4', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
                       ],
                     ),
                   ),

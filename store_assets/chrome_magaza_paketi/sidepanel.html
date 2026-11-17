@@ -19,8 +19,6 @@
     </button>
   </header>
 
-  <!-- Giriş önce yalnız e-posta: kurum e-postasıysa Microsoft sekmesi açılır;
-       şifre kutusu yalnız şifreli hesaplarda ikinci adımda görünür. -->
   <section id="login-view" class="sp-section hidden">
     <h2>Giriş yapın</h2>
     <label>E-posta<input id="user" type="text" inputmode="email" autocomplete="username"
@@ -34,16 +32,18 @@
   <main id="app-view" class="hidden">
     <div id="banner" class="sp-banner hidden"></div>
 
-    <!-- Hasta kartı: kayıt, analiz, COMED'e aktar -->
+    <section id="gate-view" class="sp-section hidden">
+      <div id="gate" class="sp-gate"></div>
+    </section>
+
     <section id="card-view" class="sp-section hidden">
       <button id="back" class="sp-link" type="button">‹ İş listesi</button>
       <div class="sp-patient" id="patient"></div>
+      <div id="latest"></div>
       <div id="recorder" class="sp-recorder"></div>
-      <h3 class="sp-sub">Bu hastanın görüşmeleri</h3>
-      <div id="records" class="sp-records"></div>
+      <div id="older"></div>
     </section>
 
-    <!-- İş listesi -->
     <section id="list-view" class="sp-section hidden">
       <div id="comed-hint" class="sp-hint hidden"></div>
       <div class="sp-search"><input id="q" type="search" placeholder="Hasta, protokol ya da hasta no ara"></div>

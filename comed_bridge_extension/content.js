@@ -248,7 +248,9 @@
     box.querySelector("[data-onenotes-log-title]").textContent = `OneNotes · ${text}`;
     renderBridgeCaption(box, text, state);
     box.querySelector("[data-onenotes-log-context]").textContent = bridgeContext();
-    const logs = bridgeLogs().slice().reverse();
+    // Doktorun bakması gerekenler ("Kontrol gerekli") listenin en üstünde durur.
+    const logs = bridgeLogs().slice().reverse()
+      .sort((a, b) => Number(b.state === "bad") - Number(a.state === "bad"));
     box.querySelector("[data-onenotes-log-count]").textContent = String(logs.length);
     box.querySelector("[data-onenotes-log-panel-count]").textContent = `${logs.length} işlem`;
     const list = box.querySelector("[data-onenotes-log-list]");

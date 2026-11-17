@@ -1,16 +1,3 @@
-/* Doktor panelinden gelen "COMED kartını aç" isteğini eklentinin arka plan
-   betiğine taşır ve sonucu panele geri yollar.
-
-   Bu köprü SESSİZCE ölmemeli: panel yanıt gelmezse yalnızca bir zaman aşımı
-   bekler. İki bilinen durum var:
-
-   1) Eklenti güncellenince açık sekmelerdeki content script'ler sahipsiz
-      kalır; ``chrome.runtime`` erişimi senkron hata atar. Yakalanmazsa geri
-      bildirim hiç gitmez ve panel yedi saniye boşuna bekler. Sekmeyi
-      background.js zaten kendiliğinden yeniliyor (onInstalled); burada
-      yalnızca o kısa aralıkta panelin beklemesini önlüyoruz.
-   2) Manifest V3 arka plan betiği uykuya dalar; ilk mesaj bazen düşer.
-      Bu yüzden bir kez daha deneniyor. */
 (() => {
   const REQUEST_SOURCE = "onenotes-doctor-comed-open-v1";
   const RESULT_SOURCE = "onenotes-doctor-comed-open-result-v1";
@@ -22,14 +9,12 @@
     );
   }
 
-  /** Arka plan betiğine mesaj yollar; uykudaysa bir kez daha dener. */
   function ask(message, requestId, retry = true) {
     let settled = false;
     try {
       chrome.runtime.sendMessage(message, (response) => {
         if (settled) return;
         const lastError = chrome.runtime.lastError?.message || null;
-        // Yanıt yoksa arka plan betiği uyanamamış olabilir: bir kez yinele.
         if (!response && lastError && retry) {
           setTimeout(() => ask(message, requestId, false), 400);
           return;
@@ -43,8 +28,6 @@
         });
       });
     } catch (error) {
-      // Sahipsiz content script ("Extension context invalidated") ya da
-      // baska bir aksilik: panel bosuna beklemesin, hemen haber ver.
       settled = true;
       reply(requestId, {
         ok: false,
@@ -69,9 +52,6 @@
     );
   });
 
-  /* Panelde oturum açık doktoru eklentiye bağla: doktor eklentiye ayrıca
-     kullanıcı adı/şifre yazmasın. Uç aynı kökende olduğu için panel çerezi
-     gider; oturum yoksa 401 döner ve hiçbir şey yapılmaz. */
   async function linkExtensionToPanelDoctor() {
     if (!location.pathname.startsWith("/doctor") || location.pathname.startsWith("/doctor/login")) return;
     try {
@@ -85,16 +65,13 @@
         token: payload.access_token,
         username: payload.username,
         displayName: payload.display_name,
+        hospitalName: payload.hospital?.name || "",
+        comedWebBase: payload.hospital?.comed_web_base || "",
       }, () => void chrome.runtime.lastError);
     } catch (_) {
-      // Bağlanamazsa yan panelden elle bağlanma yolu zaten duruyor.
     }
   }
 
-
-  /* ---- Doktor panelinde de balon: eklenti ve COMED bağlantısı ----
-     Doktor panelde eklentinin çalıştığını, hangi hesapla bağlı olduğunu ve
-     COMED sekmesinin açık olup olmadığını görür. */
   const LOGO = '<svg viewBox="0 0 100 100" width="30" height="30" aria-hidden="true">'
     + '<rect x="15" y="18" width="70" height="52" rx="16" fill="#fff"/>'
     + '<path d="M27 64 L24 84 L47 68 Z" fill="#fff"/><g fill="#017e7d">'
@@ -153,7 +130,6 @@
     button.title = `${title} — ${sub}`;
     const state = `${tone}|${title}|${sub}`;
     if (state !== lastState) {
-      // Durum değişince birkaç saniye açık göster, sonra simgeye küçül.
       lastState = state;
       button.dataset.live = "1";
       clearTimeout(hideTimer);
@@ -180,7 +156,6 @@
 
   function start() {
     linkExtensionToPanelDoctor();
-    // Bağlama isteği önce gitsin, sonra durum okunsun.
     setTimeout(startBalloon, 600);
   }
 

@@ -1,6 +1,3 @@
-/* Yan panel tarayıcının mikrofon izni kutusunu açamıyor. İzin bir kez bu
-   eklenti sekmesinde alınır (aynı eklenti kökeni); sonra yan panel kaydı
-   doğrudan başlatır. Burada ses kaydedilmez, mikrofon hemen bırakılır. */
 "use strict";
 
 const statusBox = document.getElementById("mic-status");

@@ -7,7 +7,7 @@ load_dotenv(override=True)  # .env her zaman kazanır
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-APP_VERSION = os.getenv("APP_VERSION", "v4.1.3")
+APP_VERSION = os.getenv("APP_VERSION", "v4.1.4")
 
 # COMED test ortamı. Kimlik doğrulama anahtarları uygulama sunucusunda tutulmaz;
 # aktarım, kurumsal ağdaki yetkili tarayıcı köprüsü üzerinden tamamlanır.
@@ -69,6 +69,9 @@ MICROSOFT_CLIENT_ID = os.getenv("MICROSOFT_CLIENT_ID", "").strip()
 MICROSOFT_CLIENT_SECRET = os.getenv("MICROSOFT_CLIENT_SECRET", "").strip()
 # Microsoft'un geri döneceği adres bu kökten üretilir (uygulama kaydında da aynısı).
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://comed.onenotes.ai").strip().rstrip("/")
+# Oturum çerezleri yalnız HTTPS'te gönderilir; yerel geliştirmede (http) kapalı.
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true" if PUBLIC_BASE_URL.startswith("https://") else "false"
+                          ).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def label() -> str:

@@ -104,7 +104,7 @@ class BrowserStateRegressionTests(unittest.TestCase):
         self.assertIn("def _audio_response(", main_py)
         self.assertIn("Accept-Ranges", main_py)
         # Iki uc da ayni yardimciyi kullanmali ki davranis ayrismasin.
-        self.assertEqual(main_py.count("return _audio_response(request, data, mime"), 2)
+        self.assertEqual(main_py.count("return _audio_response(request, data, mime"), 3)
 
     def test_doctor_panel_does_not_restart_playing_audio(self):
         """15 saniyelik arka plan yenilemesi calan kaydi kesmemeli."""
@@ -314,7 +314,7 @@ class BrowserStateRegressionTests(unittest.TestCase):
             with self.subTest(removed=removed):
                 self.assertNotIn(removed, panel_html)
         for kept in ('id="user"', 'id="password"', 'id="connect"', 'id="logout"',
-                     'id="worklist"', 'id="recorder"', 'id="records"'):
+                     'id="worklist"', 'id="recorder"', 'id="latest"', 'id="gate-view"'):
             with self.subTest(kept=kept):
                 self.assertIn(kept, panel_html)
         self.assertIn("/api/v1/mobile/auth/login", panel_js)

@@ -1,3 +1,23 @@
+## v4.1.4 — 17 Kasım 2026 · Yeni yan panel, hastane raporları, güvenlik sıkılaştırma
+
+- Eklenti yan paneli yenilendi: COMED kapalıyken ya da COMED girişi
+  yapılmamışken yalnız yönlendirme görünür (hasta listesi/arama yok). İş listesi
+  eşitlenince ve aktarım ilerledikçe panel beklemeden yenilenir. COMED başka
+  sekmede açıksa "COMED sekmesine geç" bağlantısı çıkar.
+- Hasta kartında son görüşme en üstte: büyük "COMED'e aktar", aktarımdan sonra
+  "Sizin tamamlamanız gerekenler" (doktora bırakılan kalemler adıyla), AI
+  epikriz panelin içinde açılır. Görüşme varken yeni kayıt ikincil düğmedir.
+  COMED balonunda "Kontrol gerekli" satırları listenin en üstünde.
+- Hastane yöneticisi paneli: "Görüşmeler ve verimlilik" sekmesi — doktor başına
+  görüşme/aktarım sayısı ve yönetici raporu skor ortalamaları, görüşme listesi,
+  ses kaydı, AI epikriz, yönetici raporu, hasta özeti, görüşme metni. Servis ve
+  maliyet bilgisi yok. "COMED'i sıfırla" yalnız bizde (Yönetim Merkezi).
+- Güvenlik: hasta test kodu (000000) varsayılan KAPALI; oturum çerezleri
+  Secure; tüm yanıtlarda HSTS, CSP (frame-ancestors 'none'), X-Frame-Options,
+  nosniff, Referrer-Policy, Permissions-Policy, no-store. Herkese açık eski
+  arayüz betiğinden servis adları çıkarıldı. Mağaza paketinde iç açıklama
+  yorumları yok.
+
 ## v4.1.3 — 17 Kasım 2026 · Giriş yalnız e-postayla; kurum oturumu haftalık doğrulanır
 
 - Doktor giriş sayfası, eklenti yan paneli ve mobil uygulama ilk adımda yalnız

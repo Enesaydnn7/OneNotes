@@ -699,6 +699,69 @@ def comed_records_for_doctor(doctor_user: str, limit: int = 300) -> list[dict]:
     return output
 
 
+def records_for_hospital(hospital_id: int, limit: int = 300) -> list[dict]:
+    """Hastane yöneticisi için hastanenin doktorlarının görüşmeleri (ses ve
+    metin hariç; servis/maliyet bilgisi hiç okunmaz)."""
+    with _lock, _conn() as c:
+        rows = c.execute(
+            """SELECT k.id, k.olusturma, k.ozet, k.yonetim, k.owner_user,
+                      a.display_name AS doctor_name,
+                      CASE WHEN k.ses IS NOT NULL THEN 1 ELSE 0 END AS ses_var,
+                      (SELECT status FROM comed_transfers t
+                       WHERE t.record_id=k.id ORDER BY t.id DESC LIMIT 1) AS comed_status
+               FROM kayitlar k JOIN doctor_accounts a ON a.username=k.owner_user
+               WHERE a.hospital_id=?
+               ORDER BY k.id DESC LIMIT ?""",
+            (hospital_id, limit),
+        ).fetchall()
+    output = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["yonetim"] = json.loads(item.get("yonetim") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            item["yonetim"] = {}
+        output.append(item)
+    return output
+
+
+def record_for_hospital(kid: int, hospital_id: int) -> dict | None:
+    """Tek görüşme: yalnız bu hastanenin doktorunun kaydıysa döner."""
+    with _lock, _conn() as c:
+        row = c.execute(
+            """SELECT k.id, k.olusturma, k.transkript, k.hasta, k.doktor, k.yonetim,
+                      k.ozet, k.owner_user, a.display_name AS doctor_name,
+                      CASE WHEN k.ses IS NOT NULL THEN 1 ELSE 0 END AS ses_var,
+                      (SELECT status FROM comed_transfers t
+                       WHERE t.record_id=k.id ORDER BY t.id DESC LIMIT 1) AS comed_status
+               FROM kayitlar k JOIN doctor_accounts a ON a.username=k.owner_user
+               WHERE k.id=? AND a.hospital_id=?""",
+            (kid, hospital_id),
+        ).fetchone()
+    if not row:
+        return None
+    item = dict(row)
+    for key in ("hasta", "doktor", "yonetim"):
+        try:
+            item[key] = json.loads(item.get(key) or "{}")
+        except (TypeError, json.JSONDecodeError):
+            item[key] = {}
+    return item
+
+
+def audio_for_hospital(kid: int, hospital_id: int):
+    with _lock, _conn() as c:
+        row = c.execute(
+            """SELECT k.ses, k.ses_mime, k.ses_ad FROM kayitlar k
+               JOIN doctor_accounts a ON a.username=k.owner_user
+               WHERE k.id=? AND a.hospital_id=?""",
+            (kid, hospital_id),
+        ).fetchone()
+    if not row or not row["ses"]:
+        return None
+    return row["ses"], row["ses_mime"] or "audio/mpeg", row["ses_ad"] or f"kayit_{kid}"
+
+
 def getir_for_doctor(kid: int, doctor_user: str) -> dict | None:
     """Kaydı yalnız sahibi veya randevuyla atanmış doktor okuyabilir."""
     with _lock, _conn() as c:

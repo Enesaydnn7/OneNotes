@@ -12,10 +12,11 @@
 const SAVED_KEYS = ["apiBase", "username", "displayName", "hospitalName", "comedWebBase", "token"];
 const CARD_PATH_RE = /\/hasta-tibbi-karti\/(\d+)\/patient-clinical-card/;
 const COMED_DOMAIN = ".comed.mlpcare.com";
+const COMED_PAGES = ["https://*.comed.mlpcare.com/*"];
 const SIGNAL_THRESHOLD = 0.006;      // doktor panelindeki sessizlik eşiği
 const JOB_POLL_MS = 2500;
 const JOB_LIMIT_MS = 20 * 60 * 1000;
-const REFRESH_MS = 15000;
+const REFRESH_MS = 10000;
 const LOCK_CHECK_MS = 60000;
 const TRANSFER_POLL_MS = 3000;
 const CARD_RECHECK_MS = 5000;
@@ -24,7 +25,7 @@ const PATIENT_FIELDS = ["visit_id", "clinical_card_id", "patient_id", "patient_n
 const TRANSFER_TEXT = {
   queued: ["Sırada — kart açılınca dolar", "run"],
   filling: ["COMED kartı dolduruluyor", "run"],
-  ready_for_review: ["Kartta — kontrol edip Kaydet'e basın", "ok"],
+  ready_for_review: ["Karta yazıldı", "ok"],
   completed: ["COMED kaydı tamam", "ok"],
   failed: ["Aktarım başarısız", "bad"],
 };
@@ -32,7 +33,7 @@ const TRANSFER_TEXT = {
 const $ = (id) => document.getElementById(id);
 let saved = {};
 // İlk okumada "değişti" sayılsın diye boş başlar.
-let page = {kind: "", tabId: null, visitId: "", host: "", url: ""};
+let page = {kind: "", tabId: null, visitId: "", host: "", url: "", comed: "", comedTabId: null};
 let showList = false;          // kart açıkken doktor iş listesine döndü mü
 let data = {worklist: [], records: [], webBase: ""};
 let lock = {host: "", allowed: true, message: "", checkedAt: 0};
@@ -199,6 +200,25 @@ $("logout").addEventListener("click", async () => {
 });
 
 // ------------------------------------------------------------ açık sekme
+/* COMED'in durumu: hiçbir sekmede açık değil ("none"), açık ama giriş
+   ekranında ("auth") ya da giriş yapılmış ("ready"). Hasta listesi ve arama
+   yalnız "ready" iken görünür; öncesinde panel yalnız COMED'e yönlendirir. */
+async function comedTabs() {
+  try {
+    const tabs = await chrome.tabs.query({url: COMED_PAGES});
+    return tabs.filter((tab) => {
+      const url = parsedUrl(tab.url);
+      return url && url.protocol === "https:" && isComedHost(url.hostname);
+    });
+  } catch (_) {
+    return [];
+  }
+}
+
+function isAuthPath(url) {
+  return /\/auth\/?$/i.test(url.pathname) || /\/login\/?$/i.test(url.pathname);
+}
+
 async function readPage() {
   let tab = null;
   try {
@@ -207,14 +227,19 @@ async function readPage() {
   const url = parsedUrl(tab && tab.url);
   const comed = Boolean(url && url.protocol === "https:" && isComedHost(url.hostname));
   const match = comed ? url.pathname.match(CARD_PATH_RE) : null;
+  const tabs = await comedTabs();
+  const ready = tabs.find((t) => !isAuthPath(parsedUrl(t.url)));
   const next = {
-    kind: match ? "card" : comed ? "comed" : "none",
+    kind: match ? "card" : comed ? (isAuthPath(url) ? "auth" : "comed") : "none",
     tabId: tab ? tab.id : null,
     visitId: match ? match[1] : "",
     host: comed ? url.hostname : "",
     url: tab ? tab.url : "",
+    comed: ready ? "ready" : tabs.length ? "auth" : "none",
+    comedTabId: ready ? ready.id : (tabs[0] ? tabs[0].id : null),
   };
-  const changed = next.kind !== page.kind || next.visitId !== page.visitId || next.host !== page.host;
+  const changed = next.kind !== page.kind || next.visitId !== page.visitId
+    || next.host !== page.host || next.comed !== page.comed;
   page = next;
   if (changed) {
     showList = false;
@@ -223,8 +248,18 @@ async function readPage() {
 }
 
 chrome.tabs.onActivated.addListener(() => readPage());
-chrome.tabs.onUpdated.addListener((_id, info, tab) => {
-  if (tab.active && (info.url || info.status === "complete")) readPage();
+chrome.tabs.onUpdated.addListener((_id, info) => {
+  if (info.url || info.status === "complete") readPage();
+});
+chrome.tabs.onRemoved.addListener(() => readPage());
+
+// Köprü iş listesini eşitleyince ya da aktarım ilerleyince arka plan haber verir.
+let pushTimer = null;
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type !== "onenotes-panel-refresh" || !saved.token) return false;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(refresh, 400);
+  return false;
 });
 
 // ------------------------------------------------------------ veri
@@ -313,14 +348,29 @@ function render() {
     return;
   }
   const banner = $("banner");
-  banner.classList.toggle("hidden", lock.allowed);
   banner.className = `sp-banner bad${lock.allowed ? " hidden" : ""}`;
   banner.textContent = lock.message;
   const onCard = recBusy() || rec.state === "error" || (page.kind === "card" && !showList);
+  const gated = !onCard && page.comed !== "ready";
+  $("gate-view").classList.toggle("hidden", !gated);
   $("card-view").classList.toggle("hidden", !onCard);
-  $("list-view").classList.toggle("hidden", onCard);
+  $("list-view").classList.toggle("hidden", onCard || gated);
   if (onCard) renderCard();
+  else if (gated) renderGate();
   else renderList();
+}
+
+function renderGate() {
+  const comedUrl = data.webBase || saved.comedWebBase || "";
+  $("gate").innerHTML = page.comed === "auth"
+    ? `<div class="sp-gate-icon">🔒</div>
+       <b>COMED'e giriş yapın</b>
+       <p>COMED'e kendi kullanıcınızla girdiğinizde hastalarınız burada listelenir.</p>
+       ${page.kind === "auth" ? "" : '<button class="sp-btn primary" id="go-comed" type="button">COMED sekmesine geç</button>'}`
+    : `<div class="sp-gate-icon">🩺</div>
+       <b>COMED açık değil</b>
+       <p>COMED'i açıp giriş yaptığınızda iş listeniz buraya gelir; görüşmeyi hasta kartından kaydedersiniz.</p>
+       ${comedUrl ? '<button class="sp-btn primary" id="open-comed" type="button">COMED\'i aç</button>' : ""}`;
 }
 
 function patientSub(p) {
@@ -330,10 +380,9 @@ function patientSub(p) {
 
 function renderList() {
   const hint = $("comed-hint");
-  const comedUrl = data.webBase || saved.comedWebBase || "";
-  if (page.kind === "none") {
-    hint.innerHTML = `COMED bu sekmede açık değil. COMED'i açtığınızda iş listeniz buraya eşitlenir.
-      ${comedUrl ? '<button class="sp-btn wide" id="open-comed" type="button">COMED\'i aç</button>' : ""}`;
+  // COMED başka sekmede açıksa kocaman uyarı yerine tek bir geçiş bağlantısı.
+  if (page.kind === "none" && page.comedTabId) {
+    hint.innerHTML = '<button class="sp-link" id="go-comed" type="button">COMED sekmesine geç ›</button>';
     hint.classList.remove("hidden");
   } else {
     hint.classList.add("hidden");
@@ -348,36 +397,124 @@ function renderList() {
       ${p.record_count ? `<span class="sp-count" title="Görüşme kaydı">${p.record_count}</span>` : ""}
     </button>`).join("")
     : `<div class="sp-empty">${q ? "Aramaya uyan hasta yok."
-      : "İş listeniz boş. COMED iş listesini açtığınızda hastalarınız buraya düşer."}</div>`;
+      : "İş listeniz boş. COMED'de İş Listesi'ni açın; hastalarınız birkaç saniyede buraya gelir."}</div>`;
 }
 
 function renderCard() {
   const p = shownPatient() || {};
   $("back").classList.toggle("hidden", recBusy());
-  $("patient").innerHTML = `<b>${esc(p.patient_name || "COMED hastası")}</b><small>${patientSub(p)}</small>`;
-  renderRecorder();
+  $("patient").innerHTML = `<span class="sp-avatar big">${esc(initials(p.patient_name))}</span>
+    <span class="sp-row-main"><b>${esc(p.patient_name || "COMED hastası")}</b><small>${patientSub(p)}</small></span>`;
   const samePatient = String(p.visit_id || "") === page.visitId;
   const records = samePatient ? data.records : [];
-  $("records").innerHTML = !samePatient
-    ? '<div class="sp-empty">Kayıt bitince bu hastanın görüşmeleri burada görünür.</div>'
-    : records.length ? records.map(renderRecord).join("")
-      : '<div class="sp-empty">Bu hasta için henüz görüşme yok. Kaydı başlatın; analiz bitince burada görünür.</div>';
+  // Son görüşme en üstte; kayıt düğmesi görüşme varsa ikincil olur.
+  $("latest").innerHTML = records.length && !recBusy() ? renderLatest(records[0]) : "";
+  renderRecorder(records.length > 0);
+  $("older").innerHTML = records.length > 1
+    ? `<h3 class="sp-sub">Önceki görüşmeler</h3><div class="sp-records">${records.slice(1).map(renderRecord).join("")}</div>`
+    : "";
+}
+
+function transferInfo(t) {
+  if (!t) return {label: "COMED'e aktarılmadı", tone: "", running: false};
+  if (t.stale) return {label: "Aktarım takıldı", tone: "bad", running: false};
+  const [label, tone] = TRANSFER_TEXT[t.status] || ["", ""];
+  return {label, tone, running: ["queued", "filling"].includes(t.status)};
+}
+
+function renderReview(t) {
+  if (!t || !["ready_for_review", "completed", "failed"].includes(t.status)) return "";
+  const review = t.review || [];
+  const written = t.written ? `<p class="sp-ok-line">✓ ${t.written} alan karta yazıldı. Kontrol edip Kaydet'e siz basın.</p>` : "";
+  if (!review.length) return written;
+  return `${written}<div class="sp-review">
+    <b>Sizin tamamlamanız gerekenler (${review.length})</b>
+    <ul>${review.map((r) => `<li><span>${esc(r.section)}: ${esc(r.item)}</span>
+      ${r.detail ? `<small>${esc(r.detail)}</small>` : ""}</li>`).join("")}</ul>
+  </div>`;
+}
+
+function renderLatest(r) {
+  const t = r.transfer;
+  const info = transferInfo(t);
+  const action = info.running
+    ? '<button class="sp-btn big" type="button" disabled><span class="sp-spin"></span>COMED\'e yazılıyor…</button>'
+    : t && !t.stale && t.status !== "failed"
+      ? `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>Yeniden aktar</button>`
+      : `<button class="sp-btn big primary" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
+          ${t ? "Yeniden aktar" : "COMED'e aktar"}</button>`;
+  const open = epikrizOpen.has(r.id);
+  return `<div class="sp-latest" id="record-${r.id}">
+    <div class="sp-record-head"><span class="sp-kicker">Son görüşme · ${esc(fmtTime(r.olusturma))}</span>
+      <span class="sp-chip ${info.tone}">${esc(info.label)}</span></div>
+    ${r.ozet ? `<p class="sp-summary">${esc(r.ozet)}</p>` : ""}
+    ${t && t.status === "failed" && t.error ? `<p class="sp-error">${esc(t.error)}</p>` : ""}
+    ${action}
+    ${renderReview(t)}
+    <div class="sp-latest-links">
+      <button class="sp-link" type="button" data-epikriz="${r.id}">${open ? "Epikrizi gizle ▴" : "AI epikrizi göster ▾"}</button>
+      <button class="sp-link muted" type="button" data-open-panel="${r.id}">Panelde aç</button>
+    </div>
+    <div class="sp-epikriz${open ? "" : " hidden"}" id="epikriz-${r.id}">${open ? epikrizHTML(r.id) : ""}</div>
+  </div>`;
 }
 
 function renderRecord(r) {
   const t = r.transfer;
-  const running = t && ["queued", "filling"].includes(t.status) && !t.stale;
-  const [label, tone] = t ? (t.stale ? ["Aktarım takıldı", "bad"] : TRANSFER_TEXT[t.status] || ["", ""]) : ["Aktarılmadı", ""];
-  const button = running
-    ? '<button class="sp-btn small" type="button" disabled>COMED\'e yazılıyor…</button>'
-    : `<button class="sp-btn small${t ? "" : " primary"}" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
-        ${t ? "Yeniden aktar" : "COMED'e aktar"}</button>`;
+  const info = transferInfo(t);
   return `<div class="sp-record" id="record-${r.id}">
-    <div class="sp-record-head"><small>${esc(fmtTime(r.olusturma))}</small><span class="sp-chip ${tone}">${esc(label)}</span></div>
+    <div class="sp-record-head"><small>${esc(fmtTime(r.olusturma))}</small><span class="sp-chip ${info.tone}">${esc(info.label)}</span></div>
     ${r.ozet ? `<p>${esc(r.ozet)}</p>` : ""}
-    <div class="sp-record-actions">${button}
-      <button class="sp-btn small" type="button" data-open-panel="${r.id}">Raporu panelde aç</button></div>
+    <div class="sp-record-actions">
+      ${info.running ? "" : `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
+        ${t ? "Yeniden aktar" : "COMED'e aktar"}</button>`}
+      <button class="sp-btn small" type="button" data-open-panel="${r.id}">Panelde aç</button></div>
   </div>`;
+}
+
+// ------------------------------------------------------------ AI epikriz
+const epikrizOpen = new Set();
+const epikrizCache = new Map();
+
+function missing(value) {
+  const text = String(value == null ? "" : value).trim().toLocaleLowerCase("tr-TR");
+  return !text || ["belirtilmedi", "yok", "-", "—", "null"].includes(text);
+}
+
+function epikrizHTML(id) {
+  const entry = epikrizCache.get(id);
+  if (!entry) return '<div class="sp-empty small">Epikriz yükleniyor…</div>';
+  if (entry.error) return `<p class="sp-error">${esc(entry.error)}</p>`;
+  const e = entry.epikriz || {};
+  const icd = (e.icd || []).map((c) => c && c.kod).filter(Boolean).join(", ");
+  const list = (items) => (items || []).filter((x) => !missing(x));
+  const kontrol = e.kontrol || {};
+  const rows = [
+    ["Şikayet", e.sikayet], ["Başlangıç", e.baslangic], ["Öykü", e.oyku], ["Fizik muayene", e.fizikMuayene],
+    ["Ön tanı", missing(e.onTani) ? "" : `${e.onTani}${icd && missing(e.kesinTani) ? ` (ICD-10: ${icd})` : ""}`],
+    ["Kesin tanı", missing(e.kesinTani) ? "" : `${e.kesinTani}${icd ? ` (ICD-10: ${icd})` : ""}`],
+    ["Tetkik", list(e.lab).join("; ")], ["Tedavi", list(e.tedavi).join("; ")], ["Plan", e.plan],
+    ["Kontrol", [kontrol.zaman, kontrol.not].filter((x) => !missing(x)).join(" · ")],
+  ].filter(([, value]) => !missing(value));
+  if (!rows.length) return '<div class="sp-empty small">Bu görüşmede epikriz bilgisi çıkmadı.</div>';
+  return rows.map(([label, value]) => `<div class="sp-ep-row"><span>${label}</span><p>${esc(value)}</p></div>`).join("");
+}
+
+async function toggleEpikriz(id) {
+  if (epikrizOpen.has(id)) {
+    epikrizOpen.delete(id);
+    return render();
+  }
+  epikrizOpen.add(id);
+  render();
+  if (!epikrizCache.has(id) || epikrizCache.get(id).error) {
+    try {
+      epikrizCache.set(id, await api(`/api/v1/mobile/comed/records/${encodeURIComponent(id)}/epikriz`));
+    } catch (error) {
+      epikrizCache.set(id, {error: error.message});
+    }
+    render();
+  }
 }
 
 // ------------------------------------------------------------ kayıt
@@ -390,13 +527,20 @@ function recClock() {
   return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-function renderRecorder() {
+function renderRecorder(hasRecords = false) {
   const box = $("recorder");
+  box.classList.toggle("quiet", rec.state === "idle" && hasRecords);
   if (rec.state === "idle" && currentPatient().notInList) {
     box.innerHTML = `<div class="sp-rec-title"><span class="dot"></span>Görüşme kaydı</div>
       <p class="sp-note">Bu hasta COMED iş listenizde görünmüyor. Kendi hastanızsa birkaç saniye içinde listeye
         eklenir; başka doktorun hastasına buradan kayıt alınmaz.</p>
       <button class="sp-btn rec wide" type="button" disabled>● Kaydı başlat</button>`;
+    return;
+  }
+  if (rec.state === "idle" && hasRecords) {
+    // Görüşme zaten kaydedildiyse yeni kayıt ikincil bir düğmedir.
+    box.innerHTML = `<button class="sp-btn wide ghost-rec" type="button" data-rec="start"
+      ${lock.allowed && page.kind === "card" ? "" : "disabled"}>● Yeni görüşme kaydı</button>`;
     return;
   }
   if (rec.state === "idle") {
@@ -651,6 +795,8 @@ async function recProcess() {
     recSet("idle", {patient: null, blob: null, transcription: null, progress: ""});
     toast("Görüşme analiz edildi. Kontrol edip COMED'e aktarabilirsiniz.");
     await refresh();
+    // Analiz biter bitmez epikriz açık gelir: doktor raporu panelden okur.
+    if (!epikrizOpen.has(Number(result.kayit_id))) await toggleEpikriz(Number(result.kayit_id));
     const card = $(`record-${result.kayit_id}`);
     if (card) card.scrollIntoView({behavior: "smooth", block: "center"});
   } catch (error) {
@@ -728,6 +874,11 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (target.dataset.transfer) return transfer(target.dataset.transfer, target);
+  if (target.dataset.epikriz) return toggleEpikriz(Number(target.dataset.epikriz));
+  if (target.id === "go-comed") {
+    if (page.comedTabId) chrome.tabs.update(page.comedTabId, {active: true}).catch(() => {});
+    return;
+  }
   if (target.dataset.openPanel) {
     chrome.tabs.create({url: `${apiBase()}/doctor`});
     return;

@@ -85,6 +85,8 @@
         token: payload.access_token,
         username: payload.username,
         displayName: payload.display_name,
+        hospitalName: payload.hospital?.name || "",
+        comedWebBase: payload.hospital?.comed_web_base || "",
       }, () => void chrome.runtime.lastError);
     } catch (_) {
       // Bağlanamazsa yan panelden elle bağlanma yolu zaten duruyor.

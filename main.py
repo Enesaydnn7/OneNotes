@@ -54,6 +54,45 @@ app = FastAPI(
     openapi_url="/openapi.json" if _DEV else None,
 )
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+# Her yanıta güvenlik başlıkları: sayfa başka sitede çerçevelenemez (tıklama
+# kaçırma), tarayıcı yalnız HTTPS kullanır, içerik türü tahmin edilmez, sayfa
+# yalnız kendi sunucumuzdan ve izinli CDN'lerden kod/stil yükler.
+_CSP = "; ".join((
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
+    "font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self' https://login.microsoftonline.com",
+))
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), geolocation=(), payment=(), microphone=(self)",
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for key, value in _SECURITY_HEADERS.items():
+        response.headers.setdefault(key, value)
+    if config.COOKIE_SECURE:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if response.headers.get("content-type", "").startswith("text/html"):
+        response.headers.setdefault("Content-Security-Policy", _CSP)
+    # Oturumlu sayfa ve API yanıtları ara belleklerde/paylaşılan önbellekte kalmasın.
+    if not request.url.path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 templates = Jinja2Templates(directory="templates")
 
 db.init()
@@ -996,10 +1035,42 @@ async def mobile_comed_panel(
             transfer = db.comed_transfer_latest_for_record(record["id"]) or {}
             visit_records.append({
                 **record,
-                "transfer": {key: transfer.get(key) for key in ("id", "status", "stale", "error")}
-                if transfer else None,
+                "transfer": _panel_transfer(transfer) if transfer else None,
             })
     return {"worklist": worklist, "records": visit_records, "web_base_url": base}
+
+
+def _panel_transfer(transfer: dict) -> dict:
+    """Yan panel için aktarım özeti: doktora bırakılan ve hata veren kalemler
+    adıyla döner ki doktor kartta neyi tamamlayacağını panelde görsün."""
+    report = ((transfer.get("debug") or {}).get("report") or {})
+    review = [
+        {"section": str(item.get("section") or ""), "item": str(item.get("item") or ""),
+         "detail": str(item.get("detail") or "")[:200], "status": item.get("status")}
+        for item in report.get("items") or []
+        if isinstance(item, dict) and item.get("status") in {"atlandı", "hata"}
+    ][:20]
+    done = sum(1 for item in report.get("items") or []
+               if isinstance(item, dict) and item.get("status") in {"eklendi", "oluşturuldu", "güncellendi"})
+    return {
+        **{key: transfer.get(key) for key in ("id", "status", "stale", "error")},
+        "written": done,
+        "review": review,
+    }
+
+
+@app.get("/api/v1/mobile/comed/records/{record_id}/epikriz")
+async def mobile_comed_record_epikriz(record_id: int, user: dict = Depends(mobile_doctor)):
+    """Yan panelde gösterilen AI epikriz. Yalnız kaydın doktoru okur; hasta özeti,
+    yönetici raporu ve görüşme metni bu uçtan dönmez."""
+    record = db.getir_for_doctor(record_id, user["user"])
+    if not record:
+        raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
+    epikriz = (record.get("doktor") or {}).get("epikriz") or {}
+    keys = ("gorusmeTarihi", "sikayet", "oyku", "fizikMuayene", "baslangic", "agriSkoru",
+            "onTani", "kesinTani", "icd", "tedavi", "lab", "plan", "kontrol", "ozgecmis", "soygecmis")
+    return {"id": record["id"], "olusturma": record.get("olusturma"),
+            "epikriz": {key: epikriz.get(key) for key in keys if key in epikriz}}
 
 
 @app.get("/api/v1/mobile/comed/worklist/missing-identity")
@@ -1387,6 +1458,7 @@ def _doctor_session_response(username: str, target: str = "/doctor", remember: b
         max_age=auth.REMEMBER_MAX_AGE if remember else auth.MAX_AGE,
         httponly=True,
         samesite="lax",
+        secure=config.COOKIE_SECURE,
     )
     return response
 
@@ -1577,6 +1649,7 @@ async def doctor_extension_token(request: Request):
         "access_token": auth.api_token_uret(user, "doctor"),
         "username": user,
         "display_name": auth.kullanici_adi(user, "doctor"),
+        "hospital": _doctor_hospital_public(user),
     }
 
 
@@ -1738,6 +1811,16 @@ async def doctor_audio(kid: int, request: Request):
     return _audio_response(request, data, mime, name)
 
 
+@app.api_route("/hastane/api/records/{kid}/audio", methods=["GET", "HEAD"])
+async def hospital_record_audio(kid: int, request: Request,
+                                session: dict = Depends(console.hospital_manager)):
+    got = db.audio_for_hospital(kid, session["hospital_id"])
+    if not got:
+        raise HTTPException(status_code=404, detail="Bu kayıtta ses yok")
+    data, mime, name = got
+    return _audio_response(request, data, mime, name)
+
+
 @app.get("/doctor/pdf/{kid}")
 async def doctor_pdf(kid: int, request: Request):
     return await doctor_pdf_report(kid, "doktor", request)
@@ -1783,7 +1866,7 @@ async def admin_login(request: Request, user: str = Form(""), password: str = Fo
             request, "login.html", {"hata": hata}, status_code=401)
     resp = RedirectResponse("/admin", status_code=303)
     resp.set_cookie(auth.COOKIE, auth.token_uret(user, "admin"), max_age=auth.MAX_AGE,
-                    httponly=True, samesite="lax")
+                    httponly=True, samesite="lax", secure=config.COOKIE_SECURE)
     return resp
 
 

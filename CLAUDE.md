@@ -73,7 +73,14 @@ balon ne eklendiğini satır satır yazar. Ayrıntı: `docs/COMED_API_MAP.md`.
 - Canlıda (DATABASE_URL varken) `ADMIN_PASS` varsayılansa yönetici girişi reddedilir.
   Sunucudaki şifre: `ssh enes@213.250.146.158 "sudo grep ADMIN_ /opt/onenotes/app/.env"`.
 
+### Hastane yöneticisi (/hastane)
+İzler: doktorlar, etkinlik, "Görüşmeler ve verimlilik" (`/hastane/api/records`, ses, AI epikriz,
+yönetici raporu; servis/maliyet yok). COMED kimliğini sıfırlama yalnız Yönetim Merkezi'nde.
+
 ### Dış yüzey
+Güvenlik başlıkları `main.security_headers` (CSP, HSTS, DENY, nosniff); oturum çerezleri
+`config.COOKIE_SECURE` (https'te açık). Hasta test kodu 000000 varsayılan kapalı
+(`PATIENT_TEST_OTP_ENABLED`). Mağaza paketi `build_extension.strip_comments` ile yorumsuz.
 Doktor/mobil yanıtlarında yapay zekâ servisi/token/maliyet YOK (`_without_vendor`).
 `/health` dışarıya yalnız durum+sürüm; `/docs` `/openapi.json` canlıda kapalı;
 `/analyze* /transcribe /pdf /legacy` yalnız yönetici. `/` = tanıtım sayfası.

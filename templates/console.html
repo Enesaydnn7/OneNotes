@@ -61,6 +61,9 @@
       {% if admin %}
       <button class="c-tab" data-tab="managers" role="tab"><i class="bi bi-person-gear"></i> Hastane yöneticileri</button>
       {% endif %}
+      {% if not admin %}
+      <button class="c-tab" data-tab="reports" role="tab"><i class="bi bi-clipboard2-data"></i> Görüşmeler ve verimlilik</button>
+      {% endif %}
       <button class="c-tab" data-tab="activity" role="tab"><i class="bi bi-activity"></i> Etkinlik</button>
       <span class="c-refresh"><small id="c-updated"></small>
         <button class="mini-btn" id="c-refresh" type="button"><i class="bi bi-arrow-clockwise"></i> Yenile</button></span>
@@ -215,6 +218,31 @@
     </section>
     {% endif %}
 
+    {% if not admin %}
+    <!-- GÖRÜŞMELER VE VERİMLİLİK (hastane yöneticisi): ses, AI epikriz, yönetici raporu -->
+    <section class="c-pane hidden" id="pane-reports">
+      <h3 class="c-h3"><i class="bi bi-speedometer2"></i> Doktor verimliliği <small>(yönetici raporundaki skorların ortalaması, 0-100)</small></h3>
+      <div class="c-table-wrap">
+        <table class="c-table">
+          <thead><tr><th>Doktor</th><th>Görüşme</th><th>Bu ay</th><th>COMED aktarımı</th><th>Genel</th>
+            <th>Empati</th><th>Netlik</th><th>Dinleme</th><th>Verimlilik</th><th>Dikkat</th></tr></thead>
+          <tbody id="r-doctors"><tr><td colspan="10" class="c-empty">Yükleniyor…</td></tr></tbody>
+        </table>
+      </div>
+      <h3 class="c-h3"><i class="bi bi-mic"></i> Görüşmeler</h3>
+      <div class="admin-tools">
+        <input id="r-q" class="c-search" type="search" placeholder="Özet veya doktor ara…">
+        <select id="r-doctor" class="c-select"><option value="">Tüm doktorlar</option></select>
+      </div>
+      <div class="c-table-wrap">
+        <table class="c-table">
+          <thead><tr><th>Tarih</th><th>Doktor</th><th>Özet</th><th>Skor</th><th>Ses</th><th>COMED</th><th></th></tr></thead>
+          <tbody id="r-body"><tr><td colspan="7" class="c-empty">Yükleniyor…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
     <!-- ETKİNLİK -->
     <section class="c-pane hidden" id="pane-activity">
       <div class="admin-tools">
@@ -254,6 +282,7 @@
   </div>
 
   <div class="c-toast hidden" id="toast" role="status"></div>
+  {% if not admin %}<script src="/static/report_view.js?v={{ version }}"></script>{% endif %}
   <script src="/static/console.js?v={{ version }}"></script>
 </body>
 </html>
