@@ -320,10 +320,11 @@ class SsoLoginTests(unittest.TestCase):
     def test_password_form_points_microsoft_accounts_to_the_button(self):
         hid = self.hospital()
         self.doctor(hid)
-        for path, body in (("/doctor/login", {"user": "enes.aydin1@mlpcare.com", "password": "x"}),):
-            response = self.client().post(path, data=body, follow_redirects=False)
-            self.assertEqual(response.status_code, 401)
-            self.assertIn("Kurum hesabıyla giriş", response.text)
+        # Web formu kurum e-postasını şifre sormadan Microsoft'a gönderir.
+        response = self.client().post("/doctor/login", data={"user": "enes.aydin1@mlpcare.com", "password": "x"},
+                                      follow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertTrue(response.headers["location"].startswith("/auth/microsoft/start"))
         api = self.client().post("/api/v1/mobile/auth/login", json={
             "username": "enes.aydin1@mlpcare.com", "password": auth.SSO_PASSWORD_HASH})
         self.assertEqual(api.status_code, 401)
@@ -401,7 +402,7 @@ class SsoLoginTests(unittest.TestCase):
         self.ms.claims = self.claims(query["nonce"][0])
         done = browser.get(f"/auth/microsoft/callback?code=k&state={query['state'][0]}", follow_redirects=False)
         self.assertEqual(done.status_code, 200)
-        self.assertIn("uygulamasına geri dönün", done.text)
+        self.assertIn("onenotes://giris-tamam", done.text)  # uygulamaya dönüş
         self.assertIsNone(self.session_user(done))  # tarayıcıda oturum açılmaz
         self.assertEqual(collect("baska-dogrulayici-0123456789-0123456789").status_code, 403)
         ok = collect()
@@ -410,3 +411,20 @@ class SsoLoginTests(unittest.TestCase):
         info = auth.api_token_bilgisi(ok.json()["access_token"])
         self.assertEqual((info["user"], info["role"]), ("enes.aydin1@mlpcare.com", "doctor"))
         self.assertEqual(collect().status_code, 202)  # tek kullanımlık
+
+    def test_corporate_email_goes_to_microsoft_without_a_password(self):
+        self.hospital()
+        methods = {u: self.client().get(f"/api/v1/mobile/auth/method?username={u}").json()["method"]
+                   for u in ("Enes.Aydin1@MLPCARE.com", "baska@ornek.com", "enes.aydin1", "")}
+        self.assertEqual(methods, {"Enes.Aydin1@MLPCARE.com": "microsoft", "baska@ornek.com": "password",
+                                   "enes.aydin1": "password", "": "password"})
+        # Doktor giriş formu: kurum e-postası yazılınca şifre sorulmadan Microsoft'a gider.
+        response = self.client().post("/doctor/login", data={"user": "enes.aydin1@mlpcare.com", "password": ""},
+                                      follow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["location"], "/auth/microsoft/start?hint=enes.aydin1%40mlpcare.com")
+        empty = self.client().post("/doctor/login", data={"user": "kaya", "password": ""})
+        self.assertEqual(empty.status_code, 400)
+        with patch.object(config, "MICROSOFT_CLIENT_ID", ""):
+            self.assertEqual(self.client().get("/api/v1/mobile/auth/method?username=a@mlpcare.com").json()["method"],
+                             "password")

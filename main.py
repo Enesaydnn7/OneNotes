@@ -1435,14 +1435,21 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
         db.sso_mobile_put(app_request["id"], app_request["challenge"], account["username"])
         response = templates.TemplateResponse(
             request, "doctor_login.html",
-            {"hata": None, "bilgi": "Giriş tamamlandı. OneNotes uygulamasına geri dönün.",
-             "version": config.APP_VERSION, "sso": False, "yalniz_bilgi": True})
+            {"hata": None, "bilgi": "Giriş tamamlandı. OneNotes uygulamasına dönülüyor…",
+             "version": config.APP_VERSION, "sso": False, "yalniz_bilgi": True,
+             "uygulamaya_don": "onenotes://giris-tamam"})
     else:
         _note_login(account["username"], "web-kurum")
         response = _doctor_session_response(account["username"], login_state.get("next") or "/doctor",
                                             remember=True)
     response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
     return response
+
+
+@app.get("/api/v1/mobile/auth/method")
+async def mobile_login_method(username: str = Query(default="", max_length=200)):
+    """Giriş ekranı: bu kullanıcı adı Microsoft'a mı yönlendirilir, şifre mi sorulur?"""
+    return {"method": auth.giris_yontemi(username)}
 
 
 class MobileSsoCollectIn(BaseModel):
@@ -1495,6 +1502,11 @@ async def doctor_login(
     password: str = Form(""),
     remember: str = Form(""),
 ):
+    # Kurum e-postası (örn. @mlpcare.com) yazıldıysa şifre sorulmaz, Microsoft açılır.
+    if auth.giris_yontemi(user) == "microsoft":
+        return RedirectResponse(f"/auth/microsoft/start?hint={quote(user.strip())}", status_code=303)
+    if not password:
+        return _doctor_login_page(request, "Şifrenizi girin.", 400)
     account, problem = auth.doktor_girisi(user, password)
     if not account:
         return _doctor_login_page(

@@ -1703,6 +1703,15 @@ def sso_hospitals(tenant_id: str) -> list[dict]:
     return [_hospital_dict(row) for row in rows]
 
 
+def sso_domain_active(domain: str) -> bool:
+    """Bu e-posta alan adı Microsoft kurum girişi açık bir hastaneye ait mi?"""
+    with _lock, _conn() as c:
+        return c.execute(
+            "SELECT 1 FROM hospitals WHERE login_mode='microsoft' AND active=1 "
+            "AND LOWER(sso_domain)=LOWER(?) LIMIT 1", (domain or "",),
+        ).fetchone() is not None
+
+
 SSO_MOBILE_TTL = 300
 
 

@@ -72,9 +72,10 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   var _selectedRole = 'doctor';
   PatientOtpChallenge? _challenge;
   String? _error;
-  // Kurum hesabıyla giriş (Microsoft): yalnız gerçek sunucu istemcisinde ve
-  // sunucu açık dediğinde görünür.
-  var _kurumAcik = false;
+  // Kurum hesabıyla giriş (Microsoft), RAI Health'teki gibi: doktor önce
+  // kullanıcı adını/e-postasını yazar; kurum e-postasıysa Microsoft uygulama
+  // içinde açılır, değilse şifre sorulur. Sahte istemcide (testler) doğrudan şifre.
+  var _parolaGerekli = false;
   KurumGirisi? _kurum;
   Timer? _kurumTimer;
   DateTime? _kurumBitis;
@@ -88,12 +89,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final base = _baseUrl;
-    if (base != null) {
-      KurumGirisi(base).acik().then((acik) {
-        if (mounted && acik) setState(() => _kurumAcik = true);
-      });
-    }
+    _parolaGerekli = _baseUrl == null;
   }
 
   @override
@@ -102,7 +98,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && _kurum != null) _kurumKontrol();
   }
 
-  Future<void> _kurumGirisi() async {
+  Future<void> _kurumGirisi(String hint) async {
     final base = _baseUrl;
     if (base == null) return;
     final kurum = KurumGirisi(base);
@@ -111,7 +107,8 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       _kurum = kurum;
       _kurumBitis = DateTime.now().add(const Duration(minutes: 5));
     });
-    final acildi = await launchUrl(kurum.girisAdresi(), mode: LaunchMode.externalApplication);
+    // Microsoft sayfası uygulamanın içinde açılır (Android Custom Tab / iOS Safari görünümü).
+    final acildi = await launchUrl(kurum.girisAdresi(hint), mode: LaunchMode.inAppBrowserView);
     if (!acildi) {
       _kurumBirak('Tarayıcı açılamadı.');
       return;
@@ -131,6 +128,11 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       final session = await kurum.sonucuAl();
       if (session == null || _kurum != kurum) return;
       _kurumBirak(null);
+      try {
+        await closeInAppWebView();
+      } catch (_) {
+        // Tarayıcı görünümü zaten kapandıysa sorun değil.
+      }
       widget.onLoggedIn(session);
     } on ApiException catch (error) {
       _kurumBirak(error.message);
@@ -195,6 +197,14 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
             _otp.text.trim(),
           );
           widget.onLoggedIn(session);
+        }
+      } else if (!_parolaGerekli) {
+        // Önce nasıl gireceğine bak: kurum e-postası mı, OneNotes şifresi mi?
+        final kurum = KurumGirisi(_baseUrl!);
+        if (await kurum.yontem(_username.text.trim()) == 'microsoft') {
+          await _kurumGirisi(_username.text.trim());
+        } else if (mounted) {
+          setState(() => _parolaGerekli = true);
         }
       } else {
         final session = await widget.api.login(
@@ -277,48 +287,36 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                           showSelectedIcon: false,
                         ),
                         const SizedBox(height: 22),
-                        if (!patient && _kurumAcik) ...[
-                          if (_kurum == null)
-                            OutlinedButton.icon(
-                              key: const Key('kurumLoginButton'),
-                              onPressed: _busy ? null : _kurumGirisi,
-                              icon: const Icon(Icons.business_outlined),
-                              label: const Text('Kurum hesabıyla giriş (Microsoft)'),
-                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-                            )
-                          else ...[
-                            const Text(
-                              'Açılan tarayıcıda kurum hesabınızla girin.\nGiriş bitince bu ekrana dönün; kendiliğinden devam eder.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Color(0xFF60777D), height: 1.45),
-                            ),
-                            const SizedBox(height: 8),
-                            const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))),
-                            TextButton(onPressed: () => _kurumBirak(null), child: const Text('Vazgeç')),
-                          ],
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 14),
-                            child: Row(children: [
-                              Expanded(child: Divider()),
-                              Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 10),
-                                child: Text('ya da OneNotes kullanıcı adıyla', style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
-                              ),
-                              Expanded(child: Divider()),
-                            ]),
+                        if (!patient && _kurum != null) ...[
+                          const Text(
+                            'Microsoft sayfasında kurum hesabınızla girin.\nGiriş bitince kendiliğinden devam eder.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFF60777D), height: 1.45),
                           ),
+                          const SizedBox(height: 8),
+                          const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))),
+                          TextButton(onPressed: () => _kurumBirak(null), child: const Text('Vazgeç')),
+                          const SizedBox(height: 8),
                         ],
                         if (!patient) ...[
                           TextFormField(
                             key: const Key('usernameField'),
                             controller: _username,
-                            textInputAction: TextInputAction.next,
+                            textInputAction: _parolaGerekli ? TextInputAction.next : TextInputAction.go,
+                            keyboardType: TextInputType.emailAddress,
+                            autocorrect: false,
+                            onChanged: (_) {
+                              if (_baseUrl != null && _parolaGerekli) setState(() => _parolaGerekli = false);
+                            },
+                            onFieldSubmitted: (_) => _busy || _parolaGerekli ? null : _submit(),
                             decoration: const InputDecoration(
-                              labelText: 'Doktor kullanıcı adı',
+                              labelText: 'Kullanıcı adı ya da kurum e-postası',
+                              helperText: 'Kurum e-postanızla şifre sormadan Microsoft ile girilir',
                               prefixIcon: Icon(Icons.person_outline_rounded),
                             ),
                             validator: (value) => (value ?? '').trim().isEmpty ? 'Kullanıcı adını girin.' : null,
                           ),
+                          if (_parolaGerekli) ...[
                           const SizedBox(height: 14),
                           TextFormField(
                             key: const Key('passwordField'),
@@ -335,6 +333,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                             ),
                             validator: (value) => (value ?? '').isEmpty ? 'Şifrenizi girin.' : null,
                           ),
+                          ],
                         ] else if (_challenge == null) ...[
                           TextFormField(
                             key: const Key('patientTcknField'),
@@ -414,7 +413,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                           label: Text(_busy ? 'Bağlanıyor…' : patient && _challenge == null ? 'SMS kodu gönder' : 'Giriş yap'),
                         ),
                         const SizedBox(height: 18),
-                        const Text('OneNotes · v4.1.1', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
+                        const Text('OneNotes · v4.1.2', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
                       ],
                     ),
                   ),

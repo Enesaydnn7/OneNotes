@@ -1,3 +1,14 @@
+## v4.1.2 — 17 Kasım 2026 · Tek adımlı giriş (RAI Health gibi)
+
+- Ayrı "Microsoft" düğmesi yerine: doktor kullanıcı adını ya da kurum
+  e-postasını yazıp "Giriş yap"a basar. E-posta Microsoft kurum girişi açık
+  bir hastanenin alan adındaysa (örn. @mlpcare.com) şifre sorulmaz, Microsoft
+  açılır; değilse şifre istenir. Karar yalnız alan adına göre
+  (`/api/v1/mobile/auth/method`), hesap varlığı sızmaz.
+- Mobil: Microsoft sayfası uygulama içinde açılır (Custom Tab / Safari
+  görünümü); giriş bitince `onenotes://giris-tamam` ile uygulamaya dönülür.
+- Doktor giriş sayfası ve eklenti yan paneli de aynı kuralla çalışır.
+
 ## v4.1.1 — 17 Kasım 2026 · Mobilde kurum hesabıyla giriş
 
 - Mobil uygulamada "Kurum hesabıyla giriş (Microsoft)": giriş telefonun

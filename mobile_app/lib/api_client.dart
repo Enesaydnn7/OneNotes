@@ -307,7 +307,7 @@ class ApiClient implements OneNotesApi {
         'audio_id': transcription.audioId,
         'stt_usage': transcription.usage,
         'source': 'mobile',
-        'client_version': '4.1.1',
+        'client_version': '4.1.2',
         'metadata': {
           'platform': Platform.operatingSystem,
           if (comedPatient != null) 'comed_patient': comedPatient.toJson(),
@@ -490,11 +490,26 @@ class KurumGirisi {
     }
   }
 
-  Uri girisAdresi() => Uri.parse('$baseUrl/auth/microsoft/start').replace(
+  /// 'microsoft' ya da 'password': kurum e-postasıysa şifre sorulmaz.
+  Future<String> yontem(String username) async {
+    try {
+      final response = await _client
+          .get(Uri.parse('$baseUrl/api/v1/mobile/auth/method')
+              .replace(queryParameters: {'username': username}))
+          .timeout(const Duration(seconds: 10));
+      final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+      return data['method']?.toString() == 'microsoft' ? 'microsoft' : 'password';
+    } catch (_) {
+      return 'password';
+    }
+  }
+
+  Uri girisAdresi([String hint = '']) => Uri.parse('$baseUrl/auth/microsoft/start').replace(
     queryParameters: {
       'next': '/mobile',
       'app_request': requestId,
       'app_challenge': _challenge,
+      if (hint.contains('@')) 'hint': hint,
     },
   );
 

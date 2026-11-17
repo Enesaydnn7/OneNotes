@@ -135,7 +135,19 @@ function loginStatus(text, kind = "") {
 async function login() {
   const username = $("user").value.trim();
   const password = $("password").value;
-  if (!username || !password) return loginStatus("Kullanıcı adı ve şifre gerekli.", "bad");
+  if (!username) return loginStatus("Kullanıcı adı ya da kurum e-postası gerekli.", "bad");
+  // Kurum e-postası (örn. @mlpcare.com) ise şifre sorulmaz, Microsoft açılır.
+  try {
+    const method = await fetch(`${ONENOTES_API}/api/v1/mobile/auth/method?username=${encodeURIComponent(username)}`)
+      .then((r) => r.json());
+    if (method.method === "microsoft") {
+      chrome.tabs.create({url: `${ONENOTES_API}/auth/microsoft/start?next=/doctor&hint=${encodeURIComponent(username)}`});
+      return loginStatus("Açılan sekmede kurum hesabınızla girin; bu panel kendiliğinden bağlanır.");
+    }
+  } catch (_) {
+    // Sunucuya sorulamazsa şifreli girişle devam edilir.
+  }
+  if (!password) return loginStatus("Şifrenizi girin.", "bad");
   $("connect").disabled = true;
   loginStatus("Giriş yapılıyor…");
   try {

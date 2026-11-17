@@ -310,6 +310,19 @@ SSO_ONLY_MESSAGE = ("Bu hesap kurum hesabıyla girer: \"Kurum hesabıyla giriş 
                     "düğmesini kullanın.")
 
 
+def giris_yontemi(user: str) -> str:
+    """'microsoft' ya da 'password'. Yalnız e-posta alan adına bakılır: hesap
+    olup olmadığı bu sorudan anlaşılmaz."""
+    import sso  # döngüsel içe aktarmayı önle
+    user = (user or "").strip().lower()
+    if not sso.etkin() or "@" not in user:
+        return "password"
+    try:
+        return "microsoft" if db.sso_domain_active(user.rpartition("@")[2]) else "password"
+    except Exception:  # noqa: BLE001
+        return "password"
+
+
 def kurum_hesabi_girisi(claims: dict) -> tuple[dict | None, str | None]:
     """Microsoft'un doğruladığı kimliği OneNotes doktor hesabına bağla. (hesap, hata).
 
