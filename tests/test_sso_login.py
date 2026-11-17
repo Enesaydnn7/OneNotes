@@ -428,3 +428,13 @@ class SsoLoginTests(unittest.TestCase):
         with patch.object(config, "MICROSOFT_CLIENT_ID", ""):
             self.assertEqual(self.client().get("/api/v1/mobile/auth/method?username=a@mlpcare.com").json()["method"],
                              "password")
+
+
+    def test_corporate_email_cannot_be_opened_in_a_password_branch(self):
+        self.hospital()
+        plain = self.admin.post("/admin/api/yonetim/hospitals", headers=H, json={"name": "Şifreli Şube"}).json()["id"]
+        wrong = self.doctor(plain, username="gurkan.caglioglu@mlpcare.com")
+        self.assertEqual(wrong.status_code, 400)
+        self.assertIn("kurum girişi açık şubeye", wrong.json()["detail"])
+        self.assertIsNone(db.doctor_account_get("gurkan.caglioglu@mlpcare.com"))
+        self.assertEqual(self.doctor(plain, username="kaya.test").status_code, 200)

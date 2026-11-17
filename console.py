@@ -327,6 +327,14 @@ def _create_doctor(session: dict, hospital: dict, display_name: str,
                    username: str | None = None) -> dict:
     if _is_directory(hospital):
         return _create_directory_doctor(session, hospital, display_name, username)
+    if username and auth.giris_yontemi(username) == "microsoft":
+        # Kurum e-postası şifreli şubede açılırsa girişte Microsoft'a gider, geri
+        # dönünce reddedilir: doktor hiç giremez.
+        raise HTTPException(
+            status_code=400,
+            detail=(f"'{username.strip()}' Microsoft kurum girişli bir adres; doktoru "
+                    "kurum girişi açık şubeye ekleyin (şifre üretilmez)."),
+        )
     display_name, username = _new_identity(display_name, username, "Doktor")
     password = auth.sifre_uret()
     db.doctor_account_create(username, display_name, hospital["id"], auth.sifre_hashle(password))
