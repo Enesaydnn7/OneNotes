@@ -1371,10 +1371,10 @@ async def doctor_login_page(request: Request):
     return _doctor_login_page(request, None)
 
 
-def _doctor_login_page(request: Request, hata: str | None, status_code: int = 200):
+def _doctor_login_page(request: Request, hata: str | None, status_code: int = 200, **extra):
     return templates.TemplateResponse(
         request, "doctor_login.html",
-        {"hata": hata, "version": config.APP_VERSION, "sso": sso.etkin()},
+        {"hata": hata, "version": config.APP_VERSION, "sso": sso.etkin(), **extra},
         status_code=status_code,
     )
 
@@ -1506,11 +1506,13 @@ async def doctor_login(
     if auth.giris_yontemi(user) == "microsoft":
         return RedirectResponse(f"/auth/microsoft/start?hint={quote(user.strip())}", status_code=303)
     if not password:
-        return _doctor_login_page(request, "Şifrenizi girin.", 400)
+        # Şifreli hesap: ikinci adımda şifre kutusu açılır.
+        return _doctor_login_page(request, None, 200, kullanici=user.strip(), parola_adimi=True)
     account, problem = auth.doktor_girisi(user, password)
     if not account:
         return _doctor_login_page(
-            request, problem or "Doktor kullanıcı adı veya şifresi hatalı.", 401)
+            request, problem or "Doktor kullanıcı adı veya şifresi hatalı.", 401,
+            kullanici=user.strip(), parola_adimi=True)
     username = account["username"]
     _note_login(username, "web")
     # "Beni hatırla" işaretliyse oturum 12 saat yerine 30 gün yaşar; doktor

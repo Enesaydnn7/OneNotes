@@ -27,23 +27,23 @@
     <p class="login-hint">Uygulama kendiliğinden açılmazsa düğmeye basın ya da bu pencereyi kapatın.</p>
     <script>setTimeout(function () { location.href = "{{ uygulamaya_don }}"; }, 300);</script>
     {% endif %}
-    {% if sso %}
-    <a class="sso-btn" href="/auth/microsoft/start">
-      <svg viewBox="0 0 21 21" width="18" height="18" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
-      Kurum hesabıyla giriş (Microsoft)
-    </a>
-    <div class="sso-or"><span>ya da OneNotes kullanıcı adıyla</span></div>
-    {% endif %}
     {% if not yalniz_bilgi %}
+    <!-- Önce yalnız e-posta: kurum e-postasıysa sunucu Microsoft'a yönlendirir.
+         Şifre kutusu yalnız şifreli hesaplarda ikinci adımda çıkar. -->
     <form method="post" action="/doctor/login">
-      <label>Kullanıcı adı<input name="user" autocomplete="username" required autofocus></label>
-      <label>Şifre <small style="font-weight:400;color:#64748b">(kurum e-postasıyla girişte gerekmez)</small><input name="password" type="password" autocomplete="current-password"></label>
+      <label>E-posta<input name="user" type="text" inputmode="email" autocomplete="username"
+        placeholder="ad.soyad@hastane.com" value="{{ kullanici or '' }}" required {{ '' if parola_adimi else 'autofocus' }}></label>
+      {% if parola_adimi %}
+      <label>Şifre<input name="password" type="password" autocomplete="current-password" required autofocus></label>
       <label class="remember-row">
         <input type="checkbox" name="remember" value="1" checked>
         <span>Beni hatırla<small>Bu bilgisayarda 30 gün açık kalır.</small></span>
       </label>
-      <button type="submit">Doktor paneline gir</button>
-      <p class="login-hint">Hastaneniz kurumsal girişi açtıysa bilgisayarınızdaki kullanıcı adı ve şifrenizle girin.</p>
+      {% endif %}
+      <button type="submit">Giriş yap</button>
+      {% if not parola_adimi %}
+      <p class="login-hint">Kurum e-postanızla girin; hastanenizin giriş sayfasına yönlendirilirsiniz.</p>
+      {% endif %}
     </form>
     {% endif %}
     <a class="admin-link" href="/">← OneNotes ana sayfa</a>

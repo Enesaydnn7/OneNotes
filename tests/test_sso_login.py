@@ -361,14 +361,16 @@ class SsoLoginTests(unittest.TestCase):
         self.assertNotIn("sso_tenant_id", own)
 
     def test_login_page_health_and_consent_page(self):
+        # İlk ekranda yalnız e-posta: ayrı Microsoft düğmesi ve şifre kutusu yok.
         page = self.client().get("/doctor/login")
-        self.assertIn("/auth/microsoft/start", page.text)
+        self.assertIn('name="user"', page.text)
+        self.assertNotIn('name="password"', page.text)
+        self.assertNotIn("/auth/microsoft/start", page.text)
         self.assertEqual(self.client().get("/api/v1/mobile/health").json()["sso"], ["microsoft"])
         done = self.client().get(f"/auth/microsoft/consent?admin_consent=True&tenant={TENANT}")
         self.assertEqual(done.status_code, 200)
         self.assertIn("Onay verildi", done.text)
         with patch.object(config, "MICROSOFT_CLIENT_ID", ""):
-            self.assertNotIn("/auth/microsoft/start", self.client().get("/doctor/login").text)
             self.assertEqual(self.client().get("/api/v1/mobile/health").json()["sso"], [])
             self.assertEqual(self.client().get("/auth/microsoft/start", follow_redirects=False).status_code, 400)
 
@@ -423,8 +425,11 @@ class SsoLoginTests(unittest.TestCase):
                                       follow_redirects=False)
         self.assertEqual(response.status_code, 303)
         self.assertEqual(response.headers["location"], "/auth/microsoft/start?hint=enes.aydin1%40mlpcare.com")
-        empty = self.client().post("/doctor/login", data={"user": "kaya", "password": ""})
-        self.assertEqual(empty.status_code, 400)
+        # Şifreli hesap: ikinci adımda şifre kutusu açılır, kullanıcı adı korunur.
+        step = self.client().post("/doctor/login", data={"user": "kaya", "password": ""})
+        self.assertEqual(step.status_code, 200)
+        self.assertIn('name="password"', step.text)
+        self.assertIn('value="kaya"', step.text)
         with patch.object(config, "MICROSOFT_CLIENT_ID", ""):
             self.assertEqual(self.client().get("/api/v1/mobile/auth/method?username=a@mlpcare.com").json()["method"],
                              "password")
