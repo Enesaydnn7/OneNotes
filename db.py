@@ -448,20 +448,38 @@ def _backfill(c):
             continue
         patient = metadata.get("comed_patient") or {}
         visit_id = str(patient.get("visit_id") or "").strip()
-        patient_no = str(record["owner_user"] or "").strip()
+        patient_no, _, hospital = str(record["owner_user"] or "").strip().partition("@h")
         if not visit_id or not patient_no:
             continue
+        scope, scope_args = _patient_scope_sql(int(hospital) if hospital.isdigit() else None)
         assignment = c.execute(
-            """SELECT synced_by FROM comed_worklist
-               WHERE patient_no=? AND visit_id=? AND COALESCE(synced_by,'')<>''
+            f"""SELECT synced_by FROM comed_worklist
+               WHERE patient_no=? AND visit_id=? AND COALESCE(synced_by,'')<>''{scope}
                ORDER BY synced_at DESC LIMIT 1""",
-            (patient_no, visit_id),
+            (patient_no, visit_id, *scope_args),
         ).fetchone()
         if assignment:
             c.execute(
                 "UPDATE kayitlar SET assigned_doctor_user=? WHERE id=?",
                 (assignment["synced_by"], record["id"]),
             )
+    # v4.1.10: hasta oturumu hastaneye bağlı ("476644@h2"). Daha önce yalnız
+    # hasta numarasıyla kaydedilen hasta kayıtları doktorunun hastanesine taşınır;
+    # yoksa iki hastanenin aynı numaralı hastaları birbirinin kaydını görürdü.
+    scoped = c.execute(
+        """SELECT k.id, k.owner_user, k.metadata, a.hospital_id FROM kayitlar k
+           JOIN doctor_accounts a ON a.username = k.assigned_doctor_user
+           WHERE a.hospital_id IS NOT NULL AND COALESCE(k.owner_user,'')<>''
+             AND k.owner_user NOT LIKE '%@h%'"""
+    ).fetchall()
+    for record in scoped:
+        try:
+            metadata = json.loads(record["metadata"] or "{}") or {}
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if metadata.get("api_role") == "patient":
+            c.execute("UPDATE kayitlar SET owner_user=? WHERE id=?",
+                      (f"{record['owner_user']}@h{record['hospital_id']}", record["id"]))
 
 
 def _ensure_demo_record(c):
@@ -886,13 +904,36 @@ def comed_worklist(limit: int = 100, synced_by: str | None = None) -> list[dict]
     return [dict(row) for row in rows]
 
 
-def comed_patient_appointments(patient_no: str, limit: int = 100) -> list[dict]:
+def _patient_scope_sql(hospital_id: int | None) -> tuple[str, tuple]:
+    """Hasta numarası her hastanenin COMED'inde 1'den başlar: X Hastanesi'nin
+    1 numaralı hastası MLP'nin 1 numaralı hastasının randevusunu görmesin.
+    None: sınır yok (yalnız eski demo hasta hesapları); 0: hastanesiz doktorlar."""
+    if hospital_id is None:
+        return "", ()
+    if hospital_id:
+        return (" AND synced_by IN (SELECT username FROM doctor_accounts WHERE hospital_id=?)",
+                (int(hospital_id),))
+    return (" AND synced_by NOT IN (SELECT username FROM doctor_accounts"
+            " WHERE hospital_id IS NOT NULL)", ())
+
+
+def doctor_hospital_id(username: str) -> int:
+    """Doktorun hastanesi; hesap ya da hastane yoksa 0."""
+    with _lock, _conn() as c:
+        row = c.execute("SELECT hospital_id FROM doctor_accounts WHERE username=?",
+                        (str(username or ""),)).fetchone()
+    return int(row["hospital_id"] or 0) if row else 0
+
+
+def comed_patient_appointments(patient_no: str, limit: int = 100,
+                               hospital_id: int | None = None) -> list[dict]:
     """Bir hastanın doktor köprülerinden eşitlenmiş benzersiz randevularını getir."""
+    scope, scope_args = _patient_scope_sql(hospital_id)
     with _lock, _conn() as c:
         rows = c.execute(
-            """SELECT * FROM comed_worklist WHERE patient_no=?
+            f"""SELECT * FROM comed_worklist WHERE patient_no=?{scope}
                ORDER BY synced_at DESC, patient_name LIMIT ?""",
-            (str(patient_no), limit),
+            (str(patient_no), *scope_args, limit),
         ).fetchall()
     appointments: list[dict] = []
     seen: set[str] = set()
@@ -941,18 +982,20 @@ def comed_patient_by_number(number_hash: str) -> dict | None:
     return dict(row) if row else None
 
 
-def comed_assigned_doctor(patient_no: str, visit_id: str) -> str | None:
+def comed_assigned_doctor(patient_no: str, visit_id: str,
+                          hospital_id: int | None = None) -> str | None:
     """Hasta+randevu eşleşmesinin COMED köprüsünü açan doktor hesabını bul."""
     patient_no = str(patient_no or "").strip()
     visit_id = str(visit_id or "").strip()
     if not patient_no or not visit_id:
         return None
+    scope, scope_args = _patient_scope_sql(hospital_id)
     with _lock, _conn() as c:
         row = c.execute(
-            """SELECT synced_by FROM comed_worklist
-               WHERE patient_no=? AND visit_id=? AND COALESCE(synced_by,'')<>''
+            f"""SELECT synced_by FROM comed_worklist
+               WHERE patient_no=? AND visit_id=? AND COALESCE(synced_by,'')<>''{scope}
                ORDER BY synced_at DESC LIMIT 1""",
-            (patient_no, visit_id),
+            (patient_no, visit_id, *scope_args),
         ).fetchone()
     return str(row["synced_by"]) if row else None
 

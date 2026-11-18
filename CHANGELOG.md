@@ -1,3 +1,18 @@
+## v4.1.10 — 18 Kasım 2026 · Hasta oturumu hastaneye bağlı (iki hastane karışmaz)
+
+- Güvenlik: hasta numarası her hastanenin COMED'inde 1'den başlıyor. Hasta
+  uygulaması oturumu yalnız hasta numarasıyla açtığı için iki hastanenin aynı
+  numaralı hastaları birbirinin randevusunu, ses kaydını ve raporunu
+  görebiliyordu. Hasta oturumu artık randevuyu eşitleyen doktorun hastanesine
+  bağlı ("476644@h2"); randevular, kayıtlar ve kaydın düştüğü doktor o
+  hastaneyle sınırlı.
+- Eski hasta kayıtları açılışta doktorlarının hastanesine taşınır. Eski hasta
+  oturumları bir kez yeniden SMS ile giriş ister.
+- Test: iki COMED linki/iki hastane, aynı ziyaret ve hasta numaralarıyla sahte
+  hastalar — doktor panelleri, hastane panelleri, yanlış linkten giriş (403),
+  kapatılan site ve hasta uygulaması ayrı kalıyor.
+- Eklenti kodu değişmedi (sürüm numarası dışında).
+
 ## v4.1.9 — 18 Kasım 2026 · Eklentinin çalıştığı COMED adresleri sunucudan (Eklenti ayarları)
 
 - Yönetici menüsü üç bölüm: Ses kayıtları · Yönetim Merkezi · **Eklenti ayarları**.

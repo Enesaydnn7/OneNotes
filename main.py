@@ -469,9 +469,11 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
     assigned_doctor_user = None
     if metadata.get("api_role") == "patient":
         selected_patient = metadata.get("comed_patient") or {}
+        patient_no, hospital_id = auth.patient_scope(owner_user)
         assigned_doctor_user = db.comed_assigned_doctor(
-            owner_user,
+            patient_no,
             selected_patient.get("visit_id"),
+            hospital_id=hospital_id,
         )
     try:
         kid = db.kaydet(
@@ -778,7 +780,10 @@ async def mobile_patient_otp_start(body: PatientOtpStartIn):
             detail="Kimlik bilgileriyle eşleşen aktif COMED randevusu bulunamadı",
         )
 
-    challenge_id, otp_code, expires_in = auth.patient_otp_create(patient["patient_no"])
+    # Oturum, randevuyu eşitleyen doktorun hastanesine bağlanır.
+    challenge_id, otp_code, expires_in = auth.patient_otp_create(
+        auth.patient_user(patient["patient_no"], db.doctor_hospital_id(patient.get("synced_by")))
+    )
     sms_webhook = os.getenv("PATIENT_SMS_WEBHOOK_URL", "").strip()
     if sms_webhook:
         try:
@@ -809,18 +814,19 @@ async def mobile_patient_otp_start(body: PatientOtpStartIn):
 
 @app.post("/api/v1/mobile/auth/patient/otp/verify")
 async def mobile_patient_otp_verify(body: PatientOtpVerifyIn):
-    patient_no = auth.patient_otp_verify(body.challenge_id, body.code)
-    if not patient_no:
+    patient_user = auth.patient_otp_verify(body.challenge_id, body.code)
+    if not patient_user:
         raise HTTPException(status_code=401, detail="Doğrulama kodu hatalı veya süresi doldu")
-    appointments = db.comed_patient_appointments(patient_no, limit=1)
+    patient_no, hospital_id = auth.patient_scope(patient_user)
+    appointments = db.comed_patient_appointments(patient_no, limit=1, hospital_id=hospital_id)
     patient = appointments[0] if appointments else {}
     display_name = str(patient.get("patient_name") or "Hasta")
     return {
-        "access_token": auth.api_token_uret(patient_no, "patient"),
+        "access_token": auth.api_token_uret(patient_user, "patient"),
         "token_type": "bearer",
         "expires_in": auth.MOBILE_API_MAX_AGE,
         "user": {
-            "username": patient_no,
+            "username": patient_user,
             "role": "patient",
             "display_name": display_name,
             "patient_no": patient_no,
@@ -833,7 +839,8 @@ async def mobile_patient_otp_verify(body: PatientOtpVerifyIn):
 async def mobile_session(user: dict = Depends(mobile_auth)):
     """Uygulama açılışında saklanan mobil oturumu doğrula."""
     patient_item = (
-        (db.comed_patient_appointments(user.get("patient_no", user["user"]), limit=1) or [{}])[0]
+        (db.comed_patient_appointments(user.get("patient_no", user["user"]), limit=1,
+                                       hospital_id=user.get("hospital_id")) or [{}])[0]
         if user["role"] == "patient" else {}
     )
     return {
@@ -996,7 +1003,8 @@ async def mobile_patient_report_pdf(
 async def mobile_comed_worklist(user: dict = Depends(mobile_clinical_user)):
     """Doktorun iş listesini veya hastanın kendi eşleşen randevularını getir."""
     items = (
-        db.comed_patient_appointments(user.get("patient_no", user["user"]))
+        db.comed_patient_appointments(user.get("patient_no", user["user"]),
+                                      hospital_id=user.get("hospital_id"))
         if user["role"] == "patient"
         else db.comed_worklist(synced_by=user["user"])
     )

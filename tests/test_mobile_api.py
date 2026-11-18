@@ -139,7 +139,7 @@ class MobileApiTests(unittest.TestCase):
             "/hasta-tibbi-karti/22207357/patient-clinical-card/",
             items[0]["clinical_card_url"],
         )
-        patient_appointments.assert_called_once_with("476644")
+        patient_appointments.assert_called_once_with("476644", hospital_id=None)
 
     def test_worklist_sync_hashes_identity_and_drops_raw_patient_data(self):
         token = auth.api_token_uret("dr-enes", "doctor")
@@ -261,7 +261,7 @@ class MobileApiTests(unittest.TestCase):
         self.assertNotIn("doktor", result)
         self.assertNotIn("yonetim", result)
         self.assertNotIn("comed", result)
-        assignment.assert_called_once_with("476644", "visit-476644")
+        assignment.assert_called_once_with("476644", "visit-476644", hospital_id=0)
         self.assertEqual(save.call_args.kwargs["owner_user"], "476644")
         self.assertEqual(
             save.call_args.kwargs["assigned_doctor_user"],

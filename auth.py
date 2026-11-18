@@ -738,6 +738,20 @@ def api_giris_rolu(user: str, password: str) -> str | None:
     return api_girisi(user, password)[0]
 
 
+def patient_user(patient_no: str, hospital_id: int | None) -> str:
+    """Hasta oturum adı. Hasta numarası her hastanenin COMED'inde 1'den başlar;
+    oturum hastaneye bağlanır ki iki hastanenin aynı numaralı hastası
+    birbirinin randevusunu ve kaydını görmesin."""
+    patient_no = str(patient_no or "").strip()
+    return f"{patient_no}@h{int(hospital_id)}" if hospital_id else patient_no
+
+
+def patient_scope(user: str) -> tuple[str, int]:
+    """patient_user'ın tersi: (hasta numarası, hastane; 0 = hastanesiz)."""
+    patient_no, _, hospital = str(user or "").partition("@h")
+    return (patient_no, int(hospital)) if hospital.isdigit() else (str(user or ""), 0)
+
+
 def api_token_uret(user: str, role: str) -> str:
     """Mobil istemciler için süreli ve imzalı Bearer token üret."""
     if role not in {"doctor", "patient", "admin"}:
@@ -782,7 +796,11 @@ def api_token_bilgisi(token: str) -> dict | None:
         }
         if role == "patient":
             account = hasta_bilgisi(user)
-            result["patient_no"] = (account or {}).get("patient_no", user)
+            if account:  # eski demo hasta hesapları: hastane sınırı yok
+                result["patient_no"] = account.get("patient_no", user)
+                result["hospital_id"] = None
+            else:
+                result["patient_no"], result["hospital_id"] = patient_scope(user)
         return result
     except Exception:
         return None
