@@ -46,7 +46,9 @@ function comedHTML(k) {
   const patient = (k.metadata || {}).comed_patient || {};
   const transfer = k.comed_transfer || {};
   const debug = transfer.debug || {};
-  const required = (transfer.bundle || {}).missing_required || [];
+  const followups = transfer.followups || [];
+  const required = followups.filter((f) => f.status === "eksik");
+  const placeholders = followups.filter((f) => f.status === "yer tutucu");
   const diagnoses = d.diagnoses || [];
   const line = (label, value) => `<div class="comed-field"><span>${label}</span><b>${val(value)}</b></div>`;
   return `<div class="panel-body comed-draft">
@@ -55,7 +57,8 @@ function comedHTML(k) {
       <p>${esc(patient.protocol_no || patient.visit_id || "")} · ${esc(patient.department || "")}</p></div>
       ${comedStatusHTML(transfer.status)}
     </div>
-    ${!hasDraft ? `<div class="comed-warning"><i class="bi bi-info-circle"></i><div><b>COMED taslağı bulunmuyor</b><p>Bu kayıt COMED entegrasyonundan önce hazırlanmış. Yeni görüşmelerde alan taslağı analizle birlikte oluşturulur.</p></div></div>` : required.length ? `<div class="comed-warning"><i class="bi bi-exclamation-triangle"></i><div><b>${required.length} zorunlu alan eksik</b><p>Bu alanlar doktor tarafından COMED'de tamamlanmalıdır: ${required.map(esc).join(", ")}</p></div></div>` : `<div class="comed-ok"><i class="bi bi-check-circle"></i> Zorunlu taslak alanları hazır.</div>`}
+    ${!hasDraft ? `<div class="comed-warning"><i class="bi bi-info-circle"></i><div><b>COMED taslağı bulunmuyor</b><p>Bu kayıt COMED entegrasyonundan önce hazırlanmış. Yeni görüşmelerde alan taslağı analizle birlikte oluşturulur.</p></div></div>` : required.length ? `<div class="comed-warning"><i class="bi bi-exclamation-triangle"></i><div><b>${required.length} zorunlu alan eksik</b><p>Bu alanlar doktor tarafından COMED'de tamamlanmalıdır: ${required.map((f) => esc(`${f.section}: ${f.item}`)).join(", ")}</p></div></div>` : `<div class="comed-ok"><i class="bi bi-check-circle"></i> Zorunlu taslak alanları hazır.</div>`}
+    ${placeholders.length ? `<div class="comed-warning"><i class="bi bi-pencil-square"></i><div><b>Görüşmede olmadığı için yer tutucu yazıldı (${placeholders.length})</b><p>COMED formu boş zorunlu alanla kaydedilemiyor. İmzalamadan önce gerçek değerleri girin: ${placeholders.map((f) => esc(`${f.section}: ${f.item}`)).join(", ")}</p></div></div>` : ""}
     ${comedDebugHTML(debug)}
     <div class="sec"><div class="sec-title"><i class="bi bi-card-text"></i> Muayene formu taslağı</div>
       <div class="comed-field-grid">${line("Şikâyet", d.patient_complaint)}${line("Öykü", d.patient_story)}${line("Muayene notu", d.exam_simple_textarea)}${line("Tedavi notu", d.treatment_note_v2)}</div></div>

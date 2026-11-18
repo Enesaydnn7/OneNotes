@@ -785,6 +785,50 @@ def normalize_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
 
 
 
+# Doktorun COMED'de tamamlaması gerekenler (doktor paneli + eklenti yan paneli).
+# missing_required: görüşmede geçmeyen zorunlu alanlar. fallback_fields: COMED
+# formu boş zorunlu alanla kaydedilemediği için yazılan yer tutucular; doktor
+# bunları görmeden imzalarsa görüşmede olmayan bir değer (nabız 100) karta kalır.
+MISSING_LABELS = {
+    "pain": ("Ağrı", "Skor (0–10)", "Görüşmede ağrı skoru geçmiyor; COMED'de Skor kutusunu doldurun."),
+    "pulse": ("Vital bulgular", "Nabız", "Görüşmede ölçüm yok."),
+    "diagnosis": ("Tanı", "Tanı yok", "Görüşmeden tanı çıkarılamadı."),
+    "profile": ("Özgeçmiş", "Özgeçmiş", "Görüşmede özgeçmiş geçmiyor."),
+    "family_history": ("Soygeçmiş", "Soygeçmiş", "Görüşmede soygeçmiş geçmiyor."),
+    "fall_risk": ("Düşme riski", "Düşme riski", "Görüşmede düşme riski geçmiyor."),
+}
+FALLBACK_LABELS = {
+    "vitals.pulse": ("Vital bulgular", "Nabız {pulse} (yer tutucu)"),
+    "complaint_start_date": ("Yakınma", "Başlangıç: 1 saat önce (yer tutucu)"),
+    "patient_complaint": ("Yakınma", "Yakınma metni (yer tutucu)"),
+    "patient_story": ("Öykü", "Öykü metni (yer tutucu)"),
+    "exam_simple_textarea": ("Fizik muayene", "Muayene bulguları (yer tutucu)"),
+    "treatment_note_v2": ("Tedavi", "Tedavi notu (yer tutucu)"),
+    "review_of_system_simple": ("Sistem sorgusu", "Özellik yok (varsayılan)"),
+    "treatment_plan_label": ("Tedavi", "Plan: Ayaktan takip ve tedavi (varsayılan)"),
+}
+
+
+def doctor_followups(bundle: dict[str, Any] | None) -> list[dict[str, str]]:
+    """Aktarım paketinden doktorun bakması gerekenler: eksikler ve yer tutucular."""
+    bundle = bundle if isinstance(bundle, dict) else {}
+    requests = bundle.get("requests") or [{}]
+    fields = (requests[0] if isinstance(requests[0], dict) else {}).get("fields") or {}
+    pulse = (fields.get("vitals") or {}).get("pulse")
+    items: list[dict[str, str]] = []
+    for key in bundle.get("missing_required") or []:
+        section, item, detail = MISSING_LABELS.get(key, ("Eksik alan", str(key), ""))
+        items.append({"section": section, "item": item, "detail": detail, "status": "eksik"})
+    for key in bundle.get("fallback_fields") or []:
+        if key not in FALLBACK_LABELS:
+            continue
+        section, item = FALLBACK_LABELS[key]
+        items.append({"section": section, "item": item.format(pulse=pulse if pulse is not None else ""),
+                      "detail": "Görüşmede yok; kayıt yapılabilsin diye yazıldı. Gerçek değeri girin.",
+                      "status": "yer tutucu"})
+    return items
+
+
 def build_transfer_bundle(record: dict[str, Any], patient: dict[str, Any],
                           trace_templates: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Aktarım paketini hazırla.

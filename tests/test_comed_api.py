@@ -327,6 +327,19 @@ class PlannerSafetyTests(unittest.TestCase):
                   for i in b["diseases"] if i.get("closeness")]
         self.assertEqual([(i["diseaseId"], i["closeness"]) for i in family], [(43, "m")])
 
+    def test_diagnosis_side_is_written(self):
+        """Sol ayak bileği ağrısı (M25.57, sol) atlanıyordu: COMED Taraf Tipi 1 Sağ, 2 Sol."""
+        bundle = demo_bundle()
+        diagnoses = bundle["requests"][0]["fields"]["diagnoses"]
+        diagnoses[0]["side"], diagnoses[1]["side"] = "left", "right"
+        comed = FakeComed()
+        step = run(bundle, comed)
+        sides = sorted(b["visitDiagnoses"][0]["sideType"]
+                       for b in saved(comed, "medical/treatment/savevisitdiagnoses"))
+        self.assertEqual(sides, [1, 2])
+        self.assertFalse([r for r in step["report"]["items"]
+                          if r["section"] == "Tanı" and r["status"] == "atlandı"])
+
     @staticmethod
     def _without_family(bundle):
         profile = bundle["requests"][0]["fields"]["profile"]

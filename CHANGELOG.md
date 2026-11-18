@@ -1,3 +1,17 @@
+## v4.1.11 — 18 Kasım 2026 · Tanı tarafı (Sol/Sağ) ve doktorun tamamlaması gerekenler
+
+Canlı test (dev COMED, test hastası, kayıt #19) sonrası:
+- Tanı tarafı COMED'e yazılıyor: Sağ (1), Sol (2), Ayrım Yok (3) — COMED
+  enum.sideType. "Sol ayak bileği ağrısı" (M25.57) önceden "taraf 'left'
+  henüz desteklenmiyor" diye atlanıyordu.
+- Doktorun COMED'de tamamlaması gerekenler artık görünür: eksik zorunlu
+  alanlar (ör. ağrı skoru 0–10) ve görüşmede olmadığı için yazılan yer
+  tutucular (nabız 100, "1 saat önce", muayene/öykü/tedavi metinleri,
+  varsayılan sistem sorgusu ve tedavi planı). Yan panelde "Sizin
+  tamamlamanız gerekenler" listesinde, doktor panelinde Türkçe adlarıyla
+  (önceden yalnız İngilizce "pain" yazıyordu; yer tutucular hiç görünmüyordu).
+- Eklenti kodu değişmedi; liste sunucudan gelir.
+
 ## v4.1.10 — 18 Kasım 2026 · Hasta oturumu hastaneye bağlı (iki hastane karışmaz)
 
 - Güvenlik: hasta numarası her hastanenin COMED'inde 1'den başlıyor. Hasta

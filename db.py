@@ -23,6 +23,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import comed_integration
+
 DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "kayitlar.db"))
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DEMO_RECORD_KEY = "manager-gastrit-demo-2026-08-27"
@@ -1054,6 +1056,7 @@ def _transfer_dict(row) -> dict | None:
         data.get("status") in {"queued", "filling"}
         and age > COMED_TRANSFER_STUCK_SECONDS
     )
+    data["followups"] = comed_integration.doctor_followups(data["bundle"])
     return data
 
 

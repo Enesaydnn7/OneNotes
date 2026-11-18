@@ -57,8 +57,9 @@ DIAGNOSIS_TYPES = {"preliminary": 1, "definitive": 2, "differential": 3}
 # Month=3, Year=4, Hour=5, Minute=6, Week=7.
 TIME_UNITS = {"minute": 6, "hour": 5, "day": 2, "week": 7, "month": 3, "year": 4}
 _UNIT_DAYS = {6: 1 / 1440, 5: 1 / 24, 2: 1, 7: 7, 3: 30, 4: 365}
-# Şimdilik yalnız "taraf yok" ölçüldü; diğer taraflar doktora bırakılır.
-SIDE_TYPES = {"none": 3}
+# COMED enum.sideType (core/public/getlookup, ölçüldü 11 Kasım): 1 Sağ, 2 Sol,
+# 3 Ayrım Yok. COMED'de "bilateral" yok; taslak da yalnız none/left/right üretir.
+SIDE_TYPES = {"right": 1, "left": 2, "none": 3}
 ORDER_TYPES_ALL = [1, 31, 33, 32, 60, 52, 54]
 FALL_DOCUMENT = "fall_risk_form"
 FALL_TITLE = "Düşme Riski Formu"

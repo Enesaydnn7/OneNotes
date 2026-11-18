@@ -1089,7 +1089,12 @@ def _panel_transfer(transfer: dict) -> dict:
          "detail": str(item.get("detail") or "")[:200], "status": item.get("status")}
         for item in report.get("items") or []
         if isinstance(item, dict) and item.get("status") in {"atlandı", "hata"}
-    ][:20]
+    ]
+    # Eksik zorunlu alanlar (ağrı skoru) ve yer tutucular (nabız 100) da: doktor
+    # bunları görmeden Kaydet'e basarsa görüşmede olmayan değer karta kalır.
+    if transfer.get("status") in {"ready_for_review", "completed"}:
+        review += transfer.get("followups") or []
+    review = review[:20]
     done = sum(1 for item in report.get("items") or []
                if isinstance(item, dict) and item.get("status") in {"eklendi", "oluşturuldu", "güncellendi"})
     return {
