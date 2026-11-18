@@ -274,10 +274,58 @@
 
   // ------------------------------------------------------------ görüşmeler ve verimlilik (hastane kipi)
   const reports = {items: [], doctors: [], open: null, tab: "doktor", cache: {}};
-  const COMED_LABELS = {ready_for_review: "Aktarıldı", completed: "Aktarıldı", failed: "Başarısız",
-    queued: "Sürüyor", filling: "Sürüyor"};
-  const scoreCell = (value) => value == null ? '<span class="c-sub">—</span>'
-    : `<span class="c-score ${value < 50 ? "low" : value < 75 ? "mid" : "high"}">${value}</span>`;
+  // [etiket, renk, simge]; bilinmeyen durum ham adıyla değil "Aktarılmadı" gibi görünmesin diye ayrı ele alınır
+  const COMED_LABELS = {
+    ready_for_review: ["COMED'e aktarıldı", "ok", "check-circle-fill"],
+    completed: ["COMED'e aktarıldı", "ok", "check-circle-fill"],
+    queued: ["Aktarılıyor", "info", "arrow-repeat"], filling: ["Aktarılıyor", "info", "arrow-repeat"],
+    pending: ["Aktarılıyor", "info", "arrow-repeat"],
+    failed: ["Aktarım başarısız", "bad", "exclamation-triangle-fill"],
+    removed: ["Karttan silindi", "off", "x-circle"], cancelled: ["İptal edildi", "off", "x-circle"],
+  };
+  const RISK_TONE = {"yüksek": "bad", "orta": "warn", "düşük": "ok"};
+  const SCORE_PARTS = [["empati", "Empati"], ["netlik", "Netlik"], ["dinleme", "Dinleme"], ["verimlilik", "Verimlilik"]];
+  const tone = (value) => value < 50 ? "low" : value < 75 ? "mid" : "high";
+  const initials = (name) => String(name || "?").replace(/^(dr|doç|prof|uzm)\.?\s+/i, "")
+    .split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("tr-TR");
+
+  function scoreRing(value, label = "") {
+    if (value == null) return `<div class="s-ring none"><b>—</b>${label ? `<small>${label}</small>` : ""}</div>`;
+    return `<div class="s-ring ${tone(value)}" style="--v:${Math.max(0, Math.min(100, value))}">
+      <b>${value}</b>${label ? `<small>${label}</small>` : ""}</div>`;
+  }
+
+  function scoreBar(value, label) {
+    const width = value == null ? 0 : Math.max(0, Math.min(100, value));
+    return `<div class="s-bar"><span class="s-bar-lbl">${label}</span>
+      <span class="s-bar-track"><span class="${value == null ? "" : tone(value)}" style="width:${width}%"></span></span>
+      <span class="s-bar-val">${value == null ? "—" : value}</span></div>`;
+  }
+
+  function comedChip(status) {
+    const [label, color, icon] = COMED_LABELS[status] || ["Aktarılmadı", "off", "dash-circle"];
+    return `<span class="r-chip ${color}"><i class="bi bi-${icon}"></i> ${label}</span>`;
+  }
+
+  function doctorCard(d) {
+    const s = d.scores || {};
+    return `<article class="perf-card">
+      <header class="perf-head">
+        <span class="r-avatar">${esc(initials(d.doctor))}</span>
+        <div class="perf-who"><div class="c-name">${esc(d.doctor)}</div><div class="c-sub">${esc(d.username)}</div></div>
+        ${scoreRing(s.genel, "genel")}
+      </header>
+      <div class="perf-stats">
+        <div><b>${d.count}</b><span>Toplam görüşme</span></div>
+        <div><b>${d.month}</b><span>Bu ay</span></div>
+        <div><b>${d.transfers}</b><span>COMED aktarımı</span></div>
+      </div>
+      <div class="perf-bars">${SCORE_PARTS.map(([key, label]) => scoreBar(s[key], label)).join("")}</div>
+      <footer class="perf-foot ${d.flags ? "warn" : ""}">${d.flags
+        ? `<i class="bi bi-exclamation-circle-fill"></i> ${d.flags} görüşme dikkat istiyor`
+        : '<i class="bi bi-check2-circle"></i> Dikkat gerektiren görüşme yok'}</footer>
+    </article>`;
+  }
 
   async function loadReports() {
     if (ADMIN || !$("#pane-reports")) return;
@@ -294,14 +342,28 @@
     select.innerHTML = '<option value="">Tüm doktorlar</option>' + reports.doctors
       .map((d) => `<option value="${esc(d.username)}">${esc(d.doctor)}</option>`).join("");
     select.value = chosen;
-    $("#r-doctors").innerHTML = reports.doctors.length ? reports.doctors.map((d) => `<tr>
-        <td><div class="c-name">${esc(d.doctor)}</div><div class="c-sub c-mono">${esc(d.username)}</div></td>
-        <td>${d.count}</td><td>${d.month}</td><td>${d.transfers}</td>
-        <td>${scoreCell(d.scores.genel)}</td><td>${scoreCell(d.scores.empati)}</td><td>${scoreCell(d.scores.netlik)}</td>
-        <td>${scoreCell(d.scores.dinleme)}</td><td>${scoreCell(d.scores.verimlilik)}</td>
-        <td>${d.flags ? `<span class="c-badge warn">${d.flags} görüşme</span>` : '<span class="c-sub">—</span>'}</td></tr>`).join("")
-      : '<tr><td colspan="10" class="c-empty">Henüz görüşme yok.</td></tr>';
+    $("#r-doctors").innerHTML = reports.doctors.length ? reports.doctors.map(doctorCard).join("")
+      : '<div class="r-empty"><i class="bi bi-people"></i> Henüz görüşme yapan doktor yok.</div>';
     renderReports();
+  }
+
+  function visitRow(r) {
+    const [day, time] = fmtDate(r.olusturma).split(" ");
+    const risk = r.risk && !["yok", ""].includes(r.risk)
+      ? `<span class="r-chip ${RISK_TONE[r.risk] || "warn"}"><i class="bi bi-activity"></i> Risk: ${esc(r.risk)}</span>` : "";
+    const open = reports.open === r.id;
+    return `<article class="visit ${open ? "open" : ""}">
+      <button class="visit-main" data-act="r-open" data-rid="${r.id}" aria-expanded="${open}">
+        <span class="visit-date"><b>${esc(day || "—")}</b><small>${esc(time || "")}</small></span>
+        <span class="visit-doc"><span class="r-avatar sm">${esc(initials(r.doctor))}</span>${esc(r.doctor)}</span>
+        <span class="visit-sum"><span class="visit-text">${esc(r.ozet || "Özet yok")}</span>
+          <span class="visit-chips">${risk}${comedChip(r.comed_status)}${r.ses_var
+            ? '<span class="r-chip plain"><i class="bi bi-volume-up"></i> Ses kaydı</span>' : ""}</span></span>
+        <span class="visit-score">${scoreRing(r.score)}</span>
+        <span class="visit-go">${open ? "Kapat" : "Raporu aç"} <i class="bi bi-chevron-${open ? "up" : "down"}"></i></span>
+      </button>
+      ${open ? `<div id="r-det-${r.id}" class="r-det"></div>` : ""}
+    </article>`;
   }
 
   function renderReports() {
@@ -309,19 +371,10 @@
     const q = $("#r-q").value.trim().toLocaleLowerCase("tr-TR");
     const rows = reports.items.filter((r) => (!who || r.username === who)
       && (!q || `${r.ozet} ${r.doctor}`.toLocaleLowerCase("tr-TR").includes(q)));
-    $("#r-body").innerHTML = rows.length ? rows.map((r) => `
-      <tr class="r-row">
-        <td>${fmtDate(r.olusturma)}</td>
-        <td>${esc(r.doctor)}</td>
-        <td class="r-ozet">${esc(r.ozet || "—")}${r.risk && !["yok", ""].includes(r.risk)
-          ? ` <span class="c-badge warn">risk: ${esc(r.risk)}</span>` : ""}</td>
-        <td>${scoreCell(r.score)}</td>
-        <td>${r.ses_var ? '<i class="bi bi-volume-up" title="Ses kaydı var"></i>' : '<span class="c-sub">—</span>'}</td>
-        <td>${r.comed_status ? esc(COMED_LABELS[r.comed_status] || r.comed_status) : '<span class="c-sub">—</span>'}</td>
-        <td><button class="mini-btn" data-act="r-open" data-rid="${r.id}">${reports.open === r.id ? "Kapat" : "Raporlar"}</button></td>
-      </tr>
-      ${reports.open === r.id ? `<tr class="r-detail"><td colspan="7"><div id="r-det-${r.id}" class="r-det"></div></td></tr>` : ""}`).join("")
-      : '<tr><td colspan="7" class="c-empty">Bu filtrede görüşme yok.</td></tr>';
+    $("#r-count").textContent = reports.items.length ? rows.length : "";
+    $("#r-body").innerHTML = rows.length ? rows.map(visitRow).join("")
+      : `<div class="r-empty"><i class="bi bi-inbox"></i> ${reports.items.length
+        ? "Bu filtrede görüşme yok." : "Henüz görüşme yok."}</div>`;
     if (reports.open) drawReport(reports.open, reports.tab);
   }
 

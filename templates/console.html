@@ -221,25 +221,27 @@
     {% if not admin %}
     <!-- GÖRÜŞMELER VE VERİMLİLİK (hastane yöneticisi): ses, AI epikriz, yönetici raporu -->
     <section class="c-pane hidden" id="pane-reports">
-      <h3 class="c-h3"><i class="bi bi-speedometer2"></i> Doktor verimliliği <small>(yönetici raporundaki skorların ortalaması, 0-100)</small></h3>
-      <div class="c-table-wrap">
-        <table class="c-table">
-          <thead><tr><th>Doktor</th><th>Görüşme</th><th>Bu ay</th><th>COMED aktarımı</th><th>Genel</th>
-            <th>Empati</th><th>Netlik</th><th>Dinleme</th><th>Verimlilik</th><th>Dikkat</th></tr></thead>
-          <tbody id="r-doctors"><tr><td colspan="10" class="c-empty">Yükleniyor…</td></tr></tbody>
-        </table>
+      <div class="r-section-head">
+        <div>
+          <h3 class="r-title"><i class="bi bi-speedometer2"></i> Doktor verimliliği</h3>
+          <p class="r-lead">Görüşme raporlarındaki skorların ortalaması (0–100).</p>
+        </div>
       </div>
-      <h3 class="c-h3"><i class="bi bi-mic"></i> Görüşmeler</h3>
-      <div class="admin-tools">
-        <input id="r-q" class="c-search" type="search" placeholder="Özet veya doktor ara…">
-        <select id="r-doctor" class="c-select"><option value="">Tüm doktorlar</option></select>
+      <div class="perf-grid" id="r-doctors"><div class="r-empty">Yükleniyor…</div></div>
+
+      <div class="r-section-head">
+        <div>
+          <h3 class="r-title"><i class="bi bi-mic"></i> Görüşmeler <span class="r-count" id="r-count"></span></h3>
+          <p class="r-lead">Raporu açmak için satıra tıklayın.</p>
+        </div>
+        <div class="r-filters">
+          <label class="r-search"><i class="bi bi-search"></i>
+            <input id="r-q" type="search" placeholder="Özet veya doktor ara…"></label>
+          <label class="r-pick"><i class="bi bi-person"></i>
+            <select id="r-doctor"><option value="">Tüm doktorlar</option></select></label>
+        </div>
       </div>
-      <div class="c-table-wrap">
-        <table class="c-table">
-          <thead><tr><th>Tarih</th><th>Doktor</th><th>Özet</th><th>Skor</th><th>Ses</th><th>COMED</th><th></th></tr></thead>
-          <tbody id="r-body"><tr><td colspan="7" class="c-empty">Yükleniyor…</td></tr></tbody>
-        </table>
-      </div>
+      <div class="visit-list" id="r-body"><div class="r-empty">Yükleniyor…</div></div>
     </section>
     {% endif %}
 

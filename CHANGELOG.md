@@ -1,3 +1,13 @@
+## v4.1.7 — 18 Kasım 2026 · Hastane panelinde "Görüşmeler ve verimlilik" yeniden tasarlandı
+
+- Doktor verimliliği 10 sütunlu tablo yerine doktor kartları: genel skor
+  halkası, toplam / bu ay / COMED aktarımı sayıları, empati-netlik-dinleme-
+  verimlilik çubukları ve "dikkat istiyor" satırı.
+- Görüşmeler satır kartları oldu: tarih-saat, doktor, iki satırlık özet,
+  renkli risk ve COMED durumu ("removed" gibi ham adlar yerine "Karttan
+  silindi", "Aktarım başarısız"…), skor halkası; satıra tıklayınca rapor açılır.
+- Telefonda kartlar alt alta dizilir. Eklentide ve mobilde değişiklik yok.
+
 ## v4.1.6 — 17 Kasım 2026 · Karttan silinen aktarım panelde "aktarılmadı" görünür
 
 - Doktor aktarılanları COMED kartında silip kaydederse eklenti bunu kartı
