@@ -1513,6 +1513,10 @@ def _init_tenancy(c):
     # yazılır; aynı adı sonradan başka biri alırsa hesaba giremez.
     _add_columns(c, "doctor_accounts", {"pending": "INTEGER NOT NULL DEFAULT 0",
                                         "sso_subject": "TEXT NOT NULL DEFAULT ''"})
+    # Doktorun COMED iş listesinde seçili tarih aralığı (YYYY-MM-DD). Doktor
+    # paneli görüşme süzgecini aynı aralıkla açar; eklenti her eşitlemede yazar.
+    _add_columns(c, "doctor_accounts", {"worklist_from": "TEXT NOT NULL DEFAULT ''",
+                                        "worklist_to": "TEXT NOT NULL DEFAULT ''"})
     # Mobil kurum girişi: telefonun tarayıcısında biten Microsoft girişi,
     # uygulamaya bu tek kullanımlık kayıtla teslim edilir (bkz. main.py).
     c.execute("""
@@ -1686,6 +1690,21 @@ def _account_dict(row, with_hash: bool = False) -> dict | None:
     if "login_mode" in item:
         item["login_mode"] = item.get("login_mode") or "password"
     return item
+
+
+def doctor_worklist_range_set(username: str, date_from: str, date_to: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("UPDATE doctor_accounts SET worklist_from=?, worklist_to=? WHERE username=?",
+                  (date_from, date_to, username))
+
+
+def doctor_worklist_range(username: str) -> dict:
+    with _lock, _conn() as c:
+        row = c.execute("SELECT worklist_from, worklist_to FROM doctor_accounts WHERE username=?",
+                        (username,)).fetchone()
+    if not row or not row["worklist_from"]:
+        return {}
+    return {"from": row["worklist_from"], "to": row["worklist_to"]}
 
 
 def doctor_account_get(username: str, with_hash: bool = False) -> dict | None:

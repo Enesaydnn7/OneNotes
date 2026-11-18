@@ -648,8 +648,13 @@
       // doktorun gerçekten sıfır hastası olduğu anlamına gelmez. Bu durumda
       // ``replace`` göndermeyiz, aksi halde sunucu mevcut iş listesini ve
       // hastanın kimlik eşleşmesini siler.
+      // Liste hangi tarih araligindan okunduysa doktor paneli de onu gostersin.
+      const dateRange = rangeValueOf(
+        document.querySelector('[data-test="co-date-time-picker"] input'),
+      );
       await request("/api/v1/mobile/comed/worklist/sync", {
-        method: "POST", body: JSON.stringify({items, replace: items.length > 0}),
+        method: "POST",
+        body: JSON.stringify({items, replace: items.length > 0, date_range: dateRange || null}),
       });
       bridgeStatus(
         items.length ? `${items.length} hasta iş listesine eşitlendi` : "İş listesi okunamadı, mevcut liste korundu",

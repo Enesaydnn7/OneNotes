@@ -302,6 +302,25 @@ class MobileEpikrizPdfIn(BaseModel):
 class ComedWorklistSyncIn(BaseModel):
     items: list[dict]
     replace: bool = True
+    # COMED iş listesi başlığındaki tarih kutusu: "18.08.2026 - 18.11.2026"
+    date_range: str | None = None
+
+
+_COMED_RANGE_RE = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})\s*-\s*(\d{2})\.(\d{2})\.(\d{4})")
+
+
+def _comed_date_range(text: str | None) -> tuple[str, str] | None:
+    """COMED'in "gg.aa.yyyy - gg.aa.yyyy" aralığını ISO tarihlere çevir."""
+    match = _COMED_RANGE_RE.search(str(text or ""))
+    if not match:
+        return None
+    d1, m1, y1, d2, m2, y2 = match.groups()
+    try:
+        start = datetime(int(y1), int(m1), int(d1)).date()
+        end = datetime(int(y2), int(m2), int(d2)).date()
+    except ValueError:
+        return None
+    return (start.isoformat(), end.isoformat()) if start <= end else None
 
 
 class ComedTransferIn(BaseModel):
@@ -1148,6 +1167,9 @@ async def mobile_comed_worklist_sync(
     count = db.comed_worklist_sync(
         sanitized_items, synced_by=user["user"], replace=body.replace
     )
+    date_range = _comed_date_range(body.date_range) if body.replace else None
+    if date_range:
+        db.doctor_worklist_range_set(user["user"], *date_range)
     return {"synced": count, "skipped": skipped}
 
 
@@ -1658,6 +1680,8 @@ async def doctor_overview(request: Request):
             _with_card_url(item, _comed_web_base(username))
             for item in db.comed_worklist(limit=200, synced_by=username)
         ],
+        # COMED iş listesindeki tarih aralığı; panel görüşme süzgecini bununla açar.
+        "worklist_range": db.doctor_worklist_range(username),
     }
 
 

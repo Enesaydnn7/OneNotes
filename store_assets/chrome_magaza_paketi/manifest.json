@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OneNotes",
-  "version": "4.1.7",
+  "version": "4.1.8",
   "description": "OneNotes klinik görüşme taslaklarını hekimin açık hastane bilgi sistemi oturumuna aktarır; kayıt ve imza hekimdedir.",
   "icons": {
     "16": "icons/icon16.png",

@@ -67,7 +67,35 @@ function dateRangeLabel() {
   return from ? `${tr(from)} ve sonrası` : `${tr(to)} ve öncesi`;
 }
 
+/* Varsayilan aralik COMED is listesininkidir: eklenti listeyi hangi tarih
+   araligindan okuduysa sunucu onu saklar. Henuz bilinmiyorsa eklentinin
+   COMED'de sectigi "3 Ay" (bugunden geriye 3 ay) kullanilir. Doktor tarihi
+   kendisi degistirir ya da temizlerse yenilemeler ona dokunmaz. */
+let dateTouched = false;
+
+function isoDay(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function applyComedRange(range) {
+  const from = $("date-from");
+  const to = $("date-to");
+  if (dateTouched || !from || !to) return;
+  if (range?.from && range?.to) {
+    from.value = range.from;
+    to.value = range.to;
+    return;
+  }
+  const today = new Date();
+  const start = new Date(today);
+  start.setMonth(start.getMonth() - 3);
+  from.value = isoDay(start);
+  to.value = isoDay(today);
+}
+
 function clearFilters() {
+  dateTouched = true;
   selectedPatient = null;
   const from = $("date-from");
   const to = $("date-to");
@@ -190,7 +218,8 @@ function renderRecords() {
   if (key) {
     parts.push(`<b>${esc(selectedPatient.patient_name || "Seçili hasta")}</b> için süzüldü`);
   }
-  if (dateLabel) parts.push(esc(dateLabel));
+  // Varsayilan (COMED'in) araligi icin bant gosterilmez; doktor kendisi secince gosterilir.
+  if (dateLabel && dateTouched) parts.push(esc(dateLabel));
   const banner = parts.length
     ? `<div class="rec-filter"><span><i class="bi bi-funnel-fill"></i>
          ${parts.join(" · ")} · ${shown.length} kayıt</span>
@@ -575,6 +604,7 @@ function applySearch() {
 
 $("q")?.addEventListener("input", applySearch);
 ["date-from", "date-to"].forEach(id => $(id)?.addEventListener("change", () => {
+  dateTouched = true;
   renderRecords();
   applySearch();
 }));
@@ -599,6 +629,7 @@ async function load({silent = false} = {}) {
       tab: el.querySelector(".det-tab.active")?.dataset.tab || "doktor",
     }));
     overview = next;
+    applyComedRange(overview.worklist_range);
     if (prior) selectedPatient = overview.worklist.find(p => patientKey(p) === prior) || selectedPatient;
     render();
     open.forEach(({id, tab}) => { if (cache[id]) openDetail(id, tab); });

@@ -559,8 +559,12 @@
     await ensureWorklistDateRange();
     const items = parseWorklist();
     try {
+      const dateRange = rangeValueOf(
+        document.querySelector('[data-test="co-date-time-picker"] input'),
+      );
       await request("/api/v1/mobile/comed/worklist/sync", {
-        method: "POST", body: JSON.stringify({items, replace: items.length > 0}),
+        method: "POST",
+        body: JSON.stringify({items, replace: items.length > 0, date_range: dateRange || null}),
       });
       bridgeStatus(
         items.length ? `${items.length} hasta iş listesine eşitlendi` : "İş listesi okunamadı, mevcut liste korundu",

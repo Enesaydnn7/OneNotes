@@ -1,3 +1,13 @@
+## v4.1.8 — 18 Kasım 2026 · Doktor panelinde tarih aralığı COMED iş listesiyle aynı
+
+- Doktor panelindeki tarih kutuları artık boş açılmaz: eklentinin iş listesini
+  okuduğu COMED tarih aralığıyla dolar (eklenti eşitlemede aralığı gönderir,
+  sunucu doktor hesabına yazar). Aralık henüz bilinmiyorsa eklentinin COMED'de
+  seçtiği "3 Ay" kullanılır. Doktor tarihi değiştirir ya da temizlerse
+  yenilemeler ona dokunmaz; varsayılan aralık için "süzüldü" bandı çıkmaz.
+- Eklentideki aralık gönderimi bir sonraki mağaza sürümüyle doktorlara ulaşır;
+  o zamana kadar panel "son 3 ay"ı kullanır (eklentinin COMED'de seçtiği aralık).
+
 ## v4.1.7 — 18 Kasım 2026 · Hastane panelinde "Görüşmeler ve verimlilik" yeniden tasarlandı
 
 - Doktor verimliliği 10 sütunlu tablo yerine doktor kartları: genel skor
