@@ -1,8 +1,13 @@
 importScripts("config.js");
 
 const DEFAULT_API = ONENOTES_API;
-const COMED_DOMAIN = ".comed.mlpcare.com";
-const COMED_MEDICAL_PAGES = ["https://*.comed.mlpcare.com/tr-tr/medical/*"];
+const COMED_SITES_KEY = "comedSites";
+const SITE_SCRIPT_IDS = ["onenotes-page-trace", "onenotes-content"];
+const SITES_ALARM = "onenotes-sites";
+let comedSites = [];
+const sitesReady = chrome.storage.local.get(COMED_SITES_KEY)
+  .then((value) => { comedSites = value[COMED_SITES_KEY] || []; })
+  .catch(() => {});
 const PENDING_COMED_KEY = "pendingComedNavigation";
 const DEV_HASH_KEY = "devExtensionHash";
 const LINKABLE_ORIGINS = ONENOTES_DEV
@@ -29,14 +34,69 @@ function parsedUrl(value) {
   try { return new URL(value); } catch (_) { return null; }
 }
 
-function isComedWebHost(hostname) {
-  const host = String(hostname || "");
-  return host.endsWith(COMED_DOMAIN) && !host.slice(0, -COMED_DOMAIN.length).endsWith("api");
+function comedSiteFor(value) {
+  const url = parsedUrl(value);
+  if (url?.protocol !== "https:") return null;
+  return comedSites.find((site) => site.origin === url.origin) || null;
 }
 
 function isComedUrl(value) {
-  const url = parsedUrl(value);
-  return url?.protocol === "https:" && isComedWebHost(url.hostname);
+  return Boolean(comedSiteFor(value));
+}
+
+function onSitePages(site, value) {
+  return String(value || "").startsWith(String(site.match || "").replace(/\*$/, ""));
+}
+
+async function grantedSites() {
+  await sitesReady;
+  const granted = [];
+  for (const site of comedSites) {
+    try {
+      if (await chrome.permissions.contains({origins: [`${site.origin}/*`]})) granted.push(site);
+    } catch (_) {
+    }
+  }
+  return granted;
+}
+
+let siteScriptChain = Promise.resolve();
+function syncSiteScripts() {
+  siteScriptChain = siteScriptChain.then(registerSiteScripts, registerSiteScripts);
+  return siteScriptChain;
+}
+
+async function registerSiteScripts() {
+  const matches = (await grantedSites()).map((site) => site.match);
+  try {
+    const existing = await chrome.scripting.getRegisteredContentScripts({ids: SITE_SCRIPT_IDS});
+    if (existing.length) {
+      await chrome.scripting.unregisterContentScripts({ids: existing.map((item) => item.id)});
+    }
+    if (!matches.length) return;
+    await chrome.scripting.registerContentScripts([
+      {id: SITE_SCRIPT_IDS[0], matches, js: ["page_trace.js"], runAt: "document_start",
+        world: "MAIN", persistAcrossSessions: true},
+      {id: SITE_SCRIPT_IDS[1], matches, js: ["content.js"], runAt: "document_idle",
+        persistAcrossSessions: true},
+    ]);
+  } catch (error) {
+    devLog(`COMED içerik betikleri kaydedilemedi: ${error?.message || error}`);
+  }
+}
+
+async function refreshSites() {
+  await sitesReady;
+  try {
+    const config = await onenotesFetch("/api/v1/mobile/comed/bridge/config");
+    if (Array.isArray(config.sites)) {
+      comedSites = config.sites;
+      await chrome.storage.local.set({[COMED_SITES_KEY]: comedSites});
+    }
+  } catch (error) {
+    devLog(`COMED site listesi alınamadı: ${error?.message || error}`);
+  }
+  await syncSiteScripts();
 }
 
 function isComedAuthUrl(value) {
@@ -102,6 +162,7 @@ async function suppressUnloadPrompt(tabId) {
 }
 
 async function bridgeStatusSummary() {
+  await sitesReady;
   const {token, displayName, username} = await chrome.storage.local.get(["token", "displayName", "username"]);
   const tabs = (await chrome.tabs.query({})).filter((tab) => isComedUrl(tab.url));
   let alive = false;
@@ -124,6 +185,7 @@ async function bridgeStatusSummary() {
 }
 
 async function openComedTarget(rawUrl, sender) {
+  await sitesReady;
   const target = parsedUrl(rawUrl);
   if (!target || !isComedUrl(target.href)) {
     throw new Error("Geçersiz COMED hasta kartı adresi");
@@ -177,6 +239,7 @@ async function openComedTarget(rawUrl, sender) {
 }
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  await sitesReady;
   if (changeInfo.status !== "complete" || !isComedUrl(tab.url)) return;
   const pending = await sessionGet(PENDING_COMED_KEY);
   if (!pending || pending.tabId !== tabId) return;
@@ -209,6 +272,7 @@ async function onenotesFetch(path, options = {}) {
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${current.token}`,
+      "X-OneNotes-Extension-Version": chrome.runtime.getManifest().version,
       ...(options.body ? {"Content-Type": "application/json"} : {}),
       ...(options.headers || {}),
     },
@@ -259,7 +323,9 @@ const lastInjectAt = new Map();
 async function ensureComedScripts() {
   let tabs = [];
   try {
-    tabs = await chrome.tabs.query({url: COMED_MEDICAL_PAGES});
+    const granted = await grantedSites();
+    tabs = (await chrome.tabs.query({}))
+      .filter((tab) => granted.some((site) => onSitePages(site, tab.url)));
   } catch (error) {
     devLog(`COMED sekmeleri sorgulanamadı: ${error?.message || error}`);
     return;
@@ -298,12 +364,22 @@ async function ensureComedScripts() {
 }
 
 chrome.alarms?.create("onenotes-dev-tick", {periodInMinutes: 0.5});
+chrome.alarms?.create(SITES_ALARM, {periodInMinutes: 5});
 chrome.alarms?.onAlarm.addListener((alarm) => {
+  if (alarm.name === SITES_ALARM) {
+    refreshSites().then(ensureComedScripts);
+    return;
+  }
   if (alarm.name !== "onenotes-dev-tick") return;
   devReloadCheck();
   ensureComedScripts();
 });
-ensureComedScripts();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.token?.newValue) refreshSites().then(ensureComedScripts);
+});
+chrome.permissions?.onAdded.addListener(() => syncSiteScripts().then(ensureComedScripts));
+chrome.permissions?.onRemoved.addListener(() => syncSiteScripts());
+refreshSites().then(ensureComedScripts);
 devReloadCheck();
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -333,6 +409,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }).then(() => sendResponse({ok: true}));
     return true;
   }
+  if (message?.type === "onenotes-sites-refresh") {
+    refreshSites()
+      .then(ensureComedScripts)
+      .then(() => sendResponse({ok: true}))
+      .catch((error) => sendResponse({ok: false, error: error.message}));
+    return true;
+  }
   if (message?.type === "onenotes-status") {
     bridgeStatusSummary()
       .then((data) => sendResponse({ok: true, ...data}))
@@ -348,10 +431,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== "onenotes-request") return false;
   const senderUrl = parsedUrl(_sender?.tab?.url || "");
   const options = {...(message.options || {})};
-  if (senderUrl && isComedUrl(senderUrl.href)) {
-    options.headers = {...(options.headers || {}), "X-OneNotes-Comed-Host": senderUrl.hostname};
-  }
-  onenotesFetch(message.path, options)
+  sitesReady.then(() => {
+    if (senderUrl?.protocol === "https:" && _sender?.tab && !LINKABLE_ORIGINS.includes(senderUrl.origin)) {
+      options.headers = {...(options.headers || {}), "X-OneNotes-Comed-Host": senderUrl.hostname};
+    }
+    return onenotesFetch(message.path, options);
+  })
     .then((data) => {
       sendResponse({ok: true, data});
       if ((options.method || "GET") !== "GET" && !data?.quiet

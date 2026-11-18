@@ -75,6 +75,10 @@ class ExtensionSyntaxTests(unittest.TestCase):
         background = (EXTENSION / "background.js").read_text(encoding="utf-8")
         if 'importScripts("config.js")' not in background:
             referenced.discard("config.js")
+        # COMED betikleri manifestte değil: arka plan onları Eklenti ayarları'ndaki
+        # sitelere çalışma anında kaydeder (registerContentScripts / executeScript).
+        referenced.update(re.findall(r'js: \["([\w.]+)"\]', background))
+        referenced.update(re.findall(r'files: \["([\w.]+)"\]', background))
         expected = {
             script.name for script in EXTENSION.glob("*.js")
         } - {"doctor_bridge.js"}

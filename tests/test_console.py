@@ -196,6 +196,8 @@ class ConsoleTests(unittest.TestCase):
             return h
 
         item = {"items": [{"visit_id": "8", "patient_name": "Test"}], "replace": False}
+        # devcomed eklentinin çalıştığı sitelerden biri; yine de Göztepe hesabına kapalı.
+        db.extension_site_save(None, "Dev", "https://dev.comed.mlpcare.com/tr-tr/medical", "", True)
         wrong = client.post("/api/v1/mobile/comed/worklist/sync", headers=headers("dev.comed.mlpcare.com"), json=item)
         self.assertEqual(wrong.status_code, 403)
         self.assertIn("kullanılamaz", wrong.json()["detail"])
@@ -215,6 +217,8 @@ class ConsoleTests(unittest.TestCase):
                                    headers=headers("goztepetest.comed.mlpcare.com")).json()["allowed"])
 
     def test_hospital_without_comed_address_is_not_restricted(self):
+        # Hastane kilidi yok; adres yine de eklentinin çalıştığı sitelerden biri olmalı.
+        db.extension_site_save(None, "Dev", "https://dev.comed.mlpcare.com/tr-tr/medical", "", True)
         hid = self.hospital(comed_web_base="")
         created = self.doctor(hid)
         token = self.login(created["username"], created["password"]).json()["access_token"]

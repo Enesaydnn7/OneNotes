@@ -63,7 +63,7 @@ class CardCheckEndpointTests(unittest.TestCase):
         db.init()
         self.client = TestClient(main.app)
         self.headers = {"Authorization": f"Bearer {auth.api_token_uret('dr-enes', 'doctor')}",
-                        "X-OneNotes-Comed-Host": "dev.comed.mlpcare.com"}
+                        "X-OneNotes-Comed-Host": "goztepetest.comed.mlpcare.com"}  # varsayılan COMED
 
     def tearDown(self):
         self.client.close()

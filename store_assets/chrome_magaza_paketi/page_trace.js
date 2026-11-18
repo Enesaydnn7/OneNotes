@@ -15,13 +15,16 @@
   const EXEC_RESULT_SOURCE = "onenotes-comed-exec-result-v4";
   const API_PREFIX = "/tr-tr/api/json/";
   const SUPPRESS_RELOAD_PROMPT_KEY = "onenotes-comed-suppress-reload-prompt-once";
-  const COMED_DOMAIN = ".comed.mlpcare.com";
-  const API_HOST = (() => {
+  const API_HOST_ATTR = "data-onenotes-comed-api";
+  const MLP_COMED_DOMAIN = ".comed.mlpcare.com";
+  function apiHost() {
+    const configured = markerHost.getAttribute?.(API_HOST_ATTR);
+    if (configured) return configured;
     const host = location.hostname;
-    if (!host.endsWith(COMED_DOMAIN)) return "";
-    const label = host.slice(0, -COMED_DOMAIN.length);
-    return label.endsWith("api") ? host : `${label}api${COMED_DOMAIN}`;
-  })();
+    if (!host.endsWith(MLP_COMED_DOMAIN)) return "";
+    const label = host.slice(0, -MLP_COMED_DOMAIN.length);
+    return label.endsWith("api") ? host : `${label}api${MLP_COMED_DOMAIN}`;
+  }
   const SECRET_KEY = /authorization|cookie|password|passwd|secret|token|session/i;
   const MAX_TEXT = 300000;
   const sessionHeaders = new Map();
@@ -98,7 +101,8 @@
 
   function isApiUrl(value) {
     try {
-      return new URL(value, location.href).hostname === API_HOST;
+      const host = apiHost();
+      return Boolean(host) && new URL(value, location.href).hostname === host;
     } catch (_) {
       return false;
     }
@@ -122,7 +126,7 @@
     if (!isOwner()) return;
     const url = safeUrl(event.url);
     try {
-      if (!url || new URL(url).hostname !== API_HOST) return;
+      if (!url || new URL(url).hostname !== apiHost()) return;
       const safeEvent = {
         method: String(event.method || "GET").toUpperCase(),
         url,
@@ -277,6 +281,8 @@
     if (endpoint === "forms/document/saveDocumentProcesses") {
       forceUnsigned(payload.documentProcesses);
     }
+    const host = apiHost();
+    if (!host) throw new Error("Bu COMED adresinin API adresi bilinmiyor (Eklenti ayarları)");
     if (!await waitForSessionHeaders()) {
       throw new Error("COMED oturumu henüz hazır değil; sayfada bir işlem yapıp tekrar deneyin");
     }
@@ -285,7 +291,7 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), EXEC_TIMEOUT_MS);
     try {
-      const response = await window.fetch(`https://${API_HOST}${API_PREFIX}${endpoint}`, {
+      const response = await window.fetch(`https://${host}${API_PREFIX}${endpoint}`, {
         method: "POST",
         headers,
         body: JSON.stringify(payload),

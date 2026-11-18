@@ -410,6 +410,7 @@ async def console_hospital_create(body: HospitalIn, session: dict = Depends(cons
     _check_login_mode(values)
     hospital_id = db.hospital_save(values)
     _audit(session, "hospital.create", values["name"], hospital_id=hospital_id)
+    _ensure_hospital_site(session, values)
     return {"id": hospital_id}
 
 
@@ -423,6 +424,7 @@ async def console_hospital_update(hospital_id: int, body: HospitalIn,
     changed = {k: values[k] for k in values if values[k] != before.get(k)}
     _audit(session, "hospital.update", values["name"], {"changed": sorted(changed)},
            hospital_id=hospital_id)
+    _ensure_hospital_site(session, values)
     return {"id": hospital_id}
 
 
@@ -823,3 +825,102 @@ async def hospital_record(kid: int, session: dict = Depends(hospital_manager)):
     return {key: record.get(key) for key in (
         "id", "olusturma", "ozet", "doctor_name", "ses_var", "comed_status",
         "hasta", "doktor", "yonetim", "transkript")}
+
+
+# ------------------------------------------------------------------ eklenti ayarları
+# Eklenti hangi COMED adreslerinde çalışacağını buradan öğrenir (bridge/config).
+# Yeni hastane adresi eklemek ya da birini kapatmak mağazaya paket yüklemeden olur.
+STORE_URL = "https://chromewebstore.google.com/detail/dcpmeafiggekpdjhebknjpdgkjgdlnjo"
+
+
+class ExtensionSiteIn(BaseModel):
+    label: str = ""
+    web_base: str
+    api_base: str = ""
+    active: bool = True
+
+
+def _site_values(body: ExtensionSiteIn) -> dict:
+    values = {"label": body.label.strip()[:80], "web_base": body.web_base.strip().rstrip("/"),
+              "api_base": body.api_base.strip().rstrip("/"), "active": body.active}
+    site = db.extension_site_view(values)
+    if not site:
+        raise HTTPException(status_code=422, detail="COMED adresi https:// ile başlayan tam adres olmalı")
+    if values["api_base"] and not values["api_base"].startswith("https://"):
+        raise HTTPException(status_code=422, detail="COMED API adresi https:// ile başlamalı")
+    if not site["api_host"]:
+        raise HTTPException(status_code=422, detail="Bu adres için COMED API adresini de girin")
+    values["label"] = values["label"] or site["host"]
+    return values
+
+
+def _same_origin_site(values: dict, except_id: int | None = None) -> dict | None:
+    origin = db.extension_site_view(values)["origin"]
+    return next((site for site in db.extension_sites()
+                 if site["origin"] == origin and site["id"] != except_id), None)
+
+
+def _ensure_hospital_site(session: dict, hospital: dict) -> None:
+    """Hastaneye girilen COMED adresi listede yoksa ekle (zaten varsa dokunma)."""
+    values = {"label": hospital.get("name") or "", "web_base": hospital.get("comed_web_base") or "",
+              "api_base": hospital.get("comed_api_base") or "", "active": True}
+    site = db.extension_site_view(values)
+    if not site or not site["api_host"] or _same_origin_site(values):
+        return
+    site_id = db.extension_site_save(None, values["label"], values["web_base"].rstrip("/"),
+                                     values["api_base"].rstrip("/"), True)
+    _audit(session, "extension_site.create", site["host"], {"id": site_id, "from": "hastane"})
+
+
+@router.get("/admin/eklenti", response_class=HTMLResponse)
+async def extension_page(request: Request):
+    if not _admin_session(request):
+        return RedirectResponse("/admin/login", status_code=303)
+    return templates.TemplateResponse(
+        request, "extension.html", {"version": config.APP_VERSION, "user": auth.ADMIN_USER},
+    )
+
+
+@router.get("/admin/api/eklenti")
+async def extension_overview(session: dict = Depends(console_admin)):
+    version = config.APP_VERSION.lstrip("v")
+    return {
+        "sites": db.extension_sites(),
+        "versions": db.extension_versions(),
+        # Paket sunucu imajında yok; adı build_artifacts klasöründekiyle aynıdır.
+        "package": {"version": version, "zip": f"onenotes-comed-bridge-v{version}.zip",
+                    "store_url": STORE_URL},
+    }
+
+
+@router.post("/admin/api/eklenti/sites")
+async def extension_site_create(body: ExtensionSiteIn, session: dict = Depends(console_admin)):
+    values = _site_values(body)
+    if _same_origin_site(values):
+        raise HTTPException(status_code=409, detail="Bu COMED adresi listede zaten var")
+    site_id = db.extension_site_save(None, **values)
+    _audit(session, "extension_site.create", values["web_base"], {"id": site_id})
+    return {"id": site_id}
+
+
+@router.put("/admin/api/eklenti/sites/{site_id}")
+async def extension_site_update(site_id: int, body: ExtensionSiteIn,
+                                session: dict = Depends(console_admin)):
+    if not any(site["id"] == site_id for site in db.extension_sites()):
+        raise HTTPException(status_code=404, detail="Site bulunamadı")
+    values = _site_values(body)
+    if _same_origin_site(values, except_id=site_id):
+        raise HTTPException(status_code=409, detail="Bu COMED adresi listede zaten var")
+    db.extension_site_save(site_id, **values)
+    _audit(session, "extension_site.update", values["web_base"], {"id": site_id, "active": values["active"]})
+    return {"id": site_id}
+
+
+@router.delete("/admin/api/eklenti/sites/{site_id}")
+async def extension_site_remove(site_id: int, session: dict = Depends(console_admin)):
+    site = next((item for item in db.extension_sites() if item["id"] == site_id), None)
+    if not site:
+        raise HTTPException(status_code=404, detail="Site bulunamadı")
+    db.extension_site_delete(site_id)
+    _audit(session, "extension_site.delete", site["web_base"], {"id": site_id})
+    return {"ok": True}

@@ -9,10 +9,10 @@
    Sunucu adresi config.js'ten gelir. */
 "use strict";
 
-const SAVED_KEYS = ["apiBase", "username", "displayName", "hospitalName", "comedWebBase", "token"];
+// comedSites: eklentinin çalıştığı COMED adresleri (Yönetim Merkezi > Eklenti
+// ayarları); arka plan sunucudan alıp depoya yazar.
+const SAVED_KEYS = ["apiBase", "username", "displayName", "hospitalName", "comedWebBase", "token", "comedSites"];
 const CARD_PATH_RE = /\/hasta-tibbi-karti\/(\d+)\/patient-clinical-card/;
-const COMED_DOMAIN = ".comed.mlpcare.com";
-const COMED_PAGES = ["https://*.comed.mlpcare.com/*"];
 const SIGNAL_THRESHOLD = 0.006;      // doktor panelindeki sessizlik eşiği
 const JOB_POLL_MS = 2500;
 const JOB_LIMIT_MS = 20 * 60 * 1000;
@@ -34,7 +34,7 @@ const TRANSFER_TEXT = {
 const $ = (id) => document.getElementById(id);
 let saved = {};
 // İlk okumada "değişti" sayılsın diye boş başlar.
-let page = {kind: "", tabId: null, visitId: "", host: "", url: "", comed: "", comedTabId: null};
+let page = {kind: "", tabId: null, visitId: "", host: "", url: "", comed: "", comedTabId: null, permission: null};
 let showList = false;          // kart açıkken doktor iş listesine döndü mü
 let data = {worklist: [], records: [], webBase: ""};
 let lock = {host: "", allowed: true, message: "", checkedAt: 0};
@@ -79,9 +79,9 @@ function parsedUrl(value) {
   try { return new URL(value); } catch (_) { return null; }
 }
 
-function isComedHost(hostname) {
-  const host = String(hostname || "");
-  return host.endsWith(COMED_DOMAIN) && !host.slice(0, -COMED_DOMAIN.length).endsWith("api");
+function comedSiteFor(url) {
+  if (!url || url.protocol !== "https:") return null;
+  return (saved.comedSites || []).find((site) => site.origin === url.origin) || null;
 }
 
 function patientJson(p) {
@@ -206,11 +206,8 @@ $("logout").addEventListener("click", async () => {
    yalnız "ready" iken görünür; öncesinde panel yalnız COMED'e yönlendirir. */
 async function comedTabs() {
   try {
-    const tabs = await chrome.tabs.query({url: COMED_PAGES});
-    return tabs.filter((tab) => {
-      const url = parsedUrl(tab.url);
-      return url && url.protocol === "https:" && isComedHost(url.hostname);
-    });
+    const tabs = await chrome.tabs.query({});
+    return tabs.filter((tab) => comedSiteFor(parsedUrl(tab.url)));
   } catch (_) {
     return [];
   }
@@ -226,7 +223,15 @@ async function readPage() {
     [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   } catch (_) { tab = null; }
   const url = parsedUrl(tab && tab.url);
-  const comed = Boolean(url && url.protocol === "https:" && isComedHost(url.hostname));
+  const site = comedSiteFor(url);
+  const comed = Boolean(site);
+  // *.comed.mlpcare.com dışındaki adreste Chrome bir kez doktorun onayını ister.
+  let permitted = true;
+  if (site) {
+    try {
+      permitted = await chrome.permissions.contains({origins: [`${site.origin}/*`]});
+    } catch (_) { permitted = false; }
+  }
   const match = comed ? url.pathname.match(CARD_PATH_RE) : null;
   const tabs = await comedTabs();
   const ready = tabs.find((t) => !isAuthPath(parsedUrl(t.url)));
@@ -238,9 +243,11 @@ async function readPage() {
     url: tab ? tab.url : "",
     comed: ready ? "ready" : tabs.length ? "auth" : "none",
     comedTabId: ready ? ready.id : (tabs[0] ? tabs[0].id : null),
+    permission: site && !permitted ? site : null,
   };
   const changed = next.kind !== page.kind || next.visitId !== page.visitId
-    || next.host !== page.host || next.comed !== page.comed;
+    || next.host !== page.host || next.comed !== page.comed
+    || next.permission?.origin !== page.permission?.origin;
   page = next;
   if (changed) {
     showList = false;
@@ -275,9 +282,11 @@ async function checkLock() {
     lock = {
       host: page.host,
       allowed: config.allowed !== false,
-      message: config.allowed === false
-        ? `Bu OneNotes hesabı ${config.hospital || "başka bir hastane"} için açıldı; bu COMED'de çalışmaz.`
-        : "",
+      message: config.site_enabled === false
+        ? "OneNotes bu COMED adresinde etkin değil. Yöneticinize başvurun."
+        : config.allowed === false
+          ? `Bu OneNotes hesabı ${config.hospital || "başka bir hastane"} için açıldı; bu COMED'de çalışmaz.`
+          : "",
       checkedAt: Date.now(),
     };
   } catch (_) {
@@ -349,8 +358,14 @@ function render() {
     return;
   }
   const banner = $("banner");
-  banner.className = `sp-banner bad${lock.allowed ? " hidden" : ""}`;
-  banner.textContent = lock.message;
+  if (page.permission) {
+    banner.className = "sp-banner";
+    banner.innerHTML = `<b>${esc(page.permission.label)}</b> COMED'inde çalışmak için OneNotes'a bir kez izin verin.
+      <button class="sp-btn small primary" id="grant-site" type="button">İzin ver</button>`;
+  } else {
+    banner.className = `sp-banner bad${lock.allowed ? " hidden" : ""}`;
+    banner.textContent = lock.message;
+  }
   const onCard = recBusy() || rec.state === "error" || (page.kind === "card" && !showList);
   const gated = !onCard && page.comed !== "ready";
   $("gate-view").classList.toggle("hidden", !gated);
@@ -897,11 +912,23 @@ document.addEventListener("click", async (event) => {
 
 $("q").addEventListener("input", renderList);
 
+// Chrome izin penceresi yalnız tıklamanın içinden açılır: request ilk iş.
+$("banner").addEventListener("click", async (event) => {
+  if (!event.target.closest("#grant-site") || !page.permission) return;
+  const origin = `${page.permission.origin}/*`;
+  const granted = await chrome.permissions.request({origins: [origin]}).catch(() => false);
+  if (!granted) return;
+  await sendMessage({type: "onenotes-sites-refresh"});
+  await readPage();
+  render();
+});
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !Object.keys(changes).some((key) => SAVED_KEYS.includes(key))) return;
   chrome.storage.local.get(SAVED_KEYS, (value) => {
     const wasLinked = Boolean(saved.token);
     saved = value || {};
+    if (changes.comedSites) readPage();
     if (wasLinked && !saved.token) {
       recDiscard();
       recSet("idle", {patient: null, blob: null, transcription: null, error: ""});

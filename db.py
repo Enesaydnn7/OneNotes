@@ -21,6 +21,7 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "kayitlar.db"))
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
@@ -1538,6 +1539,39 @@ def _init_tenancy(c):
             updated_at TEXT NOT NULL
         )
     """)
+    # Eklentinin çalışabileceği COMED adresleri (Yönetim Merkezi > Eklenti
+    # ayarları). Eklenti listeyi sunucudan alır; listede olmayan sitede hiçbir
+    # şey yapmaz, sunucu da o siteden gelen COMED isteklerini reddeder. Böylece
+    # yeni hastane adresi için mağazaya yeni paket yüklemek gerekmez.
+    c.execute(f"""
+        CREATE TABLE IF NOT EXISTS extension_sites (
+            id {pk},
+            label TEXT NOT NULL DEFAULT '',
+            web_base TEXT NOT NULL,
+            api_base TEXT NOT NULL DEFAULT '',
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    """)
+    # İlk kurulumda liste boşsa, hastanelere girilmiş COMED adresleriyle ve
+    # adresi girilmemiş hastanelerin kullandığı varsayılan COMED ile başlar:
+    # bugün çalışan hiçbir doktorun COMED'i listenin dışında kalmaz.
+    if not c.execute("SELECT 1 FROM extension_sites LIMIT 1").fetchone():
+        seen = set()
+        rows = [(row["name"], row["comed_web_base"], row["comed_api_base"] or "") for row in c.execute(
+            """SELECT name, comed_web_base, comed_api_base FROM hospitals
+               WHERE comed_web_base != '' ORDER BY id""").fetchall()]
+        for label, web_base, api_base in rows + ([DEFAULT_COMED_SITE] if DEFAULT_COMED_SITE else []):
+            site = extension_site_view({"web_base": web_base, "api_base": api_base})
+            if not site or site["origin"] in seen:
+                continue
+            seen.add(site["origin"])
+            c.execute("""INSERT INTO extension_sites (label, web_base, api_base, active, created_at, updated_at)
+                         VALUES (?, ?, ?, 1, ?, ?)""", (label, web_base, api_base, _now(), _now()))
+    # Doktorun eklentisinin son bildirdiği sürüm (Eklenti ayarlarında görünür).
+    _add_columns(c, "doctor_accounts", {"extension_version": "TEXT NOT NULL DEFAULT ''",
+                                        "extension_seen_at": "TEXT NOT NULL DEFAULT ''"})
 
 
 def _add_columns(c, table: str, columns: dict[str, str]) -> None:
@@ -1690,6 +1724,78 @@ def _account_dict(row, with_hash: bool = False) -> dict | None:
     if "login_mode" in item:
         item["login_mode"] = item.get("login_mode") or "password"
     return item
+
+
+# ---- Eklenti siteleri ----
+MLP_COMED_DOMAIN = ".comed.mlpcare.com"
+# (ad, web, api): adresi girilmemiş hastanelerin kullandığı COMED; main.py bağlar.
+DEFAULT_COMED_SITE: tuple[str, str, str] | None = None
+
+
+def extension_site_view(row: dict) -> dict | None:
+    """Site kaydından eklentinin kullandığı biçimi türet; adres geçersizse None.
+
+    origin: sekmenin bu siteye ait olup olmadığı; match: Chrome içerik betiği
+    kalıbı (adresin yolu dahil); api_host: COMED API'sinin ana makinesi. API
+    adresi girilmemişse MLP düzeninden (x.comed... -> xapi.comed...) türetilir.
+    """
+    web = urlsplit(str(row.get("web_base") or "").strip())
+    host = (web.hostname or "").lower()
+    if web.scheme != "https" or not host:
+        return None
+    path = web.path.rstrip("/")
+    api_host = (urlsplit(str(row.get("api_base") or "").strip()).hostname or "").lower()
+    if not api_host and host.endswith(MLP_COMED_DOMAIN):
+        label = host[:-len(MLP_COMED_DOMAIN)]
+        api_host = host if label.endswith("api") else f"{label}api{MLP_COMED_DOMAIN}"
+    return {
+        "id": row.get("id"), "label": row.get("label") or host,
+        "web_base": str(row.get("web_base") or "").strip(), "api_base": str(row.get("api_base") or "").strip(),
+        "active": bool(row.get("active", 1)),
+        "host": host, "origin": f"https://{host}", "match": f"https://{host}{path}/*", "api_host": api_host,
+        "updated_at": row.get("updated_at"),
+    }
+
+
+def extension_sites(active_only: bool = False) -> list[dict]:
+    sql = "SELECT * FROM extension_sites" + (" WHERE active=1" if active_only else "") + " ORDER BY label, id"
+    with _lock, _conn() as c:
+        rows = [dict(row) for row in c.execute(sql).fetchall()]
+    return [site for site in (extension_site_view(row) for row in rows) if site]
+
+
+def extension_site_save(site_id: int | None, label: str, web_base: str, api_base: str,
+                        active: bool) -> int:
+    now = _now()
+    with _lock, _conn() as c:
+        if site_id:
+            c.execute("""UPDATE extension_sites SET label=?, web_base=?, api_base=?, active=?, updated_at=?
+                         WHERE id=?""", (label, web_base, api_base, int(active), now, site_id))
+            return site_id
+        return _insert_id(c, """INSERT INTO extension_sites
+                                (label, web_base, api_base, active, created_at, updated_at)
+                                VALUES (?, ?, ?, ?, ?, ?)""",
+                          (label, web_base, api_base, int(active), now, now))
+
+
+def extension_site_delete(site_id: int) -> None:
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM extension_sites WHERE id=?", (site_id,))
+
+
+def doctor_extension_seen(username: str, version: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("UPDATE doctor_accounts SET extension_version=?, extension_seen_at=? WHERE username=?",
+                  (version[:20], _now(), username))
+
+
+def extension_versions() -> list[dict]:
+    with _lock, _conn() as c:
+        rows = c.execute("""SELECT d.username, d.display_name, d.extension_version, d.extension_seen_at,
+                                   h.name AS hospital_name
+                            FROM doctor_accounts d LEFT JOIN hospitals h ON h.id=d.hospital_id
+                            WHERE d.active=1 ORDER BY d.extension_seen_at DESC, d.display_name""").fetchall()
+    return [dict(row) for row in rows]
 
 
 def doctor_worklist_range_set(username: str, date_from: str, date_to: str) -> None:

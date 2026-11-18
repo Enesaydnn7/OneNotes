@@ -9,6 +9,9 @@
   const ACTIVE_TRANSFER_KEY = "onenotes-comed-active-transfer";
   const SUPPRESS_RELOAD_PROMPT_KEY = "onenotes-comed-suppress-reload-prompt-once";
   const TRACE_SOURCE = "onenotes-comed-trace-v4";
+  const COMED_SITES_KEY = "comedSites";
+  const API_HOST_ATTR = "data-onenotes-comed-api";
+  let comedApiHost = "";
 
   let activeTransferId = Number(sessionStorage.getItem(ACTIVE_TRANSFER_KEY) || 0) || null;
   let busy = false;
@@ -69,7 +72,7 @@
     try {
       const url = new URL(value.url);
       return url.protocol === "https:"
-        && url.hostname.endsWith(".comed.mlpcare.com")
+        && [location.hostname, comedApiHost].includes(url.hostname)
         && /^(GET|POST|PUT|PATCH|DELETE)$/i.test(value.method || "GET");
     } catch (_) {
       return false;
@@ -1037,8 +1040,21 @@
     } catch (_) {
     }
   }
-  setTimeout(announceConnection, 800);
+  function startBridge() {
+    setTimeout(announceConnection, 800);
+    setTimeout(monitorTick, 1500);
+    monitorTimer = setInterval(monitorTick, 5000);
+  }
 
-  setTimeout(monitorTick, 1500);
-  monitorTimer = setInterval(monitorTick, 5000);
+  try {
+    chrome.storage.local.get([COMED_SITES_KEY], (value) => {
+      if (chrome.runtime.lastError || !isCurrentInstance()) return;
+      const site = (value?.[COMED_SITES_KEY] || []).find((item) => item.origin === location.origin);
+      if (!site) return;
+      comedApiHost = site.api_host || "";
+      if (comedApiHost) document.documentElement.setAttribute(API_HOST_ATTR, comedApiHost);
+      startBridge();
+    });
+  } catch (_) {
+  }
 })();

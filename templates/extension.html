@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>OneNotes · Eklenti Ayarları</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="/static/style.css" rel="stylesheet">
+  <link href="/static/admin.css?v={{ version }}" rel="stylesheet">
+  <link href="/static/console.css?v={{ version }}" rel="stylesheet">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" style="background:none;padding:0;overflow:hidden"><img src="/static/onenotes-logo.png" alt="OneNotes" style="width:100%;height:100%;border-radius:inherit;display:block"></span>
+        <div>
+          <div class="brand-name">OneNotes · Eklenti Ayarları</div>
+          <div class="brand-sub">sürüm · çalıştığı COMED adresleri</div>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span class="pill"><i class="bi bi-shield-lock"></i> {{ user }}</span>
+        <a class="pill pill-link" href="/admin"><i class="bi bi-mic"></i> Ses kayıtları</a>
+        <a class="pill pill-link" href="/admin/yonetim"><i class="bi bi-hospital"></i> Yönetim Merkezi</a>
+        <a class="pill pill-link current" href="/admin/eklenti"><i class="bi bi-puzzle"></i> Eklenti ayarları</a>
+        <a class="pill pill-out" href="/admin/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap wrap-wide">
+    <div class="stat-strip">
+      <div class="stat-box"><div class="s-lbl">Güncel eklenti sürümü</div><div class="s-val val-teal" id="x-version">–</div></div>
+      <div class="stat-box"><div class="s-lbl">Etkin COMED adresi</div><div class="s-val" id="x-active">–</div></div>
+      <div class="stat-box"><div class="s-lbl">Güncel sürümdeki doktor</div><div class="s-val" id="x-current">–</div></div>
+      <div class="stat-box"><div class="s-lbl">Mağaza</div>
+        <div class="s-val s-sm"><a id="x-store" target="_blank" rel="noopener">Chrome Web Store <i class="bi bi-box-arrow-up-right"></i></a></div></div>
+    </div>
+
+    <section class="r-section-head">
+      <div>
+        <h3 class="r-title"><i class="bi bi-globe2"></i> Eklentinin çalıştığı COMED adresleri</h3>
+        <p class="r-lead">Eklenti yalnız buradaki etkin adreslerde çalışır; sunucu da başka adreslerden gelen
+          COMED isteklerini reddeder. Ekleme ve kapatma mağazaya yeni paket yüklemeden birkaç dakika içinde
+          bütün doktorlara geçer.</p>
+      </div>
+      <button class="mini-btn primary" id="x-add" type="button"><i class="bi bi-plus-lg"></i> Adres ekle</button>
+    </section>
+
+    <form class="c-card hidden" id="x-form" autocomplete="off">
+      <h3 id="x-form-title">Yeni COMED adresi</h3>
+      <input type="hidden" name="id">
+      <div class="c-grid">
+        <label>Ad <small>(ör. Göztepe)</small><input name="label" maxlength="80"></label>
+        <label class="c-wide">COMED adresi <small>(doktorun tarayıcıda açtığı adres)</small>
+          <input name="web_base" required placeholder="https://goztepe.comed.mlpcare.com/tr-tr/medical"></label>
+        <label class="c-wide">COMED API adresi <small>(MLP adreslerinde boş bırakılabilir; kendiliğinden türetilir)</small>
+          <input name="api_base" placeholder="https://goztepeapi.comed.mlpcare.com/tr-tr/api/json"></label>
+        <label class="c-check"><input type="checkbox" name="active" checked> Etkin</label>
+      </div>
+      <p class="c-hint x-perm-note"><i class="bi bi-info-circle"></i> <code>*.comed.mlpcare.com</code> dışındaki bir
+        adreste doktor, o siteyi ilk açtığında eklentinin yan panelinden bir kez "İzin ver"e basar (Chrome kuralı).</p>
+      <div class="c-actions">
+        <button class="mini-btn" type="button" id="x-cancel">Vazgeç</button>
+        <button class="mini-btn primary" type="submit">Kaydet</button>
+      </div>
+    </form>
+
+    <div class="c-table-wrap">
+      <table class="c-table">
+        <thead><tr><th>Ad</th><th>COMED adresi</th><th>API</th><th>Durum</th><th></th></tr></thead>
+        <tbody id="x-sites"><tr><td colspan="5" class="c-empty">Yükleniyor…</td></tr></tbody>
+      </table>
+    </div>
+
+    <section class="r-section-head">
+      <div>
+        <h3 class="r-title"><i class="bi bi-puzzle"></i> Sürüm ve paket</h3>
+        <p class="r-lead">Doktorların eklentisi sunucuya her bağlandığında sürümünü bildirir. Eski sürümdeki
+          doktorlar mağaza güncellemesini Chrome kendiliğinden yükleyince güncellenir.</p>
+      </div>
+    </section>
+    <div class="c-card x-package">
+      <div><span class="c-sub">Güncel paket</span><div class="c-mono" id="x-zip">–</div>
+        <div class="c-sub">Bilgisayarda: <code>build_artifacts\</code> klasöründe. Mağazaya bu zip yüklenir.</div></div>
+    </div>
+    <div class="c-table-wrap">
+      <table class="c-table">
+        <thead><tr><th>Doktor</th><th>Hastane</th><th>Eklenti sürümü</th><th>Son görülme</th></tr></thead>
+        <tbody id="x-versions"><tr><td colspan="4" class="c-empty">Yükleniyor…</td></tr></tbody>
+      </table>
+    </div>
+  </main>
+
+  <div class="c-toast hidden" id="toast" role="status"></div>
+  <script src="/static/extension.js?v={{ version }}"></script>
+</body>
+</html>

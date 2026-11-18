@@ -95,6 +95,7 @@ async def security_headers(request: Request, call_next):
     return response
 templates = Jinja2Templates(directory="templates")
 
+db.DEFAULT_COMED_SITE = ("COMED (varsayılan)", config.COMED_WEB_BASE_URL, config.COMED_API_BASE_URL)
 db.init()
 auth.hesaplari_hazirla()
 
@@ -393,6 +394,11 @@ def comed_host_guard(
     """
     allowed, hospital = _allowed_comed_host(user["user"])
     sent = str(x_onenotes_comed_host or "").strip().lower()
+    if sent and not _site_enabled(sent):
+        raise HTTPException(
+            status_code=403,
+            detail=f"OneNotes bu COMED adresinde ({sent}) etkin değil. Yöneticinize başvurun.",
+        )
     if allowed and sent and sent != allowed:
         raise HTTPException(
             status_code=403,
@@ -400,6 +406,13 @@ def comed_host_guard(
                     f"bu COMED adresinde ({sent}) kullanılamaz."),
         )
     return user
+
+
+def _site_enabled(host: str) -> bool:
+    """Eklenti ayarlarındaki etkin siteler. Hiç kayıt yoksa henüz sınır yok;
+    kayıtların hepsi kapatıldıysa hiçbir adres çalışmaz."""
+    sites = db.extension_sites()
+    return not sites or any(site["active"] and site["host"] == host for site in sites)
 
 
 def mobile_clinical_user(user: dict = Depends(mobile_auth)) -> dict:
@@ -1237,14 +1250,28 @@ async def mobile_comed_transfer_get(
 async def mobile_comed_bridge_config(
     user: dict = Depends(mobile_doctor),
     x_onenotes_comed_host: str | None = Header(default=None),
+    x_onenotes_extension_version: str | None = Header(default=None),
 ):
-    """Eklentiye: bu hesap açık COMED sekmesinde çalışabilir mi?"""
+    """Eklentiye: bu hesap açık COMED sekmesinde çalışabilir mi, hangi sitelerde çalışır?
+
+    ``sites`` Yönetim Merkezi > Eklenti ayarları'ndaki etkin COMED adresleridir;
+    eklenti içerik betiklerini yalnız bunlara koyar (mağazaya yeni paket gerekmez).
+    """
     allowed, hospital = _allowed_comed_host(user["user"])
     sent = str(x_onenotes_comed_host or "").strip().lower()
+    version = str(x_onenotes_extension_version or "").strip()
+    if version:
+        db.doctor_extension_seen(user["user"], version)
+    site_ok = not sent or _site_enabled(sent)
     return {
-        "allowed": not (allowed and sent and sent != allowed),
+        "allowed": site_ok and not (allowed and sent and sent != allowed),
+        "site_enabled": site_ok,
         "comed_host": allowed,
         "hospital": hospital,
+        "sites": [
+            {key: site[key] for key in ("label", "origin", "match", "api_host")}
+            for site in db.extension_sites(active_only=True)
+        ],
     }
 
 

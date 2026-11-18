@@ -174,3 +174,8 @@
   .r-filters,.r-search,.r-pick{width:100%}
 }
 .c-search{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:14px;min-width:240px}
+
+/* Yönetici üst menüsü: Ses kayıtları · Yönetim Merkezi · Eklenti ayarları */
+.x-package{display:flex;align-items:center;gap:16px}
+.x-package .c-mono{font-size:14px;font-weight:600;color:var(--ink);margin:2px 0}
+.x-perm-note code,.x-package code{font-size:12px;background:#f4f7f8;border-radius:5px;padding:1px 5px}

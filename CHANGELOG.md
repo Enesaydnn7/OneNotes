@@ -1,3 +1,22 @@
+## v4.1.9 — 18 Kasım 2026 · Eklentinin çalıştığı COMED adresleri sunucudan (Eklenti ayarları)
+
+- Yönetici menüsü üç bölüm: Ses kayıtları · Yönetim Merkezi · **Eklenti ayarları**.
+- Eklenti ayarları: eklentinin çalıştığı COMED adresleri (ekle, düzenle,
+  kapat, sil), güncel paket sürümü, mağaza bağlantısı ve her doktorun
+  eklentisinin bildirdiği sürüm. Hastaneye COMED adresi girilince listeye
+  kendiliğinden eklenir; ilk açılışta mevcut hastane adresleri ve varsayılan
+  COMED ile dolar.
+- Eklenti COMED adreslerini artık paketin içinde taşımıyor: listeyi
+  bridge/config ile 5 dakikada bir alır, içerik betiklerini yalnız etkin
+  adreslere kaydeder (manifestteki COMED betikleri kaldırıldı). COMED API
+  adresi de site kaydından gelir; *.comed.mlpcare.com dışındaki hastaneler de
+  çalışır. MLP dışı alan adında doktor yan panelden bir kez "İzin ver"e basar
+  (optional_host_permissions). Yeni adres için mağazaya paket gerekmez.
+- Sunucu, listede olmayan ya da kapatılan adresten gelen COMED isteklerini
+  reddeder (eski eklenti sürümleri için de geçerli). Listedeki bütün adresler
+  kapatılırsa hiçbir adres çalışmaz.
+- Eklenti her istekte sürümünü bildirir (X-OneNotes-Extension-Version).
+
 ## v4.1.8 — 18 Kasım 2026 · Doktor panelinde tarih aralığı COMED iş listesiyle aynı
 
 - Doktor panelindeki tarih kutuları artık boş açılmaz: eklentinin iş listesini

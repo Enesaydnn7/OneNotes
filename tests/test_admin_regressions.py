@@ -355,7 +355,9 @@ class BrowserStateRegressionTests(unittest.TestCase):
             self.assertNotIn(removed, content)
         self.assertNotIn('textOf(button) === "Kaydet ve İmzala"', content)
         self.assertNotIn("x-authentication-token", background.lower())
-        self.assertIn('"world": "MAIN"', manifest)
+        # COMED betikleri manifestte değil, Eklenti ayarları'ndaki sitelere arka
+        # planda kaydedilir; sayfa betiği yine sayfanın kendi ortamında (MAIN) çalışır.
+        self.assertIn('world: "MAIN"', background)
         self.assertIn("onenotes-comed-trace-v4", trace)
         # v4: page_trace yalniz izin listesindeki imzasiz cagrilari yurutur
         # (bkz. test_comed_extension); eski sablon oynatici yok.
