@@ -1,0 +1,81 @@
+/* OneNotes marka teması — doktor, hastane, admin ve eklenti panellerinde EN SON yüklenir.
+   Panellerin düzenine ve JavaScript'e dokunmadan renk, yazı tipi ve üst barı onenotes.ai
+   ile aynı dile getirir. Durum renkleri (hazır, işlemde, inceleme, tamam) anlamları için korunur. */
+@font-face{font-family:"Instrument Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(/static/fonts/instrument-sans-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Instrument Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(/static/fonts/instrument-sans-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+:root{
+  /* style.css / admin.css / console.css */
+  --ink:#0d0d0d; --ink-2:#2b2b29;
+  --teal:#0d0d0d; --teal-2:#2b2b29; --teal-soft:#edf6dc;
+  --slate:#2b2b29; --slate-soft:#f0f0ed;
+  --bg:#f5f5f4; --card:#ffffff; --line:#e6e6e2;
+  --text:#0d0d0d; --muted:#62625e;
+  /* doctor.css */
+  --navy:#0d0d0d; --mint:#f2f8e6;
+  /* marka */
+  --lime:#c2f26f; --lime-2:#b1e85a; --lime-ink:#4b7f17;
+  --radius:16px;
+}
+body{font-family:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+input,button,select,textarea{font-family:inherit}
+
+/* Üst bar: beyaz, ince çizgili (Abridge / Tandem uygulama çubuğu) */
+.topbar{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}
+.topbar-inner{padding-top:14px;padding-bottom:14px}
+.brand-mark.brand-new{width:36px;height:36px;border-radius:10px;background:none;padding:0}
+.brand-mark.brand-new svg{width:100%;height:100%;display:block}
+.brand-name{font-weight:600;font-size:16px;letter-spacing:-.02em}
+.brand-sub{color:var(--muted)}
+.topbar .pill{background:var(--slate-soft);color:var(--ink-2)}
+.pill-model,.pill-version,.pill-link{background:var(--slate-soft);color:var(--ink-2)}
+.pill-link:hover{background:#e6e6e2;color:var(--ink)}
+.pill-link.current{background:var(--ink);color:#fff;font-weight:500}
+.pill-out{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.pill-out:hover{border-color:var(--ink);color:var(--ink)}
+
+/* Kartlar ve başlıklar */
+.card,.c-card,.stat-box,.c-table-wrap,.rec-item,.wl-table,.det-body,.det-audio{border-color:var(--line)}
+.card-head h2,.c-card h3{font-weight:600;letter-spacing:-.015em}
+.card-head h2 .bi{color:var(--lime-ink)}
+.stat-box{border-radius:14px}
+.stat-box .s-lbl{letter-spacing:.06em;font-weight:500}
+.stat-box .s-val{font-weight:500;letter-spacing:-.02em;font-size:26px}
+.stat-box .s-val.val-teal{color:var(--ink)}
+
+/* Düğmeler: birincil siyah, vurgu açık yeşil */
+.mini-btn{border-radius:999px;padding:6px 13px}
+.mini-btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.mini-btn.primary:hover{background:var(--ink-2)}
+.det-tab{border-radius:999px}
+.det-tab.active{background:var(--ink);border-color:var(--ink)}
+.badge-ses{color:var(--lime-ink);background:var(--teal-soft)}
+.c-tab.active{color:var(--ink);border-bottom-color:var(--ink)}
+.c-meter-bar span{background:var(--lime-ink)}
+.c-toast{background:var(--ink)}
+.visit.open .visit-go{background:var(--ink)}
+
+/* Odak halkası */
+.search-wrap input:focus,.c-grid input:focus,.c-grid select:focus,.c-grid textarea:focus,.date-range:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px rgba(194,242,111,.55)}
+.search-wrap input,.date-range,.c-select{border-radius:999px}
+.date-range{padding-left:14px;padding-right:12px}
+
+/* Doktor paneli: COMED iş listesi ve kayıt listesi */
+.wl-head{background:#f7f7f5}
+.wl-row{border-top-color:#efefec}
+.wl-row:hover{background:#fafaf8}
+.wl-row.selected{background:var(--mint);box-shadow:inset 3px 0 0 var(--lime-ink)}
+.wl-name i{color:var(--lime-ink)}
+.wl-task,.wl-doctor{color:var(--ink-2)}
+#rec-list .rec-item{border-color:var(--line)}
+#rec-list .rec-item:last-of-type{border-bottom-color:var(--line)}
+#rec-list .rec-item[data-zebra="1"] .rec-row{background:#f9f9f7}
+#rec-list .rec-item:hover{border-color:#d9d9d4}
+#rec-list .rec-item:hover .rec-row{background:var(--mint)}
+#rec-list .rec-item:has(.rec-detail:not(.hidden)){box-shadow:inset 3px 0 0 var(--lime-ink);border-color:#d9d9d4}
+.rp-avatar{background:var(--teal-soft);color:var(--lime-ink)}
+.rp-avatar.none{background:#f0f0ed;color:#a3a39d}
+.rec-filter{background:var(--mint);border-color:#dcebc2;color:var(--lime-ink)}
+.rec-no{color:var(--ink-2)}
+.rc-btn.stop{background:var(--ink)}
+.date-range .date-clear:hover{background:var(--mint);color:var(--ink)}
