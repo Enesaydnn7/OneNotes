@@ -507,11 +507,8 @@ async def index(request: Request):
         return RedirectResponse("/doctor", status_code=303)
     if console._manager_session(request):
         return RedirectResponse("/hastane", status_code=303)
-    return templates.TemplateResponse(
-        request, "landing.html",
-        {"version": config.APP_VERSION, "year": datetime.now().year,
-         "demo_ok": request.query_params.get("demo") == "ok"},
-    )
+    # Tanıtım onenotes.ai'de; uygulama adresinin kökü doğrudan doktor girişini açar.
+    return RedirectResponse("/doctor/login", status_code=303)
 
 
 # Tanıtım sayfasındaki demo talepleri Yönetim Merkezi > Etkinlik'e düşer.

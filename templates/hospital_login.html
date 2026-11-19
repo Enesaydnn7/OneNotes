@@ -1,27 +1,24 @@
-<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8">
-  <link rel="icon" type="image/png" href="/static/favicon.png">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <title>OneNotes Hastane Paneli</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/doctor.css?v={{ version }}">
-</head>
-<body class="login-page">
-  <main class="login-card">
-    <div class="brand-mark" style="background:none;padding:0;overflow:hidden"><img src="/static/onenotes-logo.png" alt="OneNotes" style="width:100%;height:100%;border-radius:inherit;display:block"></div>
-    <h1>OneNotes Hastane Paneli</h1>
-    <p>Hastane yöneticisi girişi: doktor hesaplarınızı açın, şifre sıfırlayın ve kullanımı izleyin.</p>
-    {% if hata %}<div class="alert">{{ hata }}</div>{% endif %}
-    <form method="post" action="/hastane/login">
-      <label>Kullanıcı adı<input name="user" autocomplete="username" required autofocus></label>
-      <label>Şifre<input name="password" type="password" autocomplete="current-password" required></label>
-      <button type="submit">Hastane paneline gir</button>
+{% extends "auth_base.html" %}
+{% block title %}OneNotes Hastane Paneli{% endblock %}
+{% block headline %}<span>Hastanenizin</span> <span class="dim">OneNotes paneli.</span>{% endblock %}
+{% block card %}
+    <span class="role">Hastane yöneticisi</span>
+    <p class="prompt">Doktor hesaplarını, kotayı ve kullanımı tek panelden yönetin.</p>
+    {% if hata %}<div class="auth-alert" role="alert">{{ hata }}</div>{% endif %}
+    <form class="auth-form" method="post" action="/hastane/login">
+      <label class="auth-field">Kullanıcı adı
+        <input name="user" autocomplete="username" required autofocus>
+      </label>
+      <label class="auth-field">Şifre
+        <span class="pass-wrap">
+          <input id="manager-pass" name="password" type="password" autocomplete="current-password" required>
+          <button class="eye" type="button" aria-controls="manager-pass" aria-pressed="false" aria-label="Şifreyi göster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+        </span>
+      </label>
+      <button class="auth-btn" type="submit">Panele gir</button>
     </form>
-    <a class="admin-link" href="/">← OneNotes ana sayfa</a>
-  </main>
-</body>
-</html>
+{% endblock %}
+{% block links %}
+      <a href="/doctor/login">Doktor girişi</a>
+      <a href="https://onenotes.ai/?lang=tr">onenotes.ai</a>
+{% endblock %}

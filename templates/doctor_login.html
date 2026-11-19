@@ -1,52 +1,45 @@
-<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8">
-  <link rel="icon" type="image/png" href="/static/favicon.png">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OneNotes Doktor Girişi</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/doctor.css?v={{ version }}">
-  <style>.login-hint{margin:10px 0 0;font-size:12px;color:#64748b;text-align:center}
-    .sso-btn{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#0f172a;font-weight:600;text-decoration:none;margin:4px 0 14px}
-    .sso-btn:hover{border-color:#0f766e;background:#f0fdfa}
-    .sso-or{display:flex;align-items:center;gap:10px;color:#94a3b8;font-size:12px;margin:0 0 12px}
-    .sso-or::before,.sso-or::after{content:"";flex:1;height:1px;background:#e2e8f0}
-    .alert.alert-ok{background:#ecfdf5;color:#065f46;border-color:#a7f3d0}</style>
-</head>
-<body class="login-page">
-  <main class="login-card">
-    <div class="brand-mark" style="background:none;padding:0;overflow:hidden"><img src="/static/onenotes-logo.png" alt="OneNotes" style="width:100%;height:100%;border-radius:inherit;display:block"></div>
-    <h1>OneNotes Doktor</h1>
-    <p>Kendi COMED iş listeniz ve görüşme raporlarınız için giriş yapın.</p>
-    {% if hata %}<div class="alert">{{ hata }}</div>{% endif %}
-    {% if bilgi %}<div class="alert alert-ok">{{ bilgi }}</div>{% endif %}
+{% extends "auth_base.html" %}
+{% block title %}OneNotes Doktor Girişi{% endblock %}
+{% block headline %}<span>Ekrana değil,</span> <span class="dim">hastanıza bakın.</span>{% endblock %}
+{% block card %}
+    <p class="prompt">{% if parola_adimi %}Şifrenizi girerek devam edin.{% else %}Kurum e-postanızla giriş yapın.{% endif %}</p>
+    {% if hata %}<div class="auth-alert" role="alert">{{ hata }}</div>{% endif %}
+    {% if bilgi %}<div class="auth-alert ok" role="status">{{ bilgi }}</div>{% endif %}
     {% if uygulamaya_don %}
-    <a class="sso-btn" href="{{ uygulamaya_don }}">OneNotes uygulamasına dön</a>
-    <p class="login-hint">Uygulama kendiliğinden açılmazsa düğmeye basın ya da bu pencereyi kapatın.</p>
+    <div class="auth-form">
+      <a class="auth-btn" href="{{ uygulamaya_don }}">OneNotes uygulamasına dön</a>
+      <p class="auth-hint">Uygulama kendiliğinden açılmazsa düğmeye basın ya da bu pencereyi kapatın.</p>
+    </div>
     <script>setTimeout(function () { location.href = "{{ uygulamaya_don }}"; }, 300);</script>
     {% endif %}
     {% if not yalniz_bilgi %}
     <!-- Önce yalnız e-posta: kurum e-postasıysa sunucu Microsoft'a yönlendirir.
          Şifre kutusu yalnız şifreli hesaplarda ikinci adımda çıkar. -->
-    <form method="post" action="/doctor/login">
-      <label>E-posta<input name="user" type="text" inputmode="email" autocomplete="username"
-        placeholder="ad.soyad@hastane.com" value="{{ kullanici or '' }}" required {{ '' if parola_adimi else 'autofocus' }}></label>
+    <form class="auth-form" method="post" action="/doctor/login">
+      <label class="auth-field">Kurum e-postanız
+        <input name="user" type="text" inputmode="email" autocomplete="username"
+          placeholder="ad.soyad@hastane.com" value="{{ kullanici or '' }}" required {{ '' if parola_adimi else 'autofocus' }}>
+      </label>
       {% if parola_adimi %}
-      <label>Şifre<input name="password" type="password" autocomplete="current-password" required autofocus></label>
-      <label class="remember-row">
+      <label class="auth-field">Şifre
+        <span class="pass-wrap">
+          <input id="doctor-pass" name="password" type="password" autocomplete="current-password" required autofocus>
+          <button class="eye" type="button" aria-controls="doctor-pass" aria-pressed="false" aria-label="Şifreyi göster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+        </span>
+      </label>
+      <label class="remember">
         <input type="checkbox" name="remember" value="1" checked>
         <span>Beni hatırla<small>Bu bilgisayarda 30 gün açık kalır.</small></span>
       </label>
-      {% endif %}
-      <button type="submit">Giriş yap</button>
-      {% if not parola_adimi %}
-      <p class="login-hint">Kurum e-postanızla girin; hastanenizin giriş sayfasına yönlendirilirsiniz.</p>
+      <button class="auth-btn" type="submit">Giriş yap</button>
+      {% else %}
+      <button class="auth-btn" type="submit">Devam et</button>
+      <p class="auth-hint">Kurum e-postanızla girin; hastanenizin giriş sayfasına yönlendirilirsiniz.</p>
       {% endif %}
     </form>
     {% endif %}
-    <a class="admin-link" href="/">← OneNotes ana sayfa</a>
-  </main>
-</body>
-</html>
+{% endblock %}
+{% block links %}
+      <a href="/hastane/login">Hastane yöneticisi girişi</a>
+      <a href="https://onenotes.ai/?lang=tr">onenotes.ai</a>
+{% endblock %}

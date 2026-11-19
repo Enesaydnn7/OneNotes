@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{% block title %}OneNotes{% endblock %}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/auth.css?v={{ version or '' }}">
+  <script src="/static/auth.js?v={{ version or '' }}" defer></script>
+</head>
+<body class="auth">
+  <div class="auth-shell">
+    <section class="auth-side">
+      <h1>{% block headline %}{% endblock %}</h1>
+      <p class="help">Giriş yapamıyor musunuz? Hastanenizin bilgi işlem ekibine ya da
+        <a href="mailto:support@raipacs.com">support@raipacs.com</a> adresine yazın.</p>
+      <p class="copy">© {{ year or "2026" }} OneNotes · RAI Health</p>
+    </section>
+    <div class="auth-right">
+      <svg class="auth-wave" viewBox="0 0 420 230" aria-hidden="true">
+        <rect x="0" y="85" width="30" height="60" rx="15"/>
+        <rect x="46" y="55" width="30" height="120" rx="15"/>
+        <rect x="92" y="15" width="30" height="200" rx="15"/>
+        <rect x="138" y="45" width="30" height="140" rx="15"/>
+        <rect x="184" y="0" width="30" height="230" rx="15"/>
+        <rect x="230" y="70" width="30" height="90" rx="15"/>
+        <rect x="276" y="30" width="30" height="170" rx="15"/>
+        <rect x="322" y="60" width="30" height="110" rx="15"/>
+        <rect x="368" y="90" width="30" height="50" rx="15"/>
+      </svg>
+      <main class="auth-card">
+        <a class="auth-logo" href="https://onenotes.ai/?lang=tr" aria-label="OneNotes">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0d0d0d"/><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span>OneNotes</span>
+        </a>
+        {% block card %}{% endblock %}
+        <nav class="auth-links">{% block links %}{% endblock %}</nav>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
