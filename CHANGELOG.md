@@ -1,3 +1,16 @@
+## v4.2.0 sunucu düzeltmesi — 19 Kasım 2026 · Görüşme kaydedildiği hastanede kalır
+
+Sürüm numarası değişmedi: yalnız sunucu; eklenti, mobil uygulama ve mağaza paketi aynı.
+- Güvenlik: yönetici paneli görüşmeleri doktorun *şu anki* hastanesine göre
+  süzüyordu. Doktor A'dan B'ye taşınınca A'daki görüşmeleri (transkript, ses)
+  B'nin yöneticisine geçiyor, A'nın yöneticisinden kayboluyordu; doktor da B'de
+  iken A'nın hastalarının kayıtlarını açabiliyordu. Artık her kayıt
+  kaydedildiği hastaneyi taşır (`kayitlar.hospital_id`); eski kayıtlar açılışta
+  doktorlarının bugünkü hastanesine bağlanır.
+- Test: 2 hastane, 3 doktor, 2 yönetici, aynı numaralı 2 hasta ile 190 erişim
+  denemesi (kayıt, ses, PDF, aktarım, iptal, durum, yan panel, rol karışması,
+  pasif hesap).
+
 ## v4.2.0 — 19 Kasım 2026 · Yeni marka görünümü (onenotes.ai ile aynı)
 
 Yalnız görünüm; analiz, COMED aktarımı, giriş ve eklenti iletişimi değişmedi.

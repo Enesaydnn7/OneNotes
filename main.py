@@ -1480,6 +1480,13 @@ async def mobile_comed_trace_list(
     }
 
 
+def _in_current_hospital(user: dict, record: dict) -> bool:
+    """Doktor başka hastaneye taşındıysa eski hastanesinin kayıtlarını açamaz."""
+    if user.get("role") != "doctor" or record.get("hospital_id") is None:
+        return True
+    return record["hospital_id"] == db.doctor_hospital_id(user["user"])
+
+
 @app.get("/api/v1/mobile/records")
 async def mobile_records(
     limit: int = Query(default=100, ge=1, le=200),
@@ -1487,7 +1494,8 @@ async def mobile_records(
 ):
     if user.get("role") == "admin":
         return {"records": db.liste(limit=limit), "stats": db.istatistik()}
-    records = db.liste(limit=limit, owner_user=user["user"])
+    records = [item for item in db.liste(limit=limit, owner_user=user["user"])
+               if _in_current_hospital(user, item)]
     return {
         "records": [_without_vendor(item) for item in records],
         "stats": {"kayit": len(records)},
@@ -1498,7 +1506,7 @@ async def mobile_records(
 async def mobile_record(kid: int, user: dict = Depends(mobile_auth)):
     owner = None if user.get("role") == "admin" else user["user"]
     record = db.getir(kid, owner_user=owner)
-    if not record:
+    if not record or not _in_current_hospital(user, record):
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
     return record if owner is None else _without_vendor(record)
 
