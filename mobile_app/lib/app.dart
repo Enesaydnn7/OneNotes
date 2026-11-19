@@ -197,7 +197,7 @@ class _Brand extends StatelessWidget {
           ),
           Text(
             'Klinik görüşme asistanı',
-            style: TextStyle(fontSize: 10, color: Color(0xFF60777D)),
+            style: TextStyle(fontSize: 10, color: Color(0xFF5C5C57)),
           ),
         ],
       ),

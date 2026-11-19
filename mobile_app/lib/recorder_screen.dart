@@ -420,7 +420,7 @@ class _RecorderScreenState extends State<RecorderScreen> {
                     : ready
                     ? 'Görüşme metni ekranda gösterilmez; kayıt analiz için hazır.'
                     : 'Telefonu doktor ile hastanın arasına, mikrofonu açık kalacak şekilde yerleştirin.',
-                style: const TextStyle(color: Color(0xFF60777D), height: 1.45),
+                style: const TextStyle(color: Color(0xFF5C5C57), height: 1.45),
               ),
               const SizedBox(height: 22),
               // Hastada randevu secimi HIC yok: kimlik dogrulamasindan gecen
@@ -597,7 +597,7 @@ class _ComedPatientSelector extends StatelessWidget {
                             ? 'Randevunuz kimliğinizle otomatik eşleştiriliyor'
                             : 'Görüşme yapılacak hastayı seçin',
                         style: TextStyle(
-                          color: Color(0xFF60777D),
+                          color: Color(0xFF5C5C57),
                           fontSize: 12,
                         ),
                       ),
@@ -654,7 +654,7 @@ class _ComedPatientSelector extends StatelessWidget {
                           '3. Eklentiyi OneNotes kullanıcı adınız ve şifrenizle bağlayın. COMED parolanızı eklentiye yazmayın.\n'
                           '4. COMED iş listesini yenileyin, sonra bu ekrandaki yenile simgesine basın.',
                           style: TextStyle(
-                            color: Color(0xFF526B73),
+                            color: Color(0xFF4F4F4A),
                             height: 1.55,
                           ),
                         ),
@@ -735,9 +735,9 @@ class _PatientAppointmentStrip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF2F8F8),
+        color: const Color(0xFFF5F5F4),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDCE9EB)),
+        border: Border.all(color: const Color(0xFFE6E6E2)),
       ),
       child: Row(
         children: [
@@ -771,7 +771,7 @@ class _PatientAppointmentStrip extends StatelessWidget {
                 const Text(
                   'Bu görüşme randevunuza işlenecek.',
                   style: TextStyle(
-                    color: Color(0xFF7D9298),
+                    color: Color(0xFF7A7A74),
                     fontSize: 11.5,
                     height: 1.3,
                   ),
@@ -894,7 +894,7 @@ class _AppointmentLine extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 14, color: const Color(0xFF7D9298)),
+        Icon(icon, size: 14, color: const Color(0xFF7A7A74)),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
@@ -981,7 +981,7 @@ class _IdleRecording extends StatelessWidget {
                 const SizedBox(height: 12),
                 const Text(
                   'Veri sorumlusunun ayrıntılı aydınlatma metni, başvuru yöntemleri ve KVKK kapsamındaki haklarınız için MLP Care kişisel verilerin korunması sayfasını inceleyebilirsiniz.',
-                  style: TextStyle(height: 1.55, color: Color(0xFF60777D)),
+                  style: TextStyle(height: 1.55, color: Color(0xFF5C5C57)),
                 ),
                 const SizedBox(height: 18),
                 SizedBox(
@@ -1026,7 +1026,7 @@ class _IdleRecording extends StatelessWidget {
       const Text(
         'Sessiz bir ortam ve masanın ortası en iyi sonucu verir.',
         textAlign: TextAlign.center,
-        style: TextStyle(color: Color(0xFF60777D)),
+        style: TextStyle(color: Color(0xFF5C5C57)),
       ),
       const SizedBox(height: 24),
       InkWell(
@@ -1150,7 +1150,7 @@ class _ActiveRecording extends StatelessWidget {
       const SizedBox(height: 8),
       Text(
         level < .08 && !paused ? 'Ses seviyesi düşük' : 'Mikrofon aktif',
-        style: const TextStyle(color: Color(0xFF60777D), fontSize: 13),
+        style: const TextStyle(color: Color(0xFF5C5C57), fontSize: 13),
       ),
       const SizedBox(height: 26),
       Row(
@@ -1230,7 +1230,7 @@ class _ReadyRecording extends StatelessWidget {
         recovered && elapsed == '00:00'
             ? 'Önceki kayıt cihazdan kurtarıldı'
             : 'Görüşme süresi $elapsed',
-        style: const TextStyle(color: Color(0xFF60777D)),
+        style: const TextStyle(color: Color(0xFF5C5C57)),
       ),
       const SizedBox(height: 8),
       Text(
@@ -1238,7 +1238,7 @@ class _ReadyRecording extends StatelessWidget {
             ? 'Ses kaydı cihazda korunuyor. Aynı görüşmeyi yeniden analiz edebilir veya kaydı silip yeni görüşmeye başlayabilirsiniz.'
             : 'Analiz başladığında görüşme metni ve işlem adımları gösterilmez. ${patientMode ? 'Sağlık raporu' : 'AI epikriz'} hazır olunca ekran otomatik açılır.',
         textAlign: TextAlign.center,
-        style: TextStyle(color: Color(0xFF60777D), height: 1.45),
+        style: TextStyle(color: Color(0xFF5C5C57), height: 1.45),
       ),
       const SizedBox(height: 24),
       SizedBox(
@@ -1325,7 +1325,7 @@ class _ProcessingRecording extends StatelessWidget {
         phase,
         textAlign: TextAlign.center,
         style: const TextStyle(
-          color: Color(0xFF60777D),
+          color: Color(0xFF5C5C57),
           height: 1.5,
           fontWeight: FontWeight.w600,
         ),
@@ -1346,7 +1346,7 @@ class _ProcessingRecording extends StatelessWidget {
           Text(
             'Geçen süre $elapsedLabel',
             key: const Key('processingElapsed'),
-            style: const TextStyle(color: Color(0xFF60777D)),
+            style: const TextStyle(color: Color(0xFF5C5C57)),
           ),
           Text(
             percent == null ? 'Ses işleniyor' : 'Gerçek ilerleme · %$percent',
@@ -1374,7 +1374,7 @@ class _ProcessingRecording extends StatelessWidget {
             Expanded(
               child: Text(
                 'Süre cihaz saatinden, yüzde ise sunucunun tamamladığı gerçek rapor adımlarından gelir.',
-                style: TextStyle(color: Color(0xFF60777D), height: 1.4),
+                style: TextStyle(color: Color(0xFF5C5C57), height: 1.4),
               ),
             ),
           ],
@@ -1430,7 +1430,7 @@ class _PrivacyNote extends StatelessWidget {
           'Kayıt sırasında uygulamayı kapatmayın. Analiz tamamlandığında görüşme mevcut yönetim panelindeki kayıtlarla birlikte saklanır.',
           style: TextStyle(
             fontSize: 13,
-            color: Color(0xFF60777D),
+            color: Color(0xFF5C5C57),
             height: 1.45,
           ),
         ),

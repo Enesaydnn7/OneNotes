@@ -290,7 +290,7 @@ class _ReadyHeader extends StatelessWidget {
     padding: const EdgeInsets.all(19),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
-        colors: [Color(0xFF087F78), Color(0xFF0A6B78)],
+        colors: [Color(0xFF2B2B29), Color(0xFF0D0D0D)],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
@@ -702,7 +702,7 @@ class _InfoGrid extends StatelessWidget {
                 Text(
                   item.$1,
                   style: const TextStyle(
-                    color: Color(0xFF60777D),
+                    color: Color(0xFF5C5C57),
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -770,7 +770,7 @@ class _TagGroup extends StatelessWidget {
           Text(
             label,
             style: const TextStyle(
-              color: Color(0xFF60777D),
+              color: Color(0xFF5C5C57),
               fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
@@ -896,7 +896,7 @@ class _CommunicationSection extends StatelessWidget {
                       Text(
                         'Görüşmeden alınan somut ve uygulanabilir notlar',
                         style: TextStyle(
-                          color: Color(0xFF60777D),
+                          color: Color(0xFF5C5C57),
                           fontSize: 12,
                         ),
                       ),
@@ -943,7 +943,7 @@ class _CommunicationSection extends StatelessWidget {
             if (suggestions.isEmpty)
               const Text(
                 'Bu görüşme için ek öneri yok.',
-                style: TextStyle(color: Color(0xFF60777D)),
+                style: TextStyle(color: Color(0xFF5C5C57)),
               )
             else
               ...suggestions.indexed.map((entry) {

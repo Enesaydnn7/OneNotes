@@ -273,7 +273,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                               ? 'T.C. kimlik numaranız ve doğum tarihinizle\nrandevularınıza güvenle ulaşın.'
                               : 'Yüz yüze görüşmeyi kaydedin,\nAI epikrizi güvenle hazırlayın.',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Color(0xFF60777D), height: 1.45),
+                          style: const TextStyle(color: Color(0xFF5C5C57), height: 1.45),
                         ),
                         const SizedBox(height: 24),
                         SegmentedButton<String>(
@@ -291,7 +291,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                           const Text(
                             'Microsoft sayfasında kurum hesabınızla girin.\nGiriş bitince kendiliğinden devam eder.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFF60777D), height: 1.45),
+                            style: TextStyle(color: Color(0xFF5C5C57), height: 1.45),
                           ),
                           const SizedBox(height: 8),
                           const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))),
@@ -376,7 +376,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                           Text(
                             '6 haneli doğrulama kodu ${_challenge!.phoneMasked} numaralı telefona gönderildi.',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: Color(0xFF60777D), height: 1.45),
+                            style: const TextStyle(color: Color(0xFF5C5C57), height: 1.45),
                           ),
                           if (_challenge!.testMode)
                             const Padding(
@@ -414,7 +414,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                           label: Text(_busy ? 'Bağlanıyor…' : patient && _challenge == null ? 'SMS kodu gönder' : 'Giriş yap'),
                         ),
                         const SizedBox(height: 18),
-                        const Text('OneNotes · v4.1.11', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF84969A))),
+                        const Text('OneNotes · v4.2.0', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF8A8A84))),
                       ],
                     ),
                   ),

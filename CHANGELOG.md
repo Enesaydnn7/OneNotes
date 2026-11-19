@@ -1,3 +1,19 @@
+## v4.2.0 — 19 Kasım 2026 · Yeni marka görünümü (onenotes.ai ile aynı)
+
+Yalnız görünüm; analiz, COMED aktarımı, giriş ve eklenti iletişimi değişmedi.
+- Giriş ekranları (doktor, hastane yöneticisi, admin) tek şablonda:
+  solda iki tonlu başlık, sağda kart, açık yeşil ses dalgası deseni.
+  Form alanları, Microsoft yönlendirmesi ve şifre adımı aynı.
+- `comed.onenotes.ai/` giriş yapmamış kullanıcıyı doktor girişine yollar
+  (tanıtım onenotes.ai'de). Girişli kullanıcılar eskisi gibi kendi paneline gider.
+- Paneller (doktor, hastane, Yönetim Merkezi, ses kayıtları, eklenti ayarları):
+  `static/brand.css` en son yüklenir; Instrument Sans, beyaz üst bar, siyah
+  birincil düğmeler, açık yeşil vurgu. Durum renkleri korunur.
+- Yeni logo (siyah kare, açık yeşil ses dalgası): panel, eklenti simgeleri,
+  mağaza görselleri, mobil uygulama simgesi ve içi.
+- Eklenti yan paneli ve COMED üstündeki OneNotes düğmesi yeni renklerde.
+- Mobil uygulama teması siyah / açık yeşil / sıcak gri.
+
 ## v4.1.11 — 18 Kasım 2026 · Tanı tarafı (Sol/Sağ) ve doktorun tamamlaması gerekenler
 
 Canlı test (dev COMED, test hastası, kayıt #19) sonrası:

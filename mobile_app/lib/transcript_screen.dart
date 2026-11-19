@@ -118,7 +118,7 @@ class _TranscriptScreenState extends State<TranscriptScreen> {
                   const SizedBox(height: 7),
                   const Text(
                     'Doktor ve hasta etiketlerini, ilaç adlarını ve önemli sayıları gerekirse düzeltin.',
-                    style: TextStyle(color: Color(0xFF60777D), height: 1.45),
+                    style: TextStyle(color: Color(0xFF5C5C57), height: 1.45),
                   ),
                   const SizedBox(height: 18),
                   TextField(

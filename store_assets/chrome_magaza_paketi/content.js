@@ -143,9 +143,9 @@
     box.innerHTML = `<style data-onenotes-log-style>
       #onenotes-comed-bridge *{box-sizing:border-box}
       @keyframes onenotes-orb-in{from{opacity:0;transform:translateY(10px) scale(.86)}to{opacity:1;transform:none}}
-      @keyframes onenotes-pulse{0%{box-shadow:0 10px 30px #082c3855,0 0 0 0 #0b8c8233}70%{box-shadow:0 10px 30px #082c3855,0 0 0 15px #0b8c8200}100%{box-shadow:0 10px 30px #082c3855,0 0 0 0 #0b8c8200}}
+      @keyframes onenotes-pulse{0%{box-shadow:0 10px 30px #0d0d0d55,0 0 0 0 #c2f26f55}70%{box-shadow:0 10px 30px #0d0d0d55,0 0 0 15px #c2f26f00}100%{box-shadow:0 10px 30px #0d0d0d55,0 0 0 0 #c2f26f00}}
       #onenotes-comed-bridge [data-onenotes-log-shell]{pointer-events:auto;position:relative;display:flex;align-items:center;justify-content:flex-end}
-      #onenotes-comed-bridge [data-onenotes-log-orb]{position:relative;height:56px;width:56px;padding:0;border:0;border-radius:28px;background:linear-gradient(135deg,#019593,#016564);color:#fff;display:flex;align-items:center;overflow:hidden;cursor:grab;box-shadow:0 10px 30px #082c3855;transition:width .26s cubic-bezier(.22,1,.36,1),border-radius .26s ease,background .2s ease,transform .18s ease;touch-action:none;animation:onenotes-orb-in .32s cubic-bezier(.22,1,.36,1)}
+      #onenotes-comed-bridge [data-onenotes-log-orb]{position:relative;height:56px;width:56px;padding:0;border:0;border-radius:28px;background:linear-gradient(135deg,#2b2b29,#0d0d0d);color:#fff;display:flex;align-items:center;overflow:hidden;cursor:grab;box-shadow:0 10px 30px #0d0d0d55;transition:width .26s cubic-bezier(.22,1,.36,1),border-radius .26s ease,background .2s ease,transform .18s ease;touch-action:none;animation:onenotes-orb-in .32s cubic-bezier(.22,1,.36,1)}
       #onenotes-comed-bridge [data-onenotes-log-orb]:active{cursor:grabbing;transform:scale(.96)}
       #onenotes-comed-bridge [data-onenotes-log-orb][data-onenotes-busy="1"]{animation:onenotes-pulse 1.8s ease-out infinite}
       #onenotes-comed-bridge [data-onenotes-log-orb]:hover,
@@ -160,19 +160,19 @@
       #onenotes-comed-bridge [data-onenotes-log-orb]:focus-visible [data-onenotes-log-label],
       #onenotes-comed-bridge [data-onenotes-log-orb][data-live="1"] [data-onenotes-log-label]{opacity:1;transform:none}
       #onenotes-comed-bridge [data-onenotes-log-orb][aria-expanded="true"] [data-onenotes-log-label]{opacity:0;transform:translateX(-10px)}
-      #onenotes-comed-bridge [data-onenotes-log-count]{position:absolute;right:-3px;top:-5px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border:2px solid #fff;border-radius:99px;background:#016564;color:#fff;font:800 10px system-ui;pointer-events:none;box-shadow:0 3px 9px #0b253355}
+      #onenotes-comed-bridge [data-onenotes-log-count]{position:absolute;right:-3px;top:-5px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border:2px solid #fff;border-radius:99px;background:#0d0d0d;color:#fff;font:800 10px system-ui;pointer-events:none;box-shadow:0 3px 9px #0d0d0d55}
       @media(max-width:620px){#onenotes-comed-bridge [data-onenotes-log-label]{max-width:180px}}
-      #onenotes-comed-bridge [data-onenotes-log-panel]{position:absolute;right:72px;top:50%;width:min(420px,calc(100vw - 112px));max-height:min(520px,calc(100vh - 32px));display:flex;flex-direction:column;overflow:hidden;background:#fff;color:#173143;border:1px solid #d6e5e7;border-radius:20px;box-shadow:0 22px 56px #102b3a33;opacity:0;visibility:hidden;transform:translate(26px,-50%) scale(.94);transform-origin:right center;transition:opacity .24s ease,transform .3s cubic-bezier(.22,1,.36,1),visibility .24s;pointer-events:none}
+      #onenotes-comed-bridge [data-onenotes-log-panel]{position:absolute;right:72px;top:50%;width:min(420px,calc(100vw - 112px));max-height:min(520px,calc(100vh - 32px));display:flex;flex-direction:column;overflow:hidden;background:#fff;color:#0d0d0d;border:1px solid #e6e6e2;border-radius:20px;box-shadow:0 22px 56px #0d0d0d33;opacity:0;visibility:hidden;transform:translate(26px,-50%) scale(.94);transform-origin:right center;transition:opacity .24s ease,transform .3s cubic-bezier(.22,1,.36,1),visibility .24s;pointer-events:none}
       #onenotes-comed-bridge [data-onenotes-log-panel][aria-hidden="false"]{opacity:1;visibility:visible;transform:translate(0,-50%) scale(1);pointer-events:auto}
-      #onenotes-comed-bridge [data-onenotes-log-header]{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;background:#f4f9f9;border-bottom:1px solid #e0edee}
-      #onenotes-comed-bridge [data-onenotes-log-close]{display:grid;place-items:center;width:30px;height:30px;flex:0 0 auto;border:0;border-radius:10px;background:#e4eeee;color:#36535a;cursor:pointer;transition:background .15s ease,transform .15s ease}
+      #onenotes-comed-bridge [data-onenotes-log-header]{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;background:#f5f5f4;border-bottom:1px solid #eeeeea}
+      #onenotes-comed-bridge [data-onenotes-log-close]{display:grid;place-items:center;width:30px;height:30px;flex:0 0 auto;border:0;border-radius:10px;background:#efefec;color:#3a3a36;cursor:pointer;transition:background .15s ease,transform .15s ease}
       #onenotes-comed-bridge [data-onenotes-log-close]:hover svg{transform:translateY(1px)}
       #onenotes-comed-bridge [data-onenotes-log-close] svg{transition:transform .15s ease}
-      #onenotes-comed-bridge [data-onenotes-log-close]:hover{background:#d2e2e2}
-      #onenotes-comed-bridge [data-onenotes-log-summary]{padding:11px 15px;background:linear-gradient(135deg,#019593,#016564);color:#fff}
+      #onenotes-comed-bridge [data-onenotes-log-close]:hover{background:#e2e2de}
+      #onenotes-comed-bridge [data-onenotes-log-summary]{padding:11px 15px;background:linear-gradient(135deg,#2b2b29,#0d0d0d);color:#fff}
       #onenotes-comed-bridge [data-onenotes-log-list]{flex:1 1 auto;min-height:0;overflow:auto;padding:5px 11px;overscroll-behavior:contain}
       @media(max-width:620px){#onenotes-comed-bridge [data-onenotes-log-panel]{right:66px;width:calc(100vw - 96px)}}
-    </style><div data-onenotes-log-shell><section data-onenotes-log-panel aria-hidden="true"><div data-onenotes-log-header><span><strong style="display:block;font-size:13px">İşlem günlüğü</strong><small data-onenotes-log-panel-count style="color:#60777d;font-weight:600"></small></span><button data-onenotes-log-close type="button" aria-label="İşlem günlüğünü aşağı indir" title="Aşağı indir"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div data-onenotes-log-summary><strong data-onenotes-log-title>OneNotes hazır</strong><small data-onenotes-log-context style="display:block;margin-top:3px;opacity:.82;font-weight:500;overflow-wrap:anywhere"></small></div><div data-onenotes-log-list></div></section><button data-onenotes-log-orb type="button" data-live="0" aria-expanded="false" aria-label="OneNotes işlem günlüğünü aç"><span data-onenotes-log-mark aria-hidden="true"><svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><rect x="15" y="18" width="70" height="52" rx="16" fill="#fff"/><path d="M27 64 L24 84 L47 68 Z" fill="#fff"/><g fill="#017e7d"><rect x="30.5" y="39" width="6" height="10" rx="3"/><rect x="40.5" y="33" width="6" height="22" rx="3"/><rect x="50.5" y="29" width="6" height="30" rx="3"/><rect x="60.5" y="35" width="6" height="18" rx="3"/><rect x="70.5" y="40" width="6" height="8" rx="3"/></g></svg></span><span data-onenotes-log-label aria-live="polite"><b data-onenotes-caption-text>OneNotes</b><i data-onenotes-caption-sub>İşlem günlüğü</i></span></button><span data-onenotes-log-count>0</span></div>`;
+    </style><div data-onenotes-log-shell><section data-onenotes-log-panel aria-hidden="true"><div data-onenotes-log-header><span><strong style="display:block;font-size:13px">İşlem günlüğü</strong><small data-onenotes-log-panel-count style="color:#5c5c57;font-weight:600"></small></span><button data-onenotes-log-close type="button" aria-label="İşlem günlüğünü aşağı indir" title="Aşağı indir"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div data-onenotes-log-summary><strong data-onenotes-log-title>OneNotes hazır</strong><small data-onenotes-log-context style="display:block;margin-top:3px;opacity:.82;font-weight:500;overflow-wrap:anywhere"></small></div><div data-onenotes-log-list></div></section><button data-onenotes-log-orb type="button" data-live="0" aria-expanded="false" aria-label="OneNotes işlem günlüğünü aç"><span data-onenotes-log-mark aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg></span><span data-onenotes-log-label aria-live="polite"><b data-onenotes-caption-text>OneNotes</b><i data-onenotes-caption-sub>İşlem günlüğü</i></span></button><span data-onenotes-log-count>0</span></div>`;
     const shell = box.querySelector("[data-onenotes-log-shell]");
     const orb = box.querySelector("[data-onenotes-log-orb]");
     const panel = box.querySelector("[data-onenotes-log-panel]");
@@ -222,7 +222,7 @@
     const box = ensureBridgeBox();
     const theme = state === "bad"
       ? {solid: "#b5322d", grad: "linear-gradient(135deg,#d2514a,#a62b26)", tag: "Kontrol gerekli"}
-      : {solid: "#016564", grad: "linear-gradient(135deg,#019593,#016564)",
+      : {solid: "#0d0d0d", grad: "linear-gradient(135deg,#2b2b29,#0d0d0d)",
         tag: state === "ok" ? "Tamamlandı" : "İşleniyor"};
     const orb = box.querySelector("[data-onenotes-log-orb]");
     orb.style.background = theme.grad;
@@ -239,14 +239,14 @@
     const list = box.querySelector("[data-onenotes-log-list]");
     list.replaceChildren(...logs.map((entry) => {
       const row = document.createElement("div");
-      row.style.cssText = "display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:start;gap:9px;padding:9px 4px;border-bottom:1px solid #edf2f3;font-weight:500;line-height:1.35";
+      row.style.cssText = "display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:start;gap:9px;padding:9px 4px;border-bottom:1px solid #efefec;font-weight:500;line-height:1.35";
       const dot = document.createElement("i");
-      dot.style.cssText = `width:8px;height:8px;margin-top:4px;border-radius:50%;background:${entry.state === "bad" ? "#c73b34" : entry.state === "ok" ? "#078d83" : "#5976da"}`;
+      dot.style.cssText = `width:8px;height:8px;margin-top:4px;border-radius:50%;background:${entry.state === "bad" ? "#c73b34" : entry.state === "ok" ? "#0d0d0d" : "#5976da"}`;
       const copy = document.createElement("div");
       copy.style.cssText = "min-width:0";
       const title = document.createElement("div");
       title.textContent = entry.text;
-      title.style.cssText = "color:#173143;overflow-wrap:anywhere";
+      title.style.cssText = "color:#0d0d0d;overflow-wrap:anywhere";
       const state = document.createElement("small");
       state.textContent = entry.state === "bad" ? "Kontrol gerekli" : entry.state === "ok" ? "Tamamlandı" : "İşleniyor";
       state.style.cssText = `display:block;margin-top:2px;color:${entry.state === "bad" ? "#b5322d" : entry.state === "ok" ? "#087454" : "#5976da"};font-weight:700`;
@@ -254,12 +254,12 @@
       if (entry.context) {
         const context = document.createElement("small");
         context.textContent = entry.context;
-        context.style.cssText = "display:block;margin-top:3px;color:#60777d;font-weight:500;overflow-wrap:anywhere";
+        context.style.cssText = "display:block;margin-top:3px;color:#5c5c57;font-weight:500;overflow-wrap:anywhere";
         copy.append(context);
       }
       const time = document.createElement("time");
       time.textContent = entry.time;
-      time.style.cssText = "color:#789095;font-size:10px;font-weight:600;white-space:nowrap";
+      time.style.cssText = "color:#7a7a74;font-size:10px;font-weight:600;white-space:nowrap";
       row.append(dot, copy, time);
       return row;
     }));
@@ -1031,7 +1031,7 @@
           ? `${saved.displayName || saved.username || "Doktor"} · iş listesi eşitleniyor`
           : "Eklenti simgesinden kullanıcı adı ve şifrenizle girin";
         orb.style.background = linked
-          ? "linear-gradient(135deg,#019593,#016564)"
+          ? "linear-gradient(135deg,#2b2b29,#0d0d0d)"
           : "linear-gradient(135deg,#d2514a,#a62b26)";
         orb.dataset.live = "1";
         clearTimeout(captionTimer);
