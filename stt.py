@@ -419,7 +419,15 @@ def _openai_transcribe(data: bytes, mime: str, filename: str) -> tuple[str, dict
         # modelde istek 400 ile dönüyor ve görüşme komple kaybediliyordu.
         # Döküm, prompt uğruna asla başarısız olmamalı: reddedilirse aynı
         # çağrı promptsuz tekrarlanır.
-        extra = {"prompt": config.OPENAI_STT_PROMPT} if config.OPENAI_STT_PROMPT else {}
+        #
+        # Konuşmacı ayıran (diarize) modeller promptu hiç kabul etmiyor (400
+        # "Prompt is not supported for diarization models"). Önceden her kayıt
+        # önce promptlu gidip reddediliyor, sonra ikinci kez yükleniyordu: iki
+        # kat trafik ve bekleme. Bu modellere prompt baştan gönderilmez; yedek
+        # model (konuşmacı ayırmayan) promptu almaya devam eder.
+        prompt_extra = {"prompt": config.OPENAI_STT_PROMPT} if config.OPENAI_STT_PROMPT else {}
+        extra = {} if "diarize" in config.OPENAI_STT_MODEL else prompt_extra
+        prompt_sent = bool(extra)
 
         def _diarized(options: dict[str, Any]):
             return client.audio.transcriptions.create(
@@ -441,6 +449,7 @@ def _openai_transcribe(data: bytes, mime: str, filename: str) -> tuple[str, dict
                 "deneniyor: %s", error,
             )
             prompt_rejected = True
+            prompt_sent = False
             extra = {}
             response = _diarized(extra)
 
@@ -465,13 +474,16 @@ def _openai_transcribe(data: bytes, mime: str, filename: str) -> tuple[str, dict
                     **options,
                 )
 
+            fallback_extra = {} if prompt_rejected else prompt_extra
             try:
-                fallback_response = _plain(extra)
+                fallback_response = _plain(fallback_extra)
             except Exception as error:  # noqa: BLE001
-                if not extra or not _prompt_unsupported(error):
+                if not fallback_extra or not _prompt_unsupported(error):
                     raise
                 prompt_rejected = True
+                fallback_extra = {}
                 fallback_response = _plain({})
+            prompt_sent = prompt_sent or bool(fallback_extra)
             fallback_seconds = round(time.monotonic() - fallback_started, 1)
     finally:
         client.close()
@@ -482,7 +494,7 @@ def _openai_transcribe(data: bytes, mime: str, filename: str) -> tuple[str, dict
     usage["fallback_used"] = fallback_response is not None
     # Hangi yolun kullanıldığı kayda geçsin: promptun gerçekten gidip
     # gitmediğini tahmin etmek yerine veriden görelim.
-    usage["stt_prompt_sent"] = bool(config.OPENAI_STT_PROMPT) and not prompt_rejected
+    usage["stt_prompt_sent"] = prompt_sent
     usage["stt_prompt_rejected"] = prompt_rejected
     usage["transcript_source"] = "diarized_segments" if segments else "combined_text"
 

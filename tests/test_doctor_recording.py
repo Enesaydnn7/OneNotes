@@ -100,6 +100,8 @@ class DoctorRecordingApiTests(unittest.TestCase):
         with (
             patch.object(main.llm, "analyze_all", side_effect=fake_analyze),
             patch.object(main.db, "bekleyen_ses_al", return_value=(b"ses", "audio/webm", "k.webm")),
+            # Ses bu doktorun STT işi (22 Kasım: başkasının sesi kayda bağlanmaz).
+            patch.object(main.db, "bekleyen_ses_sahibi", return_value="dr-panel"),
             patch.object(main.db, "kaydet", return_value=77) as save,
             doctor_client() as client,
         ):

@@ -27,8 +27,9 @@ class BrowserStateRegressionTests(unittest.TestCase):
     def test_static_scripts_are_versioned_to_bypass_stale_browser_cache(self):
         index = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
         admin = (ROOT / "templates" / "admin.html").read_text(encoding="utf-8")
-        self.assertIn("/static/app.js?v={{ version }}", index)
-        self.assertIn("/static/admin.js?v={{ version }}", admin)
+        # asset_v = sürüm + statik dosya özeti: sürüm değişmese de JS yenilenir.
+        self.assertIn("/static/app.js?v={{ asset_v }}", index)
+        self.assertIn("/static/admin.js?v={{ asset_v }}", admin)
 
     def test_doctor_score_uses_risk_aware_colors(self):
         css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")

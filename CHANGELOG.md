@@ -1,3 +1,31 @@
+## v4.2.0 sunucu düzeltmesi 2 — 22 Kasım 2026 · Dış inceleme bulguları ve yük testi
+
+Sürüm numarası değişmedi: sunucu ve doktor paneli; eklenti, mobil uygulama ve mağaza paketi aynı.
+- Güvenlik (P1): analizde `audio_id` sahipliği sınanmıyordu. Başkasının ses
+  kimliğini bilen, sesi kendi kaydına kopyalatıp asıl bekleyen sesi
+  sildirebiliyordu. Artık doktor/hasta uçlarında ses yalnız aynı kullanıcının
+  STT işiyse kayda taşınır; başkasınınki 404 alır, ses yerinde kalır. Kontrol
+  hem analiz girişinde hem kayda taşıma anında.
+- Veri kaybı (P1): bekleyen ses sınırı (20) dolunca en eski kuyruktaki iş
+  siliniyordu; 21. yüklemede ilk görüşme kayboluyordu. Artık açık hiçbir iş
+  silinmez. Sınır dolarsa yeni yükleme 429 + Retry-After alır (kullanıcı başına
+  6, toplam 120 açık iş; `STT_MAX_ACTIVE_PER_USER`, `STT_MAX_ACTIVE_JOBS`).
+  Yalnız 24 saattir dokunulmayan ses/iş silinir (`PENDING_AUDIO_TTL_HOURS`).
+- Kota (P2): doktor web analiz akışında kota kontrolü yoktu. Kota artık bütün
+  analiz girişlerinin ortak kapısında ve atomik: kullanılan + sürmekte olan
+  analiz sayılır; aynı anda başlayan iki analiz son hakkı birlikte geçemez.
+- Trafik: doktor panelinde bir kaydın detayı açık kalınca 15 sn'lik yenileme
+  ses dosyasını her seferinde yeniden indiriyordu (sunucu giden trafiğinin
+  ~%99'u, 21 Kasım'da 2,8 GB/gün tek sekmeden). Ses oynatıcısı artık yeniden
+  kullanılır; arka plandaki sekme yenilenmez.
+- STT: konuşmacı ayıran model promptu reddettiği için her kayıt iki kez
+  yükleniyordu. Bu modele prompt gönderilmez; yedek model almaya devam eder.
+- İş havuzu: `asyncio.to_thread` havuzu 4 çekirdekte 8 idi (10 doktorlu testte
+  9. ve 10. doktor STT için sıra bekledi). Artık 64 (`WORKER_THREADS`).
+- Statik dosyalar `?v=sürüm.içerik-özeti` ile yüklenir; sürüm numarası
+  değişmeyen düzeltmelerde de tarayıcı yeni JS'i alır.
+- Test: `tests/test_v422_inceleme.py` (12 test; eski kodda 12'si de düşüyor).
+
 ## v4.2.0 sunucu düzeltmesi — 19 Kasım 2026 · Görüşme kaydedildiği hastanede kalır
 
 Sürüm numarası değişmedi: yalnız sunucu; eklenti, mobil uygulama ve mağaza paketi aynı.

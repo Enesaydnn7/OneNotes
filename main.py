@@ -15,8 +15,12 @@ import json
 import logging
 import os
 import re
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
+from pathlib import Path
 from datetime import datetime
 from html import escape
 from typing import Any
@@ -95,6 +99,27 @@ async def security_headers(request: Request, call_next):
     return response
 templates = Jinja2Templates(directory="templates")
 
+
+def _asset_version() -> str:
+    """Statik dosyaların ?v= değeri: sürüm + içerik özeti. Sürüm numarası
+    değişmeyen sunucu düzeltmelerinde de tarayıcı yeni JS/CSS'i alır."""
+    digest = hashlib.sha256()
+    for path in sorted(Path("static").rglob("*")):
+        if path.is_file() and path.suffix in {".js", ".css"}:
+            digest.update(path.name.encode())
+            digest.update(path.read_bytes())
+    return f"{config.APP_VERSION}.{digest.hexdigest()[:8]}"
+
+
+templates.env.globals["asset_v"] = _asset_version()
+
+
+@app.on_event("startup")
+async def _wide_thread_pool() -> None:
+    asyncio.get_running_loop().set_default_executor(
+        ThreadPoolExecutor(max_workers=config.WORKER_THREADS, thread_name_prefix="onenotes")
+    )
+
 db.DEFAULT_COMED_SITE = ("COMED (varsayılan)", config.COMED_WEB_BASE_URL, config.COMED_API_BASE_URL)
 db.init()
 auth.hesaplari_hazirla()
@@ -158,20 +183,75 @@ def _note_usage(username: str, kind: str, target: str | None = None,
         logger.exception("Kullanım kaydı yazılamadı: %s %s", kind, username)
 
 
-def _require_quota(username: str) -> None:
-    """Hastanenin aylık görüşme kotası dolduysa yeni analiz başlatma."""
+# Sürmekte olan analizler: hastane -> {belirteç: başlangıç}. Kota "kullanılan +
+# sürmekte olan" ile ölçülür, kontrol ve yer ayırma tek kilit altındadır; aynı
+# anda başlayan iki analiz son hakkı birlikte geçemez. Bırakılmayan yer (ör.
+# akışı hiç okunmayan istek) _QUOTA_HOLD_MAX saniye sonra sayılmaz.
+_QUOTA_LOCK = threading.Lock()
+_QUOTA_INFLIGHT: dict[int, dict[str, float]] = {}
+_QUOTA_HOLD_MAX = 900
+
+
+def _reserve_quota(username: str):
+    """Hastanenin aylık görüşme kotası dolduysa 403; değilse bir yer ayır ve
+    yeri bırakan fonksiyonu döndür (birden çok çağrı zararsız)."""
     account = auth.doktor_hesabi(username)
     if not account or not account.get("hospital_id"):
-        return
+        return lambda: None
     quota = int(account.get("monthly_quota") or 0)
     if quota <= 0:
-        return
-    used = db.activity_count("analysis", hospital_id=account["hospital_id"])
-    if used >= quota:
-        raise HTTPException(
-            status_code=403,
-            detail="Hastanenizin bu ayki OneNotes görüşme hakkı doldu. Yöneticinizle görüşün.",
-        )
+        return lambda: None
+    hospital_id = int(account["hospital_id"])
+    token = uuid.uuid4().hex
+    with _QUOTA_LOCK:
+        now = time.monotonic()
+        held = {key: started for key, started in _QUOTA_INFLIGHT.get(hospital_id, {}).items()
+                if now - started < _QUOTA_HOLD_MAX}
+        used = db.activity_count("analysis", hospital_id=hospital_id)
+        if used + len(held) >= quota:
+            raise HTTPException(
+                status_code=403,
+                detail="Hastanenizin bu ayki OneNotes görüşme hakkı doldu. Yöneticinizle görüşün.",
+            )
+        held[token] = now
+        _QUOTA_INFLIGHT[hospital_id] = held
+
+    def release() -> None:
+        with _QUOTA_LOCK:
+            _QUOTA_INFLIGHT.get(hospital_id, {}).pop(token, None)
+
+    return release
+
+
+def _require_quota(username: str) -> None:
+    """Yalnız kontrol (ses yükleme): yer ayırmadan kotayı sına."""
+    _reserve_quota(username)()
+
+
+def _audio_owned(body: "AnalyzeIn") -> bool:
+    """Analize bağlanan ses, analizi isteyenin yüklediği ses mi?
+
+    Admin uçlarında (metadata'da api_user yok) kontrol yok. Doktor/hasta
+    uçlarında ses yalnız aynı kullanıcının STT işiyse kayda taşınır; önceden
+    başkasının ses kimliğini bilen onu kendi kaydına kopyalatıp asıl bekleyen
+    sesi sildirebiliyordu.
+    """
+    if not body.audio_id:
+        return True
+    api_user = (body.metadata or {}).get("api_user")
+    if not api_user:
+        return True
+    return db.bekleyen_ses_sahibi(body.audio_id) == api_user
+
+
+def _analysis_guard(body: "AnalyzeIn"):
+    """Bütün analiz girişlerinin ortak kapısı: ses sahipliği + atomik kota."""
+    if not _audio_owned(body):
+        raise HTTPException(status_code=404, detail="Ses kaydı bulunamadı")
+    metadata = body.metadata or {}
+    if metadata.get("api_role") == "doctor" and metadata.get("api_user"):
+        return _reserve_quota(metadata["api_user"])
+    return lambda: None
 
 
 def _without_vendor(record: dict | None) -> dict | None:
@@ -201,13 +281,12 @@ def _doctor_hospital_public(username: str) -> dict:
 
 
 # ---- Ses, analizden önce yüklendiği için geçici olarak burada tutulur ----
-_PENDING_MAX = 20
 _TRANSCRIPTION_TASKS: dict[str, asyncio.Task] = {}
 
 
 def _pending_put(data: bytes, mime: str, ad: str) -> str:
     aid = uuid.uuid4().hex
-    db.bekleyen_ses_kaydet(aid, data, mime, ad, limit=_PENDING_MAX)
+    db.bekleyen_ses_kaydet(aid, data, mime, ad, ttl_hours=config.PENDING_AUDIO_TTL_HOURS)
     return aid
 
 
@@ -456,13 +535,16 @@ def _sanitize_trace_value(value: Any, depth: int = 0) -> Any:
 def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
     """Başarılı analiz sonucunu kaydet; kayıt hatası raporları engellemesin."""
     ses = mime = ad = None
-    if body.audio_id:
+    # Giriş kapısı sahipliği sınadı; taşıma anında da sınanır: sahibi
+    # tutmayan ses kayda bağlanmaz, silinmez.
+    owned = _audio_owned(body)
+    if body.audio_id and owned:
         got = db.bekleyen_ses_al(body.audio_id, sil=False)
         if got:
             ses, mime, ad = got
     metadata = body.metadata or {}
     stt_usage = body.stt_usage or {}
-    if not stt_usage and body.audio_id:
+    if not stt_usage and body.audio_id and owned:
         # İstemci artık döküm maliyetini görmüyor; aynı iş kaydından alınır.
         stt_usage = (db.transcription_job_get(body.audio_id) or {}).get("usage") or {}
     owner_user = metadata.get("api_user")
@@ -559,17 +641,20 @@ async def analyze(body: AnalyzeIn):
     text = (body.transcript or "").strip()
     if not text:
         return JSONResponse({"error": "Görüşme metni boş olamaz."}, status_code=400)
+    release = _analysis_guard(body)
     try:
-        result = await llm.analyze_all(text)
-    except Exception as e:  # noqa: BLE001
-        error_id = uuid.uuid4().hex[:8]
-        logger.exception("Analiz hatası [%s]", error_id)
-        return JSONResponse(
-            {"error": public_error_message(e), "error_id": error_id},
-            status_code=503,
-        )
-
-    return _store_analysis(body, text, result)
+        try:
+            result = await llm.analyze_all(text)
+        except Exception as e:  # noqa: BLE001
+            error_id = uuid.uuid4().hex[:8]
+            logger.exception("Analiz hatası [%s]", error_id)
+            return JSONResponse(
+                {"error": public_error_message(e), "error_id": error_id},
+                status_code=503,
+            )
+        return _store_analysis(body, text, result)
+    finally:
+        release()
 
 
 @app.post("/analyze/stream")
@@ -582,6 +667,7 @@ async def analyze_stream(body: AnalyzeIn):
     text = (body.transcript or "").strip()
     if not text:
         return JSONResponse({"error": "Görüşme metni boş olamaz."}, status_code=400)
+    release = _analysis_guard(body)
 
     async def events():
         queue = asyncio.Queue()
@@ -618,6 +704,7 @@ async def analyze_stream(body: AnalyzeIn):
                     "error_id": error_id,
                 })
             finally:
+                release()
                 await queue.put(None)
 
         worker = asyncio.create_task(work())
@@ -636,6 +723,7 @@ async def analyze_stream(body: AnalyzeIn):
                 worker.cancel()
             with suppress(asyncio.CancelledError):
                 await worker
+            release()
 
     return StreamingResponse(
         events(),
@@ -902,14 +990,23 @@ async def _start_transcription(file: UploadFile, username: str, default_name: st
     digest.update(b"\0")
     digest.update(data)
     job_id = digest.hexdigest()
-    job = db.transcription_job_create(
-        job_id,
-        data,
-        file.content_type or "audio/mpeg",
-        file.filename or default_name,
-        requested_by=username,
-        limit=_PENDING_MAX,
-    )
+    try:
+        job = db.transcription_job_create(
+            job_id,
+            data,
+            file.content_type or "audio/mpeg",
+            file.filename or default_name,
+            requested_by=username,
+            ttl_hours=config.PENDING_AUDIO_TTL_HOURS,
+            max_active=config.STT_MAX_ACTIVE_JOBS,
+            max_active_per_user=config.STT_MAX_ACTIVE_PER_USER,
+        )
+    except db.PendingCapacityFull as full:
+        message = ("İşlenmeyi bekleyen kayıtlarınız var; biri bitince bu kayıt gönderilebilir."
+                   if full.scope == "user" else
+                   "Sunucu şu an çok yoğun; kayıt birkaç saniye içinde yeniden gönderilecek.")
+        logger.warning("STT iş sınırı dolu (%s): user=%s", full.scope, username)
+        return JSONResponse({"error": message}, status_code=429, headers={"Retry-After": "15"})
     if job["status"] != "completed":
         _ensure_transcription_task(job_id)
         job = db.transcription_job_get(job_id) or job
@@ -943,8 +1040,7 @@ async def mobile_analyze_stream(
     body: AnalyzeIn,
     user: dict = Depends(mobile_clinical_user),
 ):
-    if user["role"] == "doctor":
-        _require_quota(user["user"])
+    # Kota ve ses sahipliği ortak analiz kapısında (_analysis_guard).
     metadata = {
         **(body.metadata or {}),
         "api_user": user["user"],

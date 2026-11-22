@@ -198,7 +198,7 @@ class ElevenLabsTranscriptionTests(unittest.TestCase):
 
 class OpenAiTranscriptionTests(unittest.TestCase):
     @patch("openai.OpenAI")
-    def test_diarized_transcription_api_is_called_with_turkish_prompt(self, client_class):
+    def test_diarized_transcription_api_is_called_without_prompt(self, client_class):
         response = SimpleNamespace(
             duration=12.4,
             segments=[
@@ -239,11 +239,12 @@ class OpenAiTranscriptionTests(unittest.TestCase):
         self.assertEqual(kwargs["response_format"], "diarized_json")
         self.assertEqual(kwargs["chunking_strategy"], "auto")
         self.assertEqual(kwargs["language"], "tr")
-        # Sessiz saniyelerde İngilizce uydurmayı ("I am, I am") azaltmak ve
-        # EKG/EKO kısaltmalarını düzeltmek için kısa Türkçe bağlam veriliyor.
-        # Sızma riskine karşı çıktı _strip_prompt_echo ile temizleniyor.
-        self.assertEqual(kwargs["prompt"], config.OPENAI_STT_PROMPT)
-        self.assertIn("Türkçe", kwargs["prompt"])
+        # Konuşmacı ayıran model promptu reddediyor (400); her kayıt iki kez
+        # gidiyordu. Bu modele prompt gönderilmez (22 Kasım 2026).
+        if "diarize" in config.OPENAI_STT_MODEL:
+            self.assertNotIn("prompt", kwargs)
+        else:
+            self.assertEqual(kwargs["prompt"], config.OPENAI_STT_PROMPT)
         self.assertEqual(kwargs["file"], ("gorusme.webm", b"webm-data", "audio/webm"))
         client.close.assert_called_once()
 

@@ -7,8 +7,8 @@
   <title>{% block title %}OneNotes{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/auth.css?v={{ version or '' }}">
-  <script src="/static/auth.js?v={{ version or '' }}" defer></script>
+  <link rel="stylesheet" href="/static/auth.css?v={{ asset_v }}">
+  <script src="/static/auth.js?v={{ asset_v }}" defer></script>
 </head>
 <body class="auth">
   <div class="auth-shell">

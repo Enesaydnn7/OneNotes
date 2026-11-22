@@ -44,6 +44,16 @@ OPENAI_STT_FALLBACK_MODEL = os.getenv("OPENAI_STT_FALLBACK_MODEL", "gpt-transcri
 OPENAI_STT_LANGUAGE = os.getenv("OPENAI_STT_LANGUAGE", "tr")
 OPENAI_STT_TIMEOUT = float(os.getenv("OPENAI_STT_TIMEOUT", "900"))
 
+# Ses işleri (22 Kasım 2026 incelemesi). Açık iş sınırı dolunca yeni yükleme
+# 429 alır; mevcut hiçbir iş silinmez. Analize taşınmayan ses TTL sonunda silinir.
+STT_MAX_ACTIVE_JOBS = int(os.getenv("STT_MAX_ACTIVE_JOBS", "120"))
+STT_MAX_ACTIVE_PER_USER = int(os.getenv("STT_MAX_ACTIVE_PER_USER", "6"))
+PENDING_AUDIO_TTL_HOURS = float(os.getenv("PENDING_AUDIO_TTL_HOURS", "24"))
+# asyncio.to_thread havuzu. Varsayılan min(32, CPU+4) = 4 çekirdekte 8 idi:
+# 10 doktorlu yük testinde 9. ve 10. doktor STT için sıra bekledi. STT/AI
+# çağrıları ağ beklemesi olduğu için CPU sayısına bağlanmaz.
+WORKER_THREADS = int(os.getenv("WORKER_THREADS", "64"))
+
 # Whisper ailesi sessiz/gürültülü saniyelerde İngilizce uydurmaya eğilimli;
 # kayıtlarda "I am, I am" gibi parçalar çıkıyordu. language="tr" tek başına
 # bunu durdurmuyor, modele Türkçe tıbbi bağlam vermek gerekiyor.

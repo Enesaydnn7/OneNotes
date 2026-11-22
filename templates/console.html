@@ -9,9 +9,9 @@
   <title>OneNotes · {{ "Yönetim Merkezi" if admin else "Hastane Paneli" }}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="/static/style.css" rel="stylesheet">
-  <link href="/static/admin.css?v={{ version }}" rel="stylesheet">
-  <link href="/static/console.css?v={{ version }}" rel="stylesheet">
-  <link href="/static/brand.css?v={{ version }}" rel="stylesheet">
+  <link href="/static/admin.css?v={{ asset_v }}" rel="stylesheet">
+  <link href="/static/console.css?v={{ asset_v }}" rel="stylesheet">
+  <link href="/static/brand.css?v={{ asset_v }}" rel="stylesheet">
 </head>
 <body data-mode="{{ 'admin' if admin else 'hospital' }}" class="{{ '' if admin else 'mode-hospital' }}">
   <header class="topbar">
@@ -286,7 +286,7 @@
   </div>
 
   <div class="c-toast hidden" id="toast" role="status"></div>
-  {% if not admin %}<script src="/static/report_view.js?v={{ version }}"></script>{% endif %}
-  <script src="/static/console.js?v={{ version }}"></script>
+  {% if not admin %}<script src="/static/report_view.js?v={{ asset_v }}"></script>{% endif %}
+  <script src="/static/console.js?v={{ asset_v }}"></script>
 </body>
 </html>

@@ -1253,8 +1253,42 @@ def comed_trace_list(limit: int = 200, captured_by: str | None = None,
     return result
 
 
+class PendingCapacityFull(Exception):
+    """Açık ses işi sınırı dolu; yeni yükleme 429 ile geri çevrilir.
+
+    Önceden sınır dolunca en eski bekleyen ses sessizce siliniyordu: 21.
+    yüklemede ilk kuyruktaki görüşme kayboluyordu. Artık hiçbir açık iş
+    silinmez; yer yoksa yeni istek reddedilir, istemci tekrar dener.
+    """
+
+    def __init__(self, scope: str):
+        super().__init__(scope)
+        self.scope = scope  # "user" | "global"
+
+
+def _pending_cutoff(ttl_hours: float) -> str:
+    return (datetime.now() - timedelta(hours=ttl_hours)).isoformat(timespec="microseconds")
+
+
+def _pending_cleanup(c, ttl_hours: float) -> None:
+    """Yalnız süresi dolanları sil: ttl_hours boyunca dokunulmamış ses ve iş.
+
+    Kuyruktaki, işlenen ve analize henüz taşınmamış tamamlanan sesler süre
+    dolmadan asla silinmez. Süre dolan iş (istemci saatlerdir sormadı) terk
+    edilmiş sayılır; işlenmekte olan iş de bu süreyi aşamaz.
+    """
+    cutoff = _pending_cutoff(ttl_hours)
+    c.execute(
+        """DELETE FROM bekleyen_sesler
+           WHERE olusturma < ?
+             AND id NOT IN (SELECT id FROM transcription_jobs WHERE updated_at >= ?)""",
+        (cutoff, cutoff),
+    )
+    c.execute("DELETE FROM transcription_jobs WHERE updated_at < ?", (cutoff,))
+
+
 def bekleyen_ses_kaydet(kimlik: str, ses: bytes, ses_mime: str,
-                        ses_ad: str, limit: int = 20) -> None:
+                        ses_ad: str, ttl_hours: float = 24) -> None:
     """STT ile analiz arasındaki sesi süreç belleği yerine veritabanında tut."""
     with _lock, _conn() as c:
         c.execute(
@@ -1266,12 +1300,17 @@ def bekleyen_ses_kaydet(kimlik: str, ses: bytes, ses_mime: str,
             (kimlik, datetime.now().isoformat(timespec="microseconds"),
              ses, ses_mime, ses_ad),
         )
-        eski = c.execute(
-            "SELECT id FROM bekleyen_sesler ORDER BY olusturma DESC LIMIT -1 OFFSET ?",
-            (max(1, int(limit)),),
-        ).fetchall()
-        if eski:
-            c.executemany("DELETE FROM bekleyen_sesler WHERE id=?", [(r["id"],) for r in eski])
+        _pending_cleanup(c, ttl_hours)
+
+
+def bekleyen_ses_sahibi(kimlik: str) -> str | None:
+    """Bekleyen sesi yükleyen kullanıcı (STT işinden). İşsiz ses (admin
+    /transcribe) için None: o ses yalnız admin analizine bağlanabilir."""
+    with _lock, _conn() as c:
+        row = c.execute(
+            "SELECT requested_by FROM transcription_jobs WHERE id=?", (kimlik,)
+        ).fetchone()
+    return row["requested_by"] if row else None
 
 
 def bekleyen_ses_al(kimlik: str, sil: bool = True):
@@ -1290,13 +1329,31 @@ def bekleyen_ses_al(kimlik: str, sil: bool = True):
 
 def transcription_job_create(kimlik: str, ses: bytes, ses_mime: str,
                              ses_ad: str, requested_by: str,
-                             limit: int = 20) -> dict:
-    """Sesi kalıcı bekleyen alana al ve aynı içerik için tek STT işi oluştur."""
+                             ttl_hours: float = 24, max_active: int = 120,
+                             max_active_per_user: int = 6) -> dict:
+    """Sesi kalıcı bekleyen alana al ve aynı içerik için tek STT işi oluştur.
+
+    Açık (queued/processing) iş sayısı sınırdaysa PendingCapacityFull atar;
+    mevcut hiçbir iş silinmez. Aynı sesin tekrar gönderilmesi yeni yer tutmaz.
+    """
     now = datetime.now().isoformat(timespec="microseconds")
     with _lock, _conn() as c:
+        _pending_cleanup(c, ttl_hours)
         existing = c.execute(
             "SELECT * FROM transcription_jobs WHERE id=?", (kimlik,)
         ).fetchone()
+        if existing is None or existing["status"] == "failed":
+            counts = c.execute(
+                """SELECT COALESCE(SUM(CASE WHEN requested_by=? THEN 1 ELSE 0 END), 0) AS mine,
+                          COUNT(*) AS total
+                   FROM transcription_jobs WHERE status IN ('queued','processing')""",
+                (requested_by,),
+            ).fetchone()
+            mine, total = int(counts["mine"]), int(counts["total"])
+            if mine >= max(1, int(max_active_per_user)):
+                raise PendingCapacityFull("user")
+            if total >= max(1, int(max_active)):
+                raise PendingCapacityFull("global")
         c.execute(
             """INSERT INTO bekleyen_sesler
                (id, olusturma, ses, ses_mime, ses_ad) VALUES (?,?,?,?,?)
@@ -1318,22 +1375,6 @@ def transcription_job_create(kimlik: str, ses: bytes, ses_mime: str,
                    SET updated_at=?, status='queued', error=NULL, requested_by=?
                    WHERE id=?""",
                 (now, requested_by, kimlik),
-            )
-
-        eski = c.execute(
-            """SELECT pending.id
-               FROM bekleyen_sesler AS pending
-               LEFT JOIN transcription_jobs AS job ON job.id=pending.id
-               WHERE job.status IS NULL OR job.status!='processing'
-               ORDER BY pending.olusturma DESC LIMIT -1 OFFSET ?""",
-            (max(1, int(limit)),),
-        ).fetchall()
-        if eski:
-            ids = [(row["id"],) for row in eski]
-            c.executemany("DELETE FROM bekleyen_sesler WHERE id=?", ids)
-            c.executemany(
-                "DELETE FROM transcription_jobs WHERE id=? AND status!='processing'",
-                ids,
             )
 
         row = c.execute(

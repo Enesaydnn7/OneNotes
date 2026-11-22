@@ -353,18 +353,21 @@ function audioPark() {
   return park;
 }
 
-/* Calan sesi parka al. Duran/hic baslamamis sesler korunmaz, park sisirmesin. */
+/* Sesleri parka al: calan da, hic baslamamis da. Yalniz calani korudugumuzda
+   detay acik kalan her kayitta 15 sn'lik yenileme yeni bir <audio> uretiyor,
+   tarayici dosyayi bastan indiriyordu (gunde ~2,8 GB, tek sekme). Ayni dugum
+   geri takilinca istek gitmez. Geri takilmayanlari dropParkedAudio birakir. */
 function parkLiveAudio(root) {
   const park = audioPark();
-  // Onceki turlardan kalan, artik calmayan dugumleri temizle.
-  park.querySelectorAll("audio").forEach(old => { if (old.paused) old.remove(); });
-  const audio = root?.querySelector("audio");
-  if (!audio || (audio.paused && !audio.currentTime)) return null;
-  park.appendChild(audio);
-  return audio;
+  root?.querySelectorAll("audio").forEach(audio => park.appendChild(audio));
 }
 
-/* Yeni HTML'deki bos oynaticiyi, parktaki ayni kaydin calan dugumuyle degistir. */
+/* Yenileme bitti: yerine geri takilmamis, calmayan dugumleri birak. */
+function dropParkedAudio() {
+  audioPark().querySelectorAll("audio").forEach(old => { if (old.paused) old.remove(); });
+}
+
+/* Yeni HTML'deki bos oynaticiyi, parktaki ayni kaydin dugumuyle degistir. */
 function restoreLiveAudio(root) {
   const slot = root?.querySelector("audio");
   if (!slot) return;
@@ -633,6 +636,7 @@ async function load({silent = false} = {}) {
     if (prior) selectedPatient = overview.worklist.find(p => patientKey(p) === prior) || selectedPatient;
     render();
     open.forEach(({id, tab}) => { if (cache[id]) openDetail(id, tab); });
+    dropParkedAudio();
   } catch (e) {
     if (!silent) toast(e.message, true);
   } finally { loading = false; }
@@ -640,5 +644,6 @@ async function load({silent = false} = {}) {
 
 $("refresh").onclick = () => load();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load({silent: true}); });
-refreshTimer = setInterval(() => load({silent: true}), 15000);
+// Arka plandaki sekme yenilenmez; sekmeye donunce visibilitychange yeniler.
+refreshTimer = setInterval(() => { if (!document.hidden) load({silent: true}); }, 15000);
 load();

@@ -75,6 +75,7 @@ class PromptRetryTests(unittest.TestCase):
         with (
             patch.object(config, "OPENAI_API_KEY", "test-key"),
             patch.object(config, "OPENAI_STT_PROMPT", self.PROMPT),
+            patch.object(config, "OPENAI_STT_MODEL", "gpt-4o-transcribe"),
             patch.object(
                 stt.role_classifier, "classify_speakers",
                 return_value=({"A": "Hasta", "B": "Doktor"}, {}),
@@ -119,6 +120,7 @@ class PromptRetryTests(unittest.TestCase):
         with (
             patch.object(config, "OPENAI_API_KEY", "test-key"),
             patch.object(config, "OPENAI_STT_PROMPT", self.PROMPT),
+            patch.object(config, "OPENAI_STT_MODEL", "gpt-4o-transcribe"),
             patch.object(
                 stt.role_classifier, "classify_speakers",
                 return_value=({"A": "Hasta", "B": "Doktor"}, {}),
@@ -128,6 +130,30 @@ class PromptRetryTests(unittest.TestCase):
 
         self.assertEqual(len(client.audio.transcriptions.create.call_args_list), 1)
         self.assertTrue(usage["stt_prompt_sent"])
+        self.assertFalse(usage["stt_prompt_rejected"])
+
+    @patch("openai.OpenAI")
+    def test_diarize_model_gets_no_prompt_and_single_request(self, client_class):
+        """22 Kasım yük testi: diarize modelde her kayıt iki kez yükleniyordu."""
+        client = MagicMock()
+        client.audio.transcriptions.create.return_value = self._response()
+        client_class.return_value = client
+
+        with (
+            patch.object(config, "OPENAI_API_KEY", "test-key"),
+            patch.object(config, "OPENAI_STT_PROMPT", self.PROMPT),
+            patch.object(config, "OPENAI_STT_MODEL", "gpt-4o-transcribe-diarize"),
+            patch.object(
+                stt.role_classifier, "classify_speakers",
+                return_value=({"A": "Hasta", "B": "Doktor"}, {}),
+            ),
+        ):
+            _, usage = stt._openai_transcribe(b"ses", "audio/webm", "g.webm")
+
+        calls = client.audio.transcriptions.create.call_args_list
+        self.assertEqual(len(calls), 1, "tek istek gitmeli")
+        self.assertNotIn("prompt", calls[0].kwargs)
+        self.assertFalse(usage["stt_prompt_sent"])
         self.assertFalse(usage["stt_prompt_rejected"])
 
 
