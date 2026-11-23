@@ -1,3 +1,11 @@
+## v4.2.0 sunucu düzeltmesi 3 — 23 Kasım 2026 · Kritik: mobil anahtar ile yönetici girişi
+
+- **Kapatıldı:** `auth.token_bilgisi` tanımadığı imzalı biçimi "v2.8 yönetici çerezi" sayıp `admin`
+  rolü veriyordu. Mobil/eklenti Bearer token'ı (`api2|…`, aynı anahtarla imzalı) `klinik_session`
+  çerezine koyan doktor ya da hasta Yönetim Merkezi'ne tam yetkiyle giriyordu (bütün hastaneler,
+  dökümler, sesler). Eski dal kaldırıldı; `admin` rolü yalnız `ADMIN_USER` için geçerli.
+- Bulan: 23 Kasım güvenlik testi (Trail of Bits `sharp-edges` yöntemi). Test: `tests/test_v422_token_karisma.py`.
+
 ## v4.2.0 sunucu düzeltmesi 2 — 22 Kasım 2026 · Dış inceleme bulguları ve yük testi
 
 Sürüm numarası değişmedi: sunucu ve doktor paneli; eklenti, mobil uygulama ve mağaza paketi aynı.

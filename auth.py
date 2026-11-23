@@ -692,16 +692,18 @@ def token_bilgisi(token: str) -> dict | None:
     if not hmac.compare_digest(_sign(msg), sig):
         return None
     try:
+        # Yalnız web2/web3 biçimi kabul edilir. Eskiden bilinmeyen biçim "v2.8
+        # yönetici çerezi" sayılıyordu; aynı anahtarla imzalı mobil Bearer
+        # token'ı (api2|…) çerez yapan herkes yönetici oluyordu.
         remember = msg.startswith("web3|")
-        if msg.startswith("web2|") or remember:
-            marker, encoded_user, role, ts = msg.split("|", 3)
-            if marker not in {"web2", "web3"} or role not in {"doctor", "admin", "manager"}:
-                return None
-            user = _b64_decode(encoded_user)
-        else:
-            # v2.8.x yönetici çerezleri için geriye uyumluluk.
-            user, ts = msg.rsplit("|", 1)
-            role = "admin"
+        if not (msg.startswith("web2|") or remember):
+            return None
+        marker, encoded_user, role, ts = msg.split("|", 3)
+        if marker not in {"web2", "web3"} or role not in {"doctor", "admin", "manager"}:
+            return None
+        user = _b64_decode(encoded_user)
+        if role == "admin" and not secrets.compare_digest(user, ADMIN_USER):
+            return None
         if (time.time() - int(ts)) >= (REMEMBER_MAX_AGE if remember else MAX_AGE):
             return None
         if role == "doctor" and not _doktor_tokeni_gecerli(user, int(ts)):
