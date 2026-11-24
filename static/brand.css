@@ -79,3 +79,24 @@ input,button,select,textarea{font-family:inherit}
 .rec-no{color:var(--ink-2)}
 .rc-btn.stop{background:var(--ink)}
 .date-range .date-clear:hover{background:var(--mint);color:var(--ink)}
+
+/* İletişim önerileri (24 Kasım 2026): siyah sol çizgi ve iç içe gri kutular
+   yerine sade kartlar; görüşme anı alıntı, öneri yeşil vurgulu. */
+.communication-sec{background:#fff;border:1px solid #e6e8e3;border-radius:16px;padding:20px 20px 8px}
+.communication-head{gap:14px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid #eef0ec}
+.communication-icon{width:40px;height:40px;border-radius:12px;background:#edf6dc;color:#3f5a12;font-size:19px}
+.communication-head .sec-title{font-size:13px;letter-spacing:.4px}
+.communication-head p{font-size:12.5px;color:#6b6f68}
+.coach-v2{grid-template-columns:30px 1fr;gap:14px;background:#fbfbf9;border:1px solid #ecede9;
+  border-left:1px solid #ecede9;border-radius:14px;padding:16px 18px;margin-bottom:12px;box-shadow:none}
+.coach-index{width:28px;height:28px;background:#0d0d0d;color:#fff;font-size:12px;font-weight:700}
+.coach-label{display:block;font-size:10px;letter-spacing:.6px;font-weight:700;color:#8a8e86;margin-bottom:4px}
+.coach-v2 .c-an{display:block}
+.coach-v2 .c-an p{margin:0;padding-left:12px;border-left:3px solid #d9dcd4;font-size:14px;
+  font-weight:500;font-style:italic;color:#2b2b29;line-height:1.55}
+.coach-v2 .c-oneri{gap:10px;background:#f3f8ea;border:1px solid #dfeccb;border-radius:12px;
+  padding:12px 14px;margin-top:12px;color:#2f3d16}
+.coach-v2 .c-oneri>.bi{color:#5c8a12;font-size:16px;margin-top:2px}
+.coach-v2 .c-oneri .coach-label{color:#5c8a12}
+.coach-v2 .c-oneri p{margin:0;font-size:13.5px;line-height:1.6}
+@media (max-width:640px){.coach-v2{grid-template-columns:1fr;padding:14px}.coach-index{display:none}}
