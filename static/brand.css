@@ -100,3 +100,21 @@ input,button,select,textarea{font-family:inherit}
 .coach-v2 .c-oneri .coach-label{color:#5c8a12}
 .coach-v2 .c-oneri p{margin:0;font-size:13.5px;line-height:1.6}
 @media (max-width:640px){.coach-v2{grid-template-columns:1fr;padding:14px}.coach-index{display:none}}
+
+/* COMED alan tablosu (24 Kasım 2026) */
+.ct-summary{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.ct-wrap{overflow-x:auto;border:1px solid #e6e8e3;border-radius:12px}
+.comed-table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:720px}
+.comed-table th{background:#f6f7f4;color:#6b6f68;font-weight:650;font-size:11px;letter-spacing:.3px;
+  text-align:left;padding:9px 10px;border-bottom:1px solid #e6e8e3;white-space:nowrap}
+.comed-table td{padding:9px 10px;border-bottom:1px solid #f0f1ee;vertical-align:top;line-height:1.45}
+.comed-table tr:last-child td{border-bottom:0}
+.comed-table tr.ct-empty td{color:#9a9d96}
+.comed-table td code{display:block;margin-top:2px;font-size:10.5px;color:#8a8e86;background:none;padding:0;word-break:break-all}
+.comed-table td small{display:block;margin-top:3px;color:#6b6f68;font-size:11px}
+.ct-req{display:inline-block;font-size:9.5px;font-weight:700;color:#912018;background:#fdecea;border-radius:6px;padding:1px 6px;margin-left:4px}
+.ct-chip{display:inline-block;font-size:11px;font-weight:650;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.ct-chip.ok{background:#e8f5e3;color:#2f6b12}.ct-chip.default{background:#fff2d6;color:#8a5a00}
+.ct-chip.fail{background:#fdecea;color:#912018}.ct-chip.info{background:#eef3ff;color:#304779}
+.ct-chip.muted{background:#f1f2ef;color:#6b6f68}
+.comed-debug-wrap{margin:10px 0}.comed-debug-wrap summary{cursor:pointer;font-size:12px;color:#6b6f68;padding:6px 0}

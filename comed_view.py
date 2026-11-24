@@ -19,6 +19,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+import comed_alanlar
 import comed_integration
 
 VARSAYILAN = "varsayılan değer, görüşmede geçmedi"
@@ -80,8 +81,18 @@ def _failures(report: dict) -> dict[str, str]:
     return out
 
 
+def _lookup(table: dict[str, Any], name: Any) -> Any:
+    """Rapordaki kalem adı bazen doz da içerir ("Parol 500 mg"): ad başı eşleşmesi."""
+    key = _key(name)
+    if not key:
+        return None
+    if key in table:
+        return table[key]
+    return next((value for k, value in table.items() if k.startswith(key + " ")), None)
+
+
 def _mark(text: str, failed: dict[str, str], name: Any) -> str:
-    reason = failed.get(_key(name))
+    reason = _lookup(failed, name)
     return f"{text} — {YAZILAMADI}: {reason}" if reason else text
 
 
@@ -248,4 +259,165 @@ def align(record: dict | None) -> dict | None:
     out["doktor"] = doctor
     out["comed"] = eff["fields"]
     out["comed_sync"] = _summary(eff)
+    out["comed_rows"] = rows(eff)
+    return out
+
+
+# ---------------------------------------------------------------- alan tablosu
+_DURUM = {"eklendi": "yazıldı", "oluşturuldu": "yazıldı", "güncellendi": "yazıldı",
+          "mevcut": "zaten vardı", "atlandı": "yazılamadı", "hata": "yazılamadı"}
+
+
+def _value(fields: dict, key: str) -> Any:
+    if key == "vitals.pressure":
+        vitals = fields.get("vitals") if isinstance(fields.get("vitals"), dict) else {}
+        s, d = vitals.get("pressure_systolic"), vitals.get("pressure_diastolic")
+        return {"s": s, "d": d} if s is not None and d is not None else None
+    node: Any = fields
+    for part in key.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    return node
+
+
+def _format(key: str, value: Any) -> str:
+    if value is None or value == "" or value == [] or value == {}:
+        return ""
+    if key == "complaint_start_date":
+        return _onset(value, []).replace("belirtilmedi", "")
+    if key == "vitals.pressure":
+        return f"{value['s']}/{value['d']} mmHg"
+    units = {"vitals.pulse": "/dk", "vitals.temperature_v2": " °C", "vitals.spo2": " %",
+             "vitals.weight": " kg", "vitals.height": " cm"}
+    if key in units:
+        return f"{value}{units[key]}"
+    if isinstance(value, bool):
+        return "Evet" if value else "Hayır"
+    if key == "pain" and isinstance(value, dict):
+        if not value.get("exists"):
+            return "Ağrı yok"
+        parts = ["Ağrı var"]
+        if value.get("score") is not None:
+            parts.append(f"skor {value['score']}")
+        if _text(value.get("location")):
+            parts.append(_text(value.get("location")))
+        return " · ".join(parts)
+    if key == "fall_risk" and isinstance(value, dict):
+        return "Risk var" if value.get("exists") else "Risk yok"
+    if key == "psychological_status" and isinstance(value, dict):
+        return ", ".join(_text(x) for x in value.get("states") or [] if _text(x))
+    if key == "review_of_system" and isinstance(value, dict):
+        return "; ".join(f"{group}: {', '.join(map(str, items))}" for group, items in value.items() if items)
+    return _text(value)
+
+
+def _item_text(key: str, item: Any) -> tuple[str, str]:
+    """(gösterilecek değer, rapordaki kalem adı)."""
+    if not isinstance(item, dict):
+        return _text(item), _text(item)
+    if key == "diagnoses":
+        code, desc = _text(item.get("code")), _text(item.get("description"))
+        kind = "kesin" if item.get("diagnosis_type") == "definitive" else "ön tanı"
+        return f"{code} · {desc} ({kind})", code
+    if key == "requested_drugs":
+        return _drug_line(item), _text(item.get("name"))
+    if key == "profile.family_history":
+        who, what = _text(item.get("relationship")), _text(item.get("condition"))
+        text = f"{who}: {what}" if who and what else (what or who)
+        return text, text
+    name = _text(item.get("name") or item.get("condition"))
+    desc = _text(item.get("description"))
+    return (f"{name} ({desc})" if desc else name), name
+
+
+def _report_index(report: dict) -> dict[str, dict[str, dict]]:
+    """Rapordaki bölüm -> kalem adı -> rapor satırı."""
+    out: dict[str, dict[str, dict]] = {}
+    for item in report.get("items") or []:
+        if isinstance(item, dict):
+            out.setdefault(_text(item.get("section")), {})[_key(item.get("item"))] = item
+    return out
+
+
+def _status(report_item: dict | None, transferred: bool) -> tuple[str, str]:
+    if not transferred:
+        return "aktarılmadı", ""
+    if not report_item:
+        return "rapor yok", "Aktarım raporunda bu kalem yer almıyor."
+    status = _DURUM.get(report_item.get("status"), _text(report_item.get("status")))
+    return status, _text(report_item.get("detail"))
+
+
+def rows(eff: dict) -> list[dict]:
+    """Görüşmeden çıkan her alan için tablo satırı: değer, kaynak, zorunlu, COMED'de
+    nereye (bölüm + API ucu) ve aktarım durumu."""
+    fields, fallback, missing = eff["fields"], eff["fallback"], eff["missing"]
+    transferred = eff["kaynak"] == "aktarım"
+    index = _report_index(eff["report"])
+    exam = next(iter(index.get("Muayene", {}).values()), None)
+    fall = next(iter(index.get("Düşme riski", {}).values()), None)
+    out: list[dict] = []
+
+    for key, label, section, endpoint in comed_alanlar.FORM_ALANLARI:
+        text = _format(key, _value(fields, key))
+        value = _value(fields, key)
+        note = ""
+        if key == "review_of_system" and isinstance(value, dict) and value:
+            # Grup grup: konuşulan bulgu görüşmeden, konuşulmayan gruplar "Özellik Yok".
+            heard = any(str(v).casefold() not in {"özellik yok", "komplikasyon yok"}
+                        for items in value.values() for v in (items or []))
+            source = "görüşme" if heard else "varsayılan"
+            note = "Görüşmede geçmeyen gruplara 'Özellik Yok' yazıldı." if heard else ""
+        elif key in fallback:
+            source = "varsayılan"
+        elif key in missing:
+            source = "eksik"
+        elif text:
+            source = "görüşme"
+        else:
+            source = "boş"
+        if key in missing:
+            status = "doktor girmeli"
+            detail = ("Görüşmede eksik bilgi var; COMED'de doktor tamamlamalı." if text
+                      else "Görüşmede yok; COMED'de doktor tamamlamalı.")
+        elif not text:
+            status, detail = ("boş bırakıldı", "") if transferred else ("aktarılmadı", "")
+        else:
+            status, detail = _status(fall if key == "fall_risk" else exam, transferred)
+            if status == "yazıldı" and detail.startswith("belge "):
+                detail = ""
+        if note:
+            detail = f"{detail} {note}".strip()
+        out.append({"anahtar": key, "bolum": section, "alan": label, "deger": text, "kaynak": source,
+                    "zorunlu": key in comed_alanlar.ZORUNLU, "uc": endpoint,
+                    "durum": status, "neden": detail})
+
+    for key, label, section, endpoint, report_sections in comed_alanlar.LISTE_ALANLARI:
+        items = _value(fields, key) or []
+        if not items:
+            out.append({"anahtar": key, "bolum": section, "alan": label, "deger": "", "kaynak": "boş",
+                        "zorunlu": key in comed_alanlar.ZORUNLU, "uc": endpoint,
+                        "durum": "boş bırakıldı" if transferred else "aktarılmadı", "neden": ""})
+            continue
+        for item in items:
+            text, name = _item_text(key, item)
+            hit, hit_section = None, ""
+            for report_section in report_sections:
+                hit = _lookup(index.get(report_section, {}), name)
+                if hit:
+                    hit_section = report_section
+                    break
+            item_section, item_endpoint = section, endpoint
+            if key == "requested_services":
+                guess = hit_section if hit_section in comed_alanlar.ISTEM_UCLARI else (
+                    "Hizmet" if isinstance(item, dict) and item.get("screen") == "hizmet" else "")
+                if guess:
+                    item_section, item_endpoint = comed_alanlar.ISTEM_UCLARI[guess]
+                else:
+                    item_section, item_endpoint = "Tetkik istemi", "laboratory | radiology/saveOrders"
+            if not hit and key.startswith("profile.") and transferred:
+                hit = index.get("Özgeçmiş", {}).get(_key("Özgeçmiş listeleri"))
+            status, detail = _status(hit, transferred)
+            out.append({"anahtar": key, "bolum": item_section, "alan": label, "deger": text,
+                        "kaynak": "görüşme", "zorunlu": key in comed_alanlar.ZORUNLU,
+                        "uc": item_endpoint, "durum": status, "neden": detail})
     return out

@@ -93,12 +93,13 @@ class ServiceRequestPanelTests(unittest.TestCase):
     """Doktor, aktarımdan önce hangi istemlerin gireceğini görmeli."""
 
     def test_panel_lists_requested_services(self):
+        # 24 Kasım 2026: istemler COMED taslağı sekmesindeki alan tablosunda satır
+        # olarak görünür (comed_view.rows); tablo comed_alanlar haritasından kurulur.
+        import comed_alanlar
         js = (ROOT / "static" / "report_view.js").read_text(encoding="utf-8")
-        css = (ROOT / "static" / "admin.css").read_text(encoding="utf-8")
-        self.assertIn("Hizmet istemleri", js)
-        self.assertIn("d.requested_services", js)
-        self.assertIn("Görüşmede tetkik/hizmet istenmedi", js)
-        self.assertIn(".comed-services", css)
+        self.assertIn("comedTableHTML(k.comed_rows", js)
+        self.assertTrue(any(row[0] == "requested_services" for row in comed_alanlar.LISTE_ALANLARI))
+        self.assertEqual(set(comed_alanlar.ISTEM_UCLARI), {"Laboratuvar", "Radyoloji", "Hizmet"})
 
     def test_prompt_asks_for_services(self):
         prompts = (ROOT / "prompts.py").read_text(encoding="utf-8")

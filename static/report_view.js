@@ -84,22 +84,39 @@ function comedHTML(k) {
     </div>
     ${!hasDraft ? `<div class="comed-warning"><i class="bi bi-info-circle"></i><div><b>COMED taslağı bulunmuyor</b><p>Bu kayıt COMED entegrasyonundan önce hazırlanmış. Yeni görüşmelerde alan taslağı analizle birlikte oluşturulur.</p></div></div>` : required.length ? `<div class="comed-warning"><i class="bi bi-exclamation-triangle"></i><div><b>${required.length} zorunlu alan eksik</b><p>Bu alanlar doktor tarafından COMED'de tamamlanmalıdır: ${required.map((f) => esc(`${f.section}: ${f.item}`)).join(", ")}</p></div></div>` : `<div class="comed-ok"><i class="bi bi-check-circle"></i> Zorunlu taslak alanları hazır.</div>`}
     ${placeholders.length ? `<div class="comed-warning"><i class="bi bi-pencil-square"></i><div><b>Görüşmede olmadığı için yer tutucu yazıldı (${placeholders.length})</b><p>COMED formu boş zorunlu alanla kaydedilemiyor. İmzalamadan önce gerçek değerleri girin: ${placeholders.map((f) => esc(`${f.section}: ${f.item}`)).join(", ")}</p></div></div>` : ""}
-    ${comedDebugHTML(debug)}
-    <div class="sec"><div class="sec-title"><i class="bi bi-card-text"></i> Muayene formu taslağı</div>
-      <div class="comed-field-grid">${line("Şikâyet", d.patient_complaint)}${line("Öykü", d.patient_story)}${line("Muayene notu", d.exam_simple_textarea)}${line("Tedavi notu", d.treatment_note_v2)}</div></div>
-    <div class="sec"><div class="sec-title"><i class="bi bi-activity"></i> Tanı önerileri</div>
-      <div class="comed-diagnoses">${diagnoses.map(x => `<span><b>${esc(x.code)}</b>${esc(x.description)}</span>`).join("") || '<div class="empty-mut">Tanı önerisi yok.</div>'}</div></div>
-    <div class="sec"><div class="sec-title"><i class="bi bi-clipboard2-pulse"></i> Hizmet istemleri</div>
-      <div class="comed-services">${(d.requested_services || []).map(x => `<span><b>${esc(x.name)}</b>${x.reason ? esc(x.reason) : ""}</span>`).join("") || '<div class="empty-mut">Görüşmede tetkik/hizmet istenmedi.</div>'}</div></div>
-    <div class="sec"><div class="sec-title"><i class="bi bi-capsule"></i> İlaç istemleri</div>
-      <div class="comed-services comed-drugs">${(d.requested_drugs || []).map(x => {
-        // Doz ve siklik soylenmediyse COMED varsayilani kalir, doktor tamamlar.
-        const detay = [x.dose, x.frequency_per_day ? `günde ${x.frequency_per_day} kez` : "", x.reason]
-          .filter(Boolean).join(" · ");
-        return `<span><b>${esc(x.name)}</b>${detay ? esc(detay) : ""}</span>`;
-      }).join("") || '<div class="empty-mut">Görüşmede ilaç yazılmadı.</div>'}</div></div>
+    ${comedTableHTML(k.comed_rows || [])}
+    ${Object.keys(debug).length ? `<details class="comed-debug-wrap"><summary>Teknik aktarım ayrıntısı</summary>${comedDebugHTML(debug)}</details>` : ""}
     <div class="comed-review-note"><i class="bi bi-shield-check"></i><span>Otomatik imza kapalıdır. Alanlar COMED'e taşındıktan sonra doktor kontrol edip kaydeder.</span></div>
   </div>`;
+}
+
+/* Alan tablosu (sunucu: comed_view.rows): görüşmeden ne çıktı, COMED'de nereye
+   yazıldı, zorunlu mu, değer görüşmeden mi varsayılan mı, aktarım sonucu ne. */
+function comedTableHTML(rows) {
+  if (!rows.length) return "";
+  const count = (fn) => rows.filter(fn).length;
+  const filled = rows.filter(r => r.deger);
+  const chip = (cls, text) => `<span class="ct-chip ${cls}">${text}</span>`;
+  const kaynak = {"görüşme": "ok", "varsayılan": "default", "eksik": "fail", "boş": "muted"};
+  const durum = {"yazıldı": "ok", "zaten vardı": "info", "yazılamadı": "fail", "doktor girmeli": "fail",
+                 "boş bırakıldı": "muted", "aktarılmadı": "muted", "rapor yok": "default"};
+  const body = rows.map(r => `<tr class="${r.deger || r.kaynak === "eksik" ? "" : "ct-empty"}">
+      <td><b>${esc(r.alan)}</b>${r.zorunlu ? ' <span class="ct-req" title="COMED zorunlu alan">zorunlu</span>' : ""}</td>
+      <td>${r.deger ? esc(r.deger) : '<span class="val-missing">—</span>'}</td>
+      <td>${chip(kaynak[r.kaynak] || "muted", esc(r.kaynak))}</td>
+      <td>${esc(r.bolum)}<code>${esc(r.uc)}</code></td>
+      <td>${chip(durum[r.durum] || "muted", esc(r.durum))}${r.neden ? `<small>${esc(r.neden)}</small>` : ""}</td>
+    </tr>`).join("");
+  return `<div class="sec"><div class="sec-title"><i class="bi bi-table"></i> Alan alan COMED aktarımı</div>
+    <div class="ct-summary">
+      ${chip("ok", `${count(r => r.kaynak === "görüşme" && r.deger)} alan görüşmeden`)}
+      ${chip("default", `${count(r => r.kaynak === "varsayılan")} varsayılan`)}
+      ${chip("fail", `${count(r => r.kaynak === "eksik" || r.durum === "yazılamadı")} eksik / yazılamadı`)}
+      ${chip("muted", `${count(r => r.zorunlu)} zorunlu satır · ${filled.length} dolu`)}
+    </div>
+    <div class="ct-wrap"><table class="comed-table">
+      <thead><tr><th>Alan</th><th>Görüşmeden çıkan değer</th><th>Kaynak</th><th>COMED'de nereye</th><th>Durum</th></tr></thead>
+      <tbody>${body}</tbody></table></div></div>`;
 }
 
 function comedDebugHTML(debug) {

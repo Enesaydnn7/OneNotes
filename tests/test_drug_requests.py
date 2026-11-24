@@ -205,12 +205,13 @@ class DrugRequestPanelTests(unittest.TestCase):
     """Doktor, aktarımdan önce hangi ilaçların gireceğini görmeli."""
 
     def test_panel_lists_requested_drugs(self):
+        # 24 Kasım 2026: ilaçlar COMED taslağı sekmesindeki alan tablosunda satır
+        # olarak görünür (comed_view.rows); tablo comed_alanlar haritasından kurulur.
+        import comed_alanlar
         js = (ROOT / "static" / "report_view.js").read_text(encoding="utf-8")
-        css = (ROOT / "static" / "admin.css").read_text(encoding="utf-8")
-        self.assertIn("İlaç istemleri", js)
-        self.assertIn("d.requested_drugs", js)
-        self.assertIn("Görüşmede ilaç yazılmadı", js)
-        self.assertIn(".comed-drugs", css)
+        self.assertIn("comedTableHTML(k.comed_rows", js)
+        drugs = [row for row in comed_alanlar.LISTE_ALANLARI if row[0] == "requested_drugs"]
+        self.assertEqual(drugs[0][3], "pharmacy/medication/saveOrders")
 
     def test_prompt_asks_for_drugs(self):
         prompts = (ROOT / "prompts.py").read_text(encoding="utf-8")

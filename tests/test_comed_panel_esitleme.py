@@ -150,6 +150,49 @@ class ComedPanelEsitlemeTests(unittest.TestCase):
         self.assertNotIn("comed_sync", body)
 
 
+@pytest.mark.real_accounts
+class ComedAlanTablosuTests(ComedPanelEsitlemeTests):
+    """COMED taslağı sekmesindeki alan tablosu (comed_view.rows)."""
+
+    def row(self, rows, key, contains=""):
+        return next(r for r in rows if r["anahtar"] == key and contains in r["deger"])
+
+    def test_rows_before_transfer(self):
+        rows = self.record()["comed_rows"]
+        pulse = self.row(rows, "vitals.pulse")
+        self.assertEqual((pulse["kaynak"], pulse["zorunlu"], pulse["durum"]), ("varsayılan", True, "aktarılmadı"))
+        self.assertEqual(pulse["uc"], "forms/document/saveDocumentProcesses")
+        complaint = self.row(rows, "patient_complaint")
+        self.assertEqual((complaint["kaynak"], complaint["deger"]), ("görüşme", COMED["patient_complaint"]))
+        self.assertEqual(self.row(rows, "vitals.pressure")["deger"], "120/80 mmHg")
+        self.assertEqual(self.row(rows, "requested_drugs", "Parol")["uc"], "pharmacy/medication/saveOrders")
+        self.assertEqual(self.row(rows, "profile.family_history")["deger"], "Annesi: Guatr")
+        self.assertTrue(all(r["durum"] in {"aktarılmadı", "doktor girmeli"} for r in rows if r["deger"]))
+
+    def test_rows_after_transfer(self):
+        record = db.getir(self.kid)
+        bundle = comed_integration.build_transfer_bundle(record, PATIENT)
+        transfer = db.comed_transfer_create(self.kid, PATIENT, bundle, "dr-esit")
+        db.comed_transfer_update(transfer["id"], "ready_for_review", debug={"report": {"items": [
+            {"section": "Muayene", "item": "Muayene formu + Sistem Sorgulama", "status": "oluşturuldu",
+             "detail": "belge 7"},
+            {"section": "İlaç", "item": "Parol 500 mg", "status": "atlandı", "detail": "ilaç etkileşimi"},
+            {"section": "Radyoloji", "item": "Ayak Bileği Grafisi (Sağ)", "status": "hata", "detail": "katalogda yok"},
+            {"section": "Tanı", "item": "R07.4", "status": "eklendi"},
+            {"section": "Soygeçmiş", "item": "Annesi: Guatr", "status": "mevcut"},
+        ]}})
+        rows = self.record()["comed_rows"]
+        drug = self.row(rows, "requested_drugs", "Parol")
+        self.assertEqual((drug["durum"], drug["neden"]), ("yazılamadı", "ilaç etkileşimi"))
+        xray = self.row(rows, "requested_services", "Ayak")
+        self.assertEqual((xray["durum"], xray["uc"]), ("yazılamadı", "radiology/saveOrders"))
+        self.assertEqual(self.row(rows, "diagnoses")["durum"], "yazıldı")
+        self.assertEqual(self.row(rows, "profile.family_history")["durum"], "zaten vardı")
+        complaint = self.row(rows, "patient_complaint")
+        self.assertEqual((complaint["durum"], complaint["neden"]), ("yazıldı", ""))
+        self.assertEqual(self.row(rows, "vitals.spo2")["durum"], "boş bırakıldı")
+
+
 class ReportViewScriptTests(unittest.TestCase):
     def test_regex_literals_are_on_one_line(self):
         # 24 Kasım: mark() içindeki satır sonu düzenli ifadesi dosyaya gerçek satır
