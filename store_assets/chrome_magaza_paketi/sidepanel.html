@@ -14,19 +14,32 @@
       <small id="who">Klinik görüşme asistanı</small>
     </div>
     <em id="ext-version" class="sp-version"></em>
+    <button id="open-settings" class="sp-icon-btn" type="button" title="Ayarlar" aria-label="Ayarlar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
     <button id="logout" class="sp-icon-btn hidden" type="button" title="Çıkış yap">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>
     </button>
   </header>
 
-  <section id="login-view" class="sp-section hidden">
-    <h2>Giriş yapın</h2>
-    <label>E-posta<input id="user" type="text" inputmode="email" autocomplete="username"
-      spellcheck="false" placeholder="ad.soyad@hastane.com"></label>
-    <label id="password-row" class="hidden">Şifre<input id="password" type="password" autocomplete="current-password"></label>
-    <button id="connect" class="sp-btn primary" type="button">Giriş yap</button>
+  <section id="login-view" class="sp-section sp-login hidden">
+    <div class="sp-login-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#0d0d0d"/><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </div>
+    <h2>COMED'e girince bağlanır</h2>
+    <p class="sp-note">Şifre gerekmez. COMED'de oturumunuz açıkken OneNotes kurum hesabınızla kendiliğinden bağlanır ve COMED'deki doktorla eşleşir.</p>
+    <div id="auto-status" class="sp-auto hidden" role="status"><span class="sp-spin"></span><span id="auto-text">Bağlanılıyor…</span></div>
+    <button id="ms-login" class="sp-btn primary wide sp-ms" type="button">
+      <svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+      Microsoft ile giriş yap</button>
     <p id="login-status" class="sp-note"></p>
-    <p class="sp-note">Kurum e-postanızla girin; hastanenizin giriş sayfası açılır.</p>
+    <details id="pw-login" class="sp-alt">
+      <summary>Kurum hesabı olmayanlar: kullanıcı adı ve şifre</summary>
+      <label>E-posta ya da kullanıcı adı<input id="user" type="text" inputmode="email" autocomplete="username"
+        spellcheck="false" placeholder="ad.soyad@hastane.com"></label>
+      <label id="password-row" class="hidden">Şifre<input id="password" type="password" autocomplete="current-password"></label>
+      <button id="connect" class="sp-btn" type="button">Giriş yap</button>
+    </details>
   </section>
 
   <main id="app-view" class="hidden">

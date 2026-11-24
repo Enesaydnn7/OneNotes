@@ -67,8 +67,8 @@ class ExtensionSyntaxTests(unittest.TestCase):
         resources = manifest.get("web_accessible_resources", [])
         for resource in resources:
             referenced.update(resource.get("resources", []))
-        # Sayfa betikleri kendi HTML'lerinden yüklenir (yan panel, mikrofon izni).
-        for page in ("sidepanel.html", "mic.html"):
+        # Sayfa betikleri kendi HTML'lerinden yüklenir (yan panel, mikrofon izni, ayarlar).
+        for page in ("sidepanel.html", "mic.html", "settings.html"):
             html = (EXTENSION / page).read_text(encoding="utf-8")
             referenced.update(re.findall(r'<script src="([^"]+)"', html))
         # config.js arka planda importScripts ile, yan panelde <script> ile yuklenir.
@@ -125,8 +125,8 @@ class ExtensionConstantTests(unittest.TestCase):
     def test_every_constant_is_declared(self):
         config = (EXTENSION / "config.js").read_text(encoding="utf-8")
         shared = set(re.findall(r"\bconst\s+([A-Z][A-Z0-9_]+)\s*=", config))
-        for name in ("content.js", "background.js", "page_trace.js", "sidepanel.js", "mic.js",
-                     "doctor_bridge.js"):
+        for name in ("content.js", "content_ui.js", "background.js", "page_trace.js", "sidepanel.js",
+                     "mic.js", "settings.js", "doctor_bridge.js"):
             code = self._code_only((EXTENSION / name).read_text(encoding="utf-8"))
             declared = set(re.findall(r"\b(?:const|let|var)\s+([A-Z][A-Z0-9_]+)\b", code))
             used = set(re.findall(r"(?<![.\w])([A-Z][A-Z0-9_]{2,})(?![\w(])", code))

@@ -283,6 +283,12 @@ function render() {
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-act]");
   if (btn && btn.dataset.act === "ac") { toggleDetail(btn.dataset.id); return; }
+  // Kaydin satirinin tamami tiklanir (yalniz "Raporlar" dugmesi degil).
+  const row = e.target.closest(".rec-row");
+  if (row && !e.target.closest("button, a, input, select, textarea")) {
+    toggleDetail(row.closest(".rec-item").dataset.id);
+    return;
+  }
   const tab = e.target.closest(".det-tab");
   if (tab) { drawDetail(tab.dataset.rid, tab.dataset.tab); return; }
   const pdf = e.target.closest("[data-pdf]");
@@ -357,25 +363,29 @@ function audioPark() {
    detay acik kalan her kayitta 15 sn'lik yenileme yeni bir <audio> uretiyor,
    tarayici dosyayi bastan indiriyordu (gunde ~2,8 GB, tek sekme). Ayni dugum
    geri takilinca istek gitmez. Geri takilmayanlari dropParkedAudio birakir. */
+/* Oynatici (report_view.js createAudioPlayer) <audio>'yu icinde tasir; park
+   edilen ve geri takilan butun oynaticidir: konum, hiz ve calma durumu korunur. */
 function parkLiveAudio(root) {
   const park = audioPark();
-  root?.querySelectorAll("audio").forEach(audio => park.appendChild(audio));
+  root?.querySelectorAll(".np-player").forEach(player => park.appendChild(player));
 }
 
-/* Yenileme bitti: yerine geri takilmamis, calmayan dugumleri birak. */
+/* Yenileme bitti: yerine geri takilmamis, calmayan oynaticilari birak. */
 function dropParkedAudio() {
-  audioPark().querySelectorAll("audio").forEach(old => { if (old.paused) old.remove(); });
+  audioPark().querySelectorAll(".np-player").forEach(old => {
+    const audio = old.querySelector("audio");
+    if (!audio || audio.paused) old.remove();
+  });
 }
 
-/* Yeni HTML'deki bos oynaticiyi, parktaki ayni kaydin dugumuyle degistir. */
+/* Yeni HTML'deki bos yuvayi, parktaki ayni kaydin oynaticisiyla (yoksa yenisiyle) doldur. */
 function restoreLiveAudio(root) {
-  const slot = root?.querySelector("audio");
+  const slot = root?.querySelector(".np-slot");
   if (!slot) return;
-  const src = slot.getAttribute("src");
-  const kept = [...audioPark().querySelectorAll("audio")]
-    .find(audio => audio.getAttribute("src") === src);
-  if (kept) slot.replaceWith(kept);
-  else prepareAudioTimeline(slot);
+  const src = slot.dataset.src;
+  const kept = [...audioPark().querySelectorAll(".np-player")]
+    .find(player => player.dataset.src === src);
+  slot.replaceWith(kept || createAudioPlayer(src));
 }
 
 function drawDetail(id, sekme) {
@@ -390,7 +400,7 @@ function drawDetail(id, sekme) {
 
   const audio = k.ses_var ? `<div class="det-audio">
       <span class="da-lbl"><i class="bi bi-volume-up"></i> Görüşme ses kaydı</span>
-      <audio controls preload="metadata" src="/doctor/audio/${k.id}"></audio>
+      <div class="np-slot" data-src="/doctor/audio/${k.id}"></div>
     </div>` : "";
 
   const tabs = [["doktor", "AI epikriz", "file-medical"], ["comed", "COMED taslağı", "send-check"],

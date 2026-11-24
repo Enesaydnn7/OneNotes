@@ -27,6 +27,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 import auth
+import captcha
 import config
 import db
 import ldap_auth
@@ -77,9 +78,17 @@ class HospitalIn(BaseModel):
     comed_api_base: str = ""
     seat_limit: int = 0
     monthly_quota: int = 0
+    # "Sınırsız" kutucukları. Gönderilmezse (eski istemci) 0 eskisi gibi sınırsızdır.
+    seat_unlimited: bool | None = None
+    quota_unlimited: bool | None = None
+    # Lisans başlangıcı; yeni hastanede boşsa bugün.
+    license_from: str | None = None
     license_until: str | None = None
     active: bool = True
     notes: str | None = None
+    # Ses kayıtları saklansın mı, hastane yöneticisi dinleyebilir mi.
+    audio_store: bool | None = None
+    audio_manager: bool | None = None
     # Kurumsal giriş; gönderilmeyen alan değişmez.
     login_mode: str | None = None
     ldap_url: str | None = None
@@ -93,8 +102,11 @@ class HospitalIn(BaseModel):
 
 
 class DoctorIn(BaseModel):
-    display_name: str
     hospital_id: int
+    # Yeni form yalnız e-posta ister; ad doktor COMED'e (ya da Microsoft'a) ilk
+    # girdiğinde oradan gelir. Ad + kullanıcı adı yolu eski istemciler için durur.
+    email: str | None = None
+    display_name: str = ""
     username: str | None = None
 
 
@@ -105,6 +117,10 @@ class DoctorBulkIn(BaseModel):
 
 class DoctorActiveIn(BaseModel):
     active: bool
+
+
+class DoctorAudioIn(BaseModel):
+    allowed: bool
 
 
 class DoctorEditIn(BaseModel):
@@ -118,7 +134,8 @@ class ManagerIn(BaseModel):
 
 
 class OwnDoctorIn(BaseModel):
-    display_name: str
+    email: str | None = None
+    display_name: str = ""
     username: str | None = None
 
 
@@ -140,14 +157,33 @@ def _clean_url(value: str) -> str:
     return value
 
 
-def _clean_date(value: str | None) -> str | None:
+def _clean_date(value: str | None, label: str = "Lisans bitişi") -> str | None:
     value = (value or "").strip()
     if not value:
         return None
     try:
         return date.fromisoformat(value[:10]).isoformat()
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Lisans bitişi YYYY-AA-GG olmalı") from exc
+        raise HTTPException(status_code=400, detail=f"{label} YYYY-AA-GG olmalı") from exc
+
+
+def _limit_values(body: HospitalIn) -> dict:
+    """Doktor koltuğu ve aylık görüşme hakkı: sayı ya da "Sınırsız" kutucuğu.
+
+    "0 = sınırsız" kuralı kalktı: kutucuk işaretli değilse sınır en az 1 olmalı.
+    Kutucuğu bilmeyen eski istemci (alan hiç gelmez) için 0 yine sınırsızdır."""
+    values = {}
+    for limit, flag, label in (("seat_limit", "seat_unlimited", "Doktor koltuğu"),
+                               ("monthly_quota", "quota_unlimited", "Aylık görüşme hakkı")):
+        number = max(0, int(getattr(body, limit) or 0))
+        unlimited = getattr(body, flag)
+        unlimited = number <= 0 if unlimited is None else bool(unlimited)
+        if not unlimited and number < 1:
+            raise HTTPException(status_code=400,
+                                detail=f"{label} en az 1 olmalı; sınır istemiyorsanız 'Sınırsız'ı işaretleyin")
+        values[limit] = number
+        values[flag] = unlimited
+    return values
 
 
 def _ldap_values(body: HospitalIn) -> dict:
@@ -207,21 +243,34 @@ def _check_login_mode(hospital: dict) -> None:
                             detail="Microsoft kurum girişi için kurumun alan adı (örn. hastane.com) gerekli")
 
 
-def _hospital_values(body: HospitalIn) -> dict:
+def _hospital_values(body: HospitalIn, creating: bool = False) -> dict:
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Hastane adı gerekli")
-    return {
+    license_from = _clean_date(body.license_from, "Lisans başlangıcı")
+    license_until = _clean_date(body.license_until)
+    if creating and not license_from:
+        # Varsayılan başlangıç bugün (bitiş daha önceyse bitiş günü).
+        license_from = min(date.today().isoformat(), license_until or "9999-12-31")
+    if license_from and license_until and license_until < license_from:
+        raise HTTPException(status_code=400, detail="Lisans bitişi başlangıçtan önce olamaz")
+    values = {
         **_ldap_values(body),
+        **_limit_values(body),
         "name": name[:120],
         "comed_web_base": _clean_url(body.comed_web_base),
         "comed_api_base": _clean_url(body.comed_api_base),
-        "seat_limit": max(0, int(body.seat_limit)),
-        "monthly_quota": max(0, int(body.monthly_quota)),
-        "license_until": _clean_date(body.license_until),
+        "license_until": license_until,
         "active": bool(body.active),
         "notes": (body.notes or "").strip()[:500] or None,
     }
+    # Eski istemci başlangıcı göndermez; kayıtlı başlangıç silinmesin.
+    if license_from or "license_from" in body.model_fields_set:
+        values["license_from"] = license_from
+    for key in ("audio_store", "audio_manager"):
+        if getattr(body, key) is not None:
+            values[key] = bool(getattr(body, key))
+    return values
 
 
 def suggest_username(display_name: str) -> str:
@@ -251,10 +300,10 @@ def _hospital_or_404(hospital_id: int) -> dict:
 
 
 def _seats_left(hospital: dict) -> int | None:
-    """Boş koltuk sayısı; sınırsızsa None."""
-    limit = int(hospital.get("seat_limit") or 0)
-    if limit <= 0:
+    """Boş koltuk sayısı; "Sınırsız" işaretliyse None."""
+    if hospital.get("seat_unlimited"):
         return None
+    limit = int(hospital.get("seat_limit") or 0)
     active = sum(
         1 for doc in db.doctor_account_list(hospital["id"]) if doc["active"]
     )
@@ -327,7 +376,7 @@ def _create_doctor(session: dict, hospital: dict, display_name: str,
                    username: str | None = None) -> dict:
     if _is_directory(hospital):
         return _create_directory_doctor(session, hospital, display_name, username)
-    if username and auth.giris_yontemi(username) == "microsoft":
+    if username and _sso_customer_email(username):
         # Kurum e-postası şifreli şubede açılırsa girişte Microsoft'a gider, geri
         # dönünce reddedilir: doktor hiç giremez.
         raise HTTPException(
@@ -342,6 +391,65 @@ def _create_doctor(session: dict, hospital: dict, display_name: str,
            hospital_id=hospital["id"])
     return {"username": username, "display_name": display_name, "password": password,
             "hospital": hospital["name"]}
+
+
+def _sso_customer_email(value: str) -> bool:
+    """Microsoft kurum girişi açık bir hastanenin alan adı mı? Böyle bir adres
+    şifreli şubede açılırsa girişte Microsoft'a gider, geri dönünce reddedilir:
+    doktor hiç giremez."""
+    value = (value or "").strip().lower()
+    return "@" in value and sso.etkin() and db.sso_domain_active(value.rpartition("@")[2])
+
+
+def _email_username(hospital: dict, email: str) -> str | None:
+    """E-postayla açılan hesabın adı: Microsoft'ta e-posta, LDAP'ta kullanıcı
+    kısmı, şifreli şubede yine e-posta (doktor e-postasıyla girer)."""
+    if (hospital.get("login_mode") or "password") in {"microsoft", "ldap"}:
+        return _directory_username(hospital, email)
+    return email
+
+
+def name_from_email(email: str) -> str:
+    """'ayse.yilmaz@hastane.com' -> 'Ayse Yilmaz'. Ad COMED'den gelene kadar görünür."""
+    local = (email or "").partition("@")[0]
+    words = [w for w in re.split(r"[._\-+]+", local) if w and not w.isdigit()]
+    words = [re.sub(r"\d+$", "", w) for w in words]
+    return " ".join(w[:1].upper() + w[1:] for w in words if w)[:120] or local[:120] or "Doktor"
+
+
+def _create_doctor_by_email(session: dict, hospital: dict, raw_email: str) -> dict:
+    """Doktor yalnız e-postasıyla açılır; görünen ad doktor COMED'e ilk
+    girdiğinde COMED'deki addır (bkz. main.mobile_comed_identity).
+
+    Microsoft kurum girişinde hesap adı e-postadır, şifre yoktur; LDAP'ta hesap
+    adı e-postanın kullanıcı kısmıdır; şifreli şubede hesap adı e-posta olur ve
+    şifre üretilir."""
+    email = (raw_email or "").strip().lower()
+    if not _EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail=f"Geçerli bir e-posta yazın: {raw_email.strip()[:80]}")
+    placeholder = name_from_email(email)
+    mode = hospital.get("login_mode") or "password"
+    username = _email_username(hospital, email)
+    if mode in {"microsoft", "ldap"}:
+        if not username:
+            raise HTTPException(status_code=400, detail=f"'{email}' bu hastanenin kurum girişine uymuyor")
+        password, password_hash = None, (auth.SSO_PASSWORD_HASH if mode == "microsoft" else auth.LDAP_PASSWORD_HASH)
+    else:
+        if _sso_customer_email(email):
+            raise HTTPException(
+                status_code=400,
+                detail=(f"'{email}' Microsoft kurum girişli bir adres; doktoru "
+                        "kurum girişi açık şubeye ekleyin (şifre üretilmez)."),
+            )
+        password = auth.sifre_uret()
+        password_hash = auth.sifre_hashle(password)
+    if db.doctor_username_taken(username):
+        raise HTTPException(status_code=409, detail=f"'{username}' zaten kayıtlı")
+    db.doctor_account_create(username, placeholder, hospital["id"], password_hash, name_source="email")
+    _audit(session, "doctor.create", username, {"email": email, "login": mode},
+           hospital_id=hospital["id"])
+    return {"username": username, "display_name": placeholder, "email": email, "password": password,
+            "login": mode, "hospital": hospital["name"], "name_pending": True}
 
 
 def _doctor_or_404(username: str) -> dict:
@@ -406,7 +514,7 @@ async def console_activity(
 
 @router.post("/admin/api/yonetim/hospitals")
 async def console_hospital_create(body: HospitalIn, session: dict = Depends(console_admin)):
-    values = {**_hospital_values(body), **await _sso_values(body)}
+    values = {**_hospital_values(body, creating=True), **await _sso_values(body)}
     _check_login_mode(values)
     hospital_id = db.hospital_save(values)
     _audit(session, "hospital.create", values["name"], hospital_id=hospital_id)
@@ -443,24 +551,35 @@ async def console_hospital_ldap_test(hospital_id: int, session: dict = Depends(c
 
 
 def _add_doctor(session: dict, hospital: dict, display_name: str,
-                username: str | None = None) -> dict:
+                username: str | None = None, email: str | None = None) -> dict:
     if _seats_left(hospital) == 0:
         raise HTTPException(status_code=409, detail="Hastanenin doktor kotası dolu")
+    if email and email.strip():
+        return _create_doctor_by_email(session, hospital, email)
     return _create_doctor(session, hospital, display_name, username)
 
 
 def _add_doctors(session: dict, hospital: dict, raw_names: str) -> dict:
     names = [n.strip() for n in raw_names.splitlines() if n.strip()]
     if not names:
-        raise HTTPException(status_code=400, detail="Her satıra bir doktor adı yazın")
+        raise HTTPException(status_code=400, detail="Her satıra bir doktorun e-postasını yazın")
     if len(names) > 500:
         raise HTTPException(status_code=400, detail="Tek seferde en fazla 500 doktor")
     left = _seats_left(hospital)
     if left is not None and len(names) > left:
         raise HTTPException(
             status_code=409,
-            detail=f"Hastanede {left} boş doktor koltuğu var, {len(names)} ad yazıldı",
+            detail=f"Hastanede {left} boş doktor koltuğu var, {len(names)} satır yazıldı",
         )
+    if all(_EMAIL_RE.match(line.lower()) for line in names):
+        # Yeni düzen: her satır bir e-posta; adlar COMED'den gelir. Önce hepsi
+        # sınanır ki yarısı açılıp yarısı hata vermesin.
+        emails = [line.lower() for line in names]
+        taken = [e for e in emails if db.doctor_username_taken(_email_username(hospital, e) or e)]
+        if taken or len(set(emails)) != len(emails):
+            raise HTTPException(status_code=409,
+                                detail=f"Zaten kayıtlı ya da tekrar eden e-posta: {', '.join(taken[:5]) or 'tekrar'}")
+        return {"items": [_create_doctor_by_email(session, hospital, e) for e in emails]}
     if _is_directory(hospital):
         # Kurum girişinde her satır "Ad Soyad; kullanıcı" ya da yalnız kullanıcı
         # (LDAP'ta kısa ad, Microsoft'ta kurum e-postası).
@@ -524,7 +643,8 @@ def _unbind_doctor(session: dict, account: dict) -> dict:
 
 @router.post("/admin/api/yonetim/doctors")
 async def console_doctor_create(body: DoctorIn, session: dict = Depends(console_admin)):
-    return _add_doctor(session, _hospital_or_404(body.hospital_id), body.display_name, body.username)
+    return _add_doctor(session, _hospital_or_404(body.hospital_id), body.display_name, body.username,
+                       email=body.email)
 
 
 @router.post("/admin/api/yonetim/doctors/bulk")
@@ -550,6 +670,8 @@ async def console_doctor_edit(username: str, body: DoctorEditIn,
     values = {}
     if body.display_name and body.display_name.strip():
         values["display_name"] = body.display_name.strip()[:120]
+        # Elle girilen ad COMED'den ya da Microsoft'tan gelen adla değişmez.
+        values["name_source"] = ""
     if body.hospital_id is not None and body.hospital_id != account.get("hospital_id"):
         hospital = _hospital_or_404(body.hospital_id)
         if account["active"] and _seats_left(hospital) == 0:
@@ -565,6 +687,20 @@ async def console_doctor_edit(username: str, body: DoctorEditIn,
 @router.post("/admin/api/yonetim/doctors/{username}/unbind-comed")
 async def console_doctor_unbind(username: str, session: dict = Depends(console_admin)):
     return _unbind_doctor(session, _doctor_or_404(username))
+
+
+def _set_doctor_audio(session: dict, account: dict, allowed: bool) -> dict:
+    """Doktor kendi görüşmelerinin ses kaydını dinleyebilsin mi?"""
+    db.doctor_account_update(account["username"], audio_access=allowed)
+    _audit(session, "doctor.audio_on" if allowed else "doctor.audio_off", account["username"],
+           hospital_id=account.get("hospital_id"))
+    return {"username": account["username"], "audio_access": allowed}
+
+
+@router.post("/admin/api/yonetim/doctors/{username}/audio")
+async def console_doctor_audio(username: str, body: DoctorAudioIn,
+                               session: dict = Depends(console_admin)):
+    return _set_doctor_audio(session, _doctor_or_404(username), body.allowed)
 
 
 # ------------------------------------------------------------------ hastane yöneticileri (bizim panel)
@@ -649,9 +785,10 @@ def _own_doctor(session: dict, username: str) -> dict:
 
 def _public_hospital(hospital: dict) -> dict:
     """Hastane yöneticisine gösterilen alanlar (iç notlarımız ve API adresi değil)."""
-    keys = ("id", "name", "comed_web_base", "seat_limit", "monthly_quota", "license_until",
+    keys = ("id", "name", "comed_web_base", "seat_limit", "monthly_quota", "seat_unlimited",
+            "quota_unlimited", "license_from", "license_until",
             "active", "doctor_count", "active_doctor_count", "month_analyses", "month_transfers",
-            "login_mode")
+            "login_mode", "audio_store", "audio_manager")
     return {key: hospital.get(key) for key in keys}
 
 
@@ -670,7 +807,10 @@ async def hospital_login_page(request: Request):
 
 
 @router.post("/hastane/login")
-async def hospital_login(request: Request, user: str = Form(""), password: str = Form("")):
+async def hospital_login(request: Request, user: str = Form(""), password: str = Form(""),
+                         remember: str = Form("")):
+    if not await captcha_ok(request):
+        return _hospital_login_page(request, captcha.MESSAGE, 400)
     account, problem = auth.yonetici_girisi(user.strip(), password)
     if not account:
         return _hospital_login_page(request, problem or "Kullanıcı adı veya şifre hatalı.", 401)
@@ -678,10 +818,22 @@ async def hospital_login(request: Request, user: str = Form(""), password: str =
     db.manager_update(username, last_login_at=datetime.now().isoformat(timespec="seconds"))
     db.activity_add(username, "login", detail={"client": "hastane paneli"},
                     hospital_id=account["hospital_id"])
+    # "Beni hatırla" açıksa oturum 12 saat yerine 30 gün yaşar.
+    hatirla = str(remember).strip().lower() in {"1", "true", "on", "yes"}
     response = RedirectResponse("/hastane", status_code=303)
-    response.set_cookie(MANAGER_COOKIE, auth.token_uret(username, "manager"),
-                        max_age=auth.MAX_AGE, httponly=True, samesite="lax", secure=config.COOKIE_SECURE)
+    response.set_cookie(MANAGER_COOKIE, auth.token_uret(username, "manager", remember=hatirla),
+                        max_age=auth.REMEMBER_MAX_AGE if hatirla else auth.MAX_AGE,
+                        httponly=True, samesite="lax", secure=config.COOKIE_SECURE)
     return response
+
+
+async def captcha_ok(request: Request) -> bool:
+    """Robot doğrulaması (kapalıysa her zaman geçer). Giriş formlarının ortak kapısı."""
+    if not captcha.etkin():
+        return True
+    form = await request.form()
+    client = request.client.host if request.client else None
+    return await asyncio.to_thread(captcha.dogrula, captcha.form_yaniti(form), client)
 
 
 @router.get("/hastane/logout")
@@ -717,7 +869,11 @@ async def hospital_overview(session: dict = Depends(hospital_manager)):
             "month_transfers": hospital["month_transfers"],
             "seat_limit": hospital["seat_limit"],
             "monthly_quota": hospital["monthly_quota"],
+            "seat_unlimited": hospital["seat_unlimited"],
+            "quota_unlimited": hospital["quota_unlimited"],
+            "license_from": hospital.get("license_from"),
             "license_until": hospital["license_until"],
+            "audio_manager": hospital["audio_manager"],
         },
         "hospitals": [{**_public_hospital(hospital),
                        "sso_consent_url": _with_sso_link(hospital)["sso_consent_url"]}],
@@ -744,7 +900,8 @@ async def hospital_activity(
 
 @router.post("/hastane/api/doctors")
 async def hospital_doctor_create(body: OwnDoctorIn, session: dict = Depends(hospital_manager)):
-    return _add_doctor(session, _own_hospital(session), body.display_name, body.username)
+    return _add_doctor(session, _own_hospital(session), body.display_name, body.username,
+                       email=body.email)
 
 
 @router.post("/hastane/api/doctors/bulk")
@@ -761,6 +918,16 @@ async def hospital_doctor_reset(username: str, session: dict = Depends(hospital_
 async def hospital_doctor_active(username: str, body: DoctorActiveIn,
                                  session: dict = Depends(hospital_manager)):
     return _set_doctor_active(session, _own_doctor(session, username), body.active)
+
+
+@router.post("/hastane/api/doctors/{username}/audio")
+async def hospital_doctor_audio(username: str, body: DoctorAudioIn,
+                                session: dict = Depends(hospital_manager)):
+    """Ses izni zinciri: Yönetim Merkezi hastane yöneticisine "ses kayıtlarını
+    dinleyebilir" iznini verir; yönetici de bu izni kendi doktorlarına açıp kapatır."""
+    if not _own_hospital(session).get("audio_manager"):
+        raise HTTPException(status_code=403, detail="Ses kayıtları izniniz yok. OneNotes ile görüşün.")
+    return _set_doctor_audio(session, _own_doctor(session, username), body.allowed)
 
 
 # COMED kimliğini sıfırlamak yalnız bizde (Yönetim Merkezi); hastane yöneticisi izler.
@@ -783,6 +950,7 @@ def _score(record: dict) -> dict:
 async def hospital_records(session: dict = Depends(hospital_manager)):
     """Görüşmeler ve doktor verimliliği: yönetim raporundaki skorların özeti."""
     records = db.records_for_hospital(session["hospital_id"])
+    audio_ok = manager_can_hear(session)
     month = date.today().isoformat()[:7]
     doctors: dict[str, dict] = {}
     items = []
@@ -794,7 +962,7 @@ async def hospital_records(session: dict = Depends(hospital_manager)):
         items.append({
             "id": record["id"], "olusturma": record["olusturma"], "ozet": record.get("ozet") or "",
             "doctor": record.get("doctor_name") or record["owner_user"], "username": record["owner_user"],
-            "ses_var": bool(record.get("ses_var")), "comed_status": record.get("comed_status"),
+            "ses_var": audio_ok and bool(record.get("ses_var")), "comed_status": record.get("comed_status"),
             "score": score.get("genel"), "risk": risk, "guvenlik": guvenlik,
         })
         stat = doctors.setdefault(record["owner_user"], {
@@ -822,9 +990,17 @@ async def hospital_record(kid: int, session: dict = Depends(hospital_manager)):
     record = db.record_for_hospital(kid, session["hospital_id"])
     if not record:
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
-    return {key: record.get(key) for key in (
+    out = {key: record.get(key) for key in (
         "id", "olusturma", "ozet", "doctor_name", "ses_var", "comed_status",
         "hasta", "doktor", "yonetim", "transkript")}
+    out["ses_var"] = manager_can_hear(session) and bool(out["ses_var"])
+    return out
+
+
+def manager_can_hear(session: dict) -> bool:
+    """Hastane yöneticisi ses kayıtlarını dinleyebilir mi (Yönetim Merkezi izni)."""
+    hospital = db.hospital_get(session["hospital_id"]) or {}
+    return bool(hospital.get("audio_manager"))
 
 
 # ------------------------------------------------------------------ eklenti ayarları

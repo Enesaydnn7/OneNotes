@@ -31,10 +31,11 @@ let recheckFor = "";
 let toastTimer = null;
 const watching = new Set();    // izlenen aktarımlar
 const rec = {
-  state: "idle",               // idle | recording | uploading | transcribing | analyzing | error
+  state: "idle",               // idle | recording | paused | uploading | transcribing | analyzing | error
   patient: null, media: null, stream: null, chunks: [], blob: null, filename: "",
   transcription: null, startedAt: 0, timer: null, peak: null, meterFrame: null, meterLive: false,
   audioCtx: null, progress: "", error: "", lost: false, cancelled: false,
+  pausedAt: 0, pausedTotal: 0,  // duraklatılan süre saate eklenmez
 };
 
 $("ext-version").textContent = `v${chrome.runtime.getManifest().version}`;
@@ -135,10 +136,7 @@ async function login() {
         .then((r) => r.json())).method;
     } catch (_) {
     }
-    if (method === "microsoft") {
-      chrome.tabs.create({url: `${ONENOTES_API}/auth/microsoft/start?next=/doctor&hint=${encodeURIComponent(username)}`});
-      return loginStatus("Açılan sekmede kurum hesabınızla girin; bu panel kendiliğinden bağlanır.");
-    }
+    if (method === "microsoft") return msLogin();
     passwordStep(true);
     $("password").focus();
     return loginStatus("");
@@ -172,6 +170,58 @@ async function login() {
   }
 }
 
+let autoTried = false;
+let ssoAvailable = true;
+
+function autoStatus(text, busy = true) {
+  $("auto-status").classList.toggle("hidden", !text);
+  $("auto-status").classList.toggle("idle", !busy);
+  $("auto-text").textContent = text || "";
+}
+
+const AUTO_ERRORS = {
+  interaction_required: "Microsoft'ta açık oturum yok. Bir kez aşağıdan girin; sonra COMED'e girdiğinizde kendiliğinden bağlanır.",
+  login_required: "Microsoft'ta açık oturum yok. Bir kez aşağıdan girin; sonra COMED'e girdiğinizde kendiliğinden bağlanır.",
+  account_selection_required: "Birden çok Microsoft hesabı açık. Aşağıdan hesabınızı seçin.",
+  cancelled: "Giriş penceresi kapatıldı.",
+  unsupported: "Bu Chrome sürümü şifresiz girişi desteklemiyor; Chrome'u güncelleyin.",
+};
+
+async function msLogin(interactive = true) {
+  $("ms-login").disabled = true;
+  loginStatus("");
+  autoStatus(interactive ? "Microsoft girişi açılıyor…" : "COMED oturumunuzla bağlanılıyor…");
+  const result = await sendMessage({type: "onenotes-auto-login", interactive, reason: interactive ? "düğme" : "panel"});
+  $("ms-login").disabled = false;
+  if (result.ok) {
+    autoStatus("");
+    return;
+  }
+  autoStatus("");
+  if (result.throttled && !interactive) return;
+  const message = AUTO_ERRORS[result.code] || result.error || "Giriş tamamlanamadı.";
+  loginStatus(message, ["interaction_required", "login_required", "cancelled"].includes(result.code) ? "" : "bad");
+}
+
+async function checkSso() {
+  try {
+    const health = await fetch(`${apiBase()}/api/v1/mobile/health`).then((r) => r.json());
+    ssoAvailable = (health.sso || []).includes("microsoft");
+  } catch (_) {
+    ssoAvailable = true;
+  }
+  $("ms-login").classList.toggle("hidden", !ssoAvailable);
+  if (!ssoAvailable) $("pw-login").open = true;
+}
+
+function maybeAutoLogin() {
+  if (saved.token || autoTried) return;
+  autoTried = true;
+  checkSso().then(() => { if (ssoAvailable) msLogin(false); });
+}
+
+$("ms-login").addEventListener("click", () => msLogin(true));
+$("open-settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("connect").addEventListener("click", login);
 $("password").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
 $("user").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
@@ -179,9 +229,24 @@ $("user").addEventListener("input", () => passwordStep(false));
 $("logout").addEventListener("click", async () => {
   if (recBusy() && !confirm("Kayıt sürüyor. Çıkış yapılırsa kayıt kaybolur. Devam edilsin mi?")) return;
   recDiscard();
-  await chrome.storage.local.remove(["token", "displayName", "hospitalName", "comedWebBase"]);
-  loginStatus("Çıkış yapıldı.", "ok");
+  await sendMessage({type: "onenotes-logout", reason: "doktor çıkış düğmesi"});
+  loginStatus("Çıkış yapıldı. COMED'e yeniden girdiğinizde ya da aşağıdaki düğmeyle bağlanabilirsiniz.", "ok");
 });
+
+function syncRecordingFlag() {
+  const busy = recBusy();
+  try {
+    if (busy) chrome.storage.session.set({recordingActive: true});
+    else chrome.storage.session.remove("recordingActive");
+  } catch (_) { /* eski Chrome */ }
+  if (busy) return;
+  chrome.storage.session.get(["pendingComedLogout"]).then(async (value) => {
+    if (!value?.pendingComedLogout || recBusy()) return;
+    await chrome.storage.session.remove("pendingComedLogout");
+    await sendMessage({type: "onenotes-logout", reason: "COMED çıkışı (kayıt bitince)"});
+    toast("COMED'den çıkış yapılmıştı; OneNotes'tan da çıkıldı.");
+  }).catch(() => {});
+}
 
 async function comedTabs() {
   try {
@@ -337,6 +402,7 @@ function render() {
     : "Klinik görüşme asistanı";
   if (!linked) {
     if (saved.username && !$("user").value) $("user").value = saved.username;
+    maybeAutoLogin();
     return;
   }
   const banner = $("banner");
@@ -517,7 +583,8 @@ function recBusy() {
 }
 
 function recClock() {
-  const sec = Math.max(0, Math.floor((Date.now() - rec.startedAt) / 1000));
+  const now = rec.state === "paused" ? rec.pausedAt : Date.now();
+  const sec = Math.max(0, Math.floor((now - rec.startedAt - rec.pausedTotal) / 1000));
   return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 }
 
@@ -542,15 +609,21 @@ function renderRecorder(hasRecords = false) {
       <button class="sp-btn rec wide" type="button" data-rec="start" ${lock.allowed && page.kind === "card" ? "" : "disabled"}>● Kaydı başlat</button>`;
     return;
   }
-  if (rec.state === "recording") {
-    box.innerHTML = `<div class="sp-rec-title"><span class="dot live"></span>Kaydediliyor</div>
-      <div class="sp-clock" id="rec-clock">${recClock()}</div>
-      <div class="sp-meter"><span id="rec-level"></span></div>
+  if (rec.state === "recording" || rec.state === "paused") {
+    const paused = rec.state === "paused";
+    box.innerHTML = `<div class="sp-rec-title"><span class="dot ${paused ? "paused" : "live"}"></span>${paused ? "Duraklatıldı" : "Kaydediliyor"}</div>
+      <div class="sp-clock${paused ? " paused" : ""}" id="rec-clock">${recClock()}</div>
+      <div class="sp-meter${paused ? " paused" : ""}"><span id="rec-level"></span></div>
       <div class="sp-rec-actions">
+        ${paused
+          ? '<button class="sp-btn resume" type="button" data-rec="resume" title="Kayda devam et">▶ Devam et</button>'
+          : '<button class="sp-btn pause" type="button" data-rec="pause" title="Kaydı duraklat; ses alınmaz">❚❚ Duraklat</button>'}
         <button class="sp-btn primary" type="button" data-rec="stop">■ Durdur ve analiz et</button>
-        <button class="sp-btn" type="button" data-rec="cancel" title="Kaydı sil, gönderme">İptal</button>
+        <button class="sp-btn ghost" type="button" data-rec="cancel" title="Kaydı sil, gönderme">İptal</button>
       </div>
-      <p class="sp-note">Kayıt sürerken bu paneli kapatmayın; konuşurken seviye çubuğu hareket etmeli.</p>`;
+      <p class="sp-note">${paused
+        ? "Kayıt duraklatıldı; bu sürede ses alınmaz. Devam edince aynı kayda eklenir."
+        : "Kayıt sürerken bu paneli kapatmayın; konuşurken seviye çubuğu hareket etmeli."}</p>`;
     return;
   }
   if (rec.state === "error") {
@@ -572,6 +645,19 @@ function renderRecorder(hasRecords = false) {
 function recSet(state, extra = {}) {
   Object.assign(rec, {state}, extra);
   render();
+  syncRecordingFlag();
+}
+
+function recPause() {
+  if (!rec.media || rec.media.state !== "recording") return;
+  rec.media.pause();
+  recSet("paused", {pausedAt: Date.now()});
+}
+
+function recResume() {
+  if (!rec.media || rec.media.state !== "paused") return;
+  rec.media.resume();
+  recSet("recording", {pausedTotal: rec.pausedTotal + (Date.now() - rec.pausedAt), pausedAt: 0});
 }
 
 function recFilename(mime) {
@@ -643,7 +729,7 @@ function recReleaseMic() {
 }
 
 function recDiscard() {
-  if (rec.media && rec.media.state === "recording") {
+  if (rec.media && rec.media.state !== "inactive") {
     rec.cancelled = true;
     rec.media.stop();
   }
@@ -672,12 +758,14 @@ async function recStart() {
   const track = rec.stream.getAudioTracks()[0];
   if (track) {
     track.addEventListener("ended", () => {
-      if (rec.media && rec.media.state === "recording") { rec.lost = true; rec.media.stop(); }
+      if (rec.media && rec.media.state !== "inactive") { rec.lost = true; rec.media.stop(); }
     });
   }
   rec.lost = false;
   rec.cancelled = false;
   rec.startedAt = Date.now();
+  rec.pausedAt = 0;
+  rec.pausedTotal = 0;
   rec.media.start(1000);
   recSet("recording", {patient, error: ""});
   recStartMeter(rec.stream);
@@ -685,7 +773,7 @@ async function recStart() {
 }
 
 function recStop(cancel = false) {
-  if (!rec.media || rec.media.state !== "recording") return;
+  if (!rec.media || rec.media.state === "inactive") return;
   rec.cancelled = cancel;
   rec.media.stop();
 }
@@ -843,6 +931,8 @@ document.addEventListener("click", async (event) => {
   if (target.dataset.rec) {
     const act = target.dataset.rec;
     if (act === "start") recStart();
+    else if (act === "pause") recPause();
+    else if (act === "resume") recResume();
     else if (act === "stop") recStop(false);
     else if (act === "cancel") recStop(true);
     else if (act === "retry") recProcess();

@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -36,6 +37,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 import httpx
 
+import captcha
 import config
 import llm
 import stt
@@ -63,14 +65,17 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 # Her yanıta güvenlik başlıkları: sayfa başka sitede çerçevelenemez (tıklama
 # kaçırma), tarayıcı yalnız HTTPS kullanır, içerik türü tahmin edilmez, sayfa
 # yalnız kendi sunucumuzdan ve izinli CDN'lerden kod/stil yükler.
+# Robot doğrulaması açıksa (captcha.py) kutunun betiği ve çerçevesi izinli.
+_CAPTCHA_SCRIPTS, _CAPTCHA_FRAMES = captcha.csp_kaynaklari()
 _CSP = "; ".join((
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    " ".join(("script-src 'self' 'unsafe-inline'", *_CAPTCHA_SCRIPTS)),
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
     "font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
     "connect-src 'self'",
+    " ".join(("frame-src 'self'", *_CAPTCHA_FRAMES)),
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "object-src 'none'",
@@ -113,6 +118,8 @@ def _asset_version() -> str:
 
 
 templates.env.globals["asset_v"] = _asset_version()
+# Giriş şablonları robot doğrulama kutusunu buna göre çizer (kapalıysa None).
+templates.env.globals["captcha"] = captcha.sablon()
 
 
 @app.on_event("startup")
@@ -197,11 +204,10 @@ def _reserve_quota(username: str):
     """Hastanenin aylık görüşme kotası dolduysa 403; değilse bir yer ayır ve
     yeri bırakan fonksiyonu döndür (birden çok çağrı zararsız)."""
     account = auth.doktor_hesabi(username)
-    if not account or not account.get("hospital_id"):
+    if not account or not account.get("hospital_id") or account.get("quota_unlimited"):
         return lambda: None
-    quota = int(account.get("monthly_quota") or 0)
-    if quota <= 0:
-        return lambda: None
+    # "Sınırsız" işaretli değilse sayı neyse hak odur ("0 = sınırsız" kuralı kalktı).
+    quota = max(0, int(account.get("monthly_quota") or 0))
     hospital_id = int(account["hospital_id"])
     token = uuid.uuid4().hex
     with _QUOTA_LOCK:
@@ -255,6 +261,20 @@ def _analysis_guard(body: "AnalyzeIn"):
     return lambda: None
 
 
+def _hospital_keeps_audio(username: str | None) -> bool:
+    """Görüşme sesi saklanır mı? Hastanesi "saklanmasın" dediyse hayır."""
+    if not username:
+        return True
+    account = auth.doktor_hesabi(username) or {}
+    return not account.get("hospital_id") or bool(account.get("audio_store", True))
+
+
+def _doctor_can_hear(username: str) -> bool:
+    """Doktor kendi görüşmelerinin sesini dinleyebilir mi (hastane yöneticisinin izni)."""
+    account = auth.doktor_hesabi(username) or {}
+    return bool(account.get("audio_access", True))
+
+
 def _without_vendor(record: dict | None) -> dict | None:
     """Doktora/hastaya giden kayıttan yalnız yöneticinin göreceklerini çıkar:
     hangi yapay zekâ servisinin, kaç token ve ne maliyetle kullanıldığı (usage)
@@ -270,6 +290,18 @@ def _allowed_comed_host(username: str) -> tuple[str, str]:
     base = str(account.get("comed_web_base") or "").strip()
     host = urlsplit(base).hostname or "" if base else ""
     return host.lower(), str(account.get("hospital_name") or "")
+
+
+def _doctor_sites(username: str) -> list[dict]:
+    """Eklentiye verilen COMED siteleri: YALNIZ doktorun kendi hastanesininki.
+
+    Eskiden bütün etkin siteler (yani anlaştığımız bütün hastanelerin COMED
+    adresleri) her doktora gidiyordu; eklentiyi kurcalayan biri hangi
+    hastanelerle çalıştığımızı buradan okuyabilirdi. Hastanenin COMED adresi
+    girilmemişse varsayılan COMED kullanılır (bkz. _doctor_hospital_public)."""
+    allowed, _ = _allowed_comed_host(username)
+    host = allowed or (urlsplit(config.COMED_WEB_BASE_URL).hostname or "").lower()
+    return [site for site in db.extension_sites(active_only=True) if site["host"] == host]
 
 
 def _doctor_hospital_public(username: str) -> dict:
@@ -583,11 +615,14 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
     # Giriş kapısı sahipliği sınadı; taşıma anında da sınanır: sahibi
     # tutmayan ses kayda bağlanmaz, silinmez.
     owned = _audio_owned(body)
+    metadata = body.metadata or {}
+    # Hastane "ses kayıtları saklansın" kapalıysa ses kayda bağlanmaz; bekleyen
+    # ses analiz bitince yine silinir.
+    keep_audio = _hospital_keeps_audio(metadata.get("api_user"))
     if body.audio_id and owned:
         got = db.bekleyen_ses_al(body.audio_id, sil=False)
-        if got:
+        if got and keep_audio:
             ses, mime, ad = got
-    metadata = body.metadata or {}
     stt_usage = body.stt_usage or {}
     if not stt_usage and body.audio_id and owned:
         # İstemci artık döküm maliyetini görmüyor; aynı iş kaydından alınır.
@@ -614,7 +649,7 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
             owner_user=owner_user,
             assigned_doctor_user=assigned_doctor_user,
         )
-        if body.audio_id and ses:
+        if body.audio_id and owned and (ses or not keep_audio):
             db.bekleyen_ses_al(body.audio_id, sil=True)
         if owner_user and metadata.get("api_role") != "patient":
             _note_usage(owner_user, "analysis", target=f"kayıt #{kid}")
@@ -629,7 +664,7 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
 async def index(request: Request):
     session = web_session(request)
     if session and session.get("role") == "admin":
-        return RedirectResponse("/admin", status_code=303)
+        return RedirectResponse("/admin/yonetim", status_code=303)
     if session and session.get("role") == "doctor":
         return RedirectResponse("/doctor", status_code=303)
     if console._manager_session(request):
@@ -1427,9 +1462,39 @@ async def mobile_comed_bridge_config(
         "hospital": hospital,
         "sites": [
             {key: site[key] for key in ("label", "origin", "match", "api_host")}
-            for site in db.extension_sites(active_only=True)
+            for site in _doctor_sites(user["user"])
         ],
     }
+
+
+class ComedIdentityIn(BaseModel):
+    name: str = ""
+
+
+@app.post("/api/v1/mobile/comed/bridge/identity")
+async def mobile_comed_identity(body: ComedIdentityIn, user: dict = Depends(comed_host_guard),
+                                x_onenotes_comed_host: str | None = Header(default=None)):
+    """COMED'de oturum açan doktorun adı (eklenti COMED'in kendi hasta kartı
+    yanıtından okur: getVisits'te ``doctor.id`` oturumdaki personelse
+    ``doctor.fullName``). Doktor yalnız e-postasıyla açıldıysa görünen adı
+    budur. Elle girilmiş ada dokunulmaz.
+
+    Kapı comed_host_guard: eklentideki hesap bu COMED oturumunun doktoruna
+    bağlı olmalı; başka doktorun COMED'inden gelen ad yazılmaz."""
+    if not str(x_onenotes_comed_host or "").strip():
+        raise HTTPException(status_code=400, detail="Ad yalnız COMED sekmesinden gelir")
+    name = re.sub(r"\s+", " ", body.name or "").strip()[:120]
+    if len(name) < 3 or not re.search(r"[A-Za-zÇĞİÖŞÜçğıöşü]", name):
+        raise HTTPException(status_code=422, detail="Geçersiz ad")
+    account = auth.doktor_hesabi(user["user"]) or {}
+    source = str(account.get("name_source") or "")
+    if source not in {"email", "microsoft", "comed"} or account.get("display_name") == name:
+        return {"updated": False, "display_name": account.get("display_name") or ""}
+    db.doctor_account_update(user["user"], display_name=name, name_source="comed")
+    db.activity_add(user["user"], "admin", target=user["user"],
+                    detail={"action": "doctor.name_from_comed", "display_name": name},
+                    hospital_id=account.get("hospital_id"))
+    return {"updated": True, "display_name": name}
 
 
 @app.get("/api/v1/mobile/comed/bridge/transfers")
@@ -1707,11 +1772,19 @@ def _doctor_session_response(username: str, target: str = "/doctor", remember: b
 # ---- Kurum hesabıyla giriş (Microsoft Entra ID) ----
 @app.get("/auth/microsoft/start")
 async def microsoft_login_start(request: Request, next: str = "/doctor", hint: str = "",
-                                app_request: str = "", app_challenge: str = ""):
-    """Doktoru hastanesinin Microsoft giriş sayfasına gönder (eklenti ve mobil de bunu açar)."""
+                                app_request: str = "", app_challenge: str = "",
+                                ext_redirect: str = "", silent: str = ""):
+    """Doktoru hastanesinin Microsoft giriş sayfasına gönder (eklenti ve mobil de bunu açar).
+
+    Eklenti (next=/extension) bunu chrome.identity penceresinde açar: Microsoft'ta
+    açık oturum varsa (silent=1) hiçbir şey sorulmadan eklentiye döner."""
+    app_info = ({"redirect": ext_redirect, "challenge": app_challenge} if next == "/extension"
+                else {"id": app_request, "challenge": app_challenge})
     try:
-        url, state_cookie = sso.baslat(next, hint, {"id": app_request, "challenge": app_challenge})
+        url, state_cookie = sso.baslat(next, hint, app_info, silent=silent == "1" and next == "/extension")
     except sso.GirisHatasi as exc:
+        if next == "/extension" and sso.extension_redirect_ok(ext_redirect):
+            return _extension_return(ext_redirect, error="invalid_request", message=str(exc))
         return _doctor_login_page(request, str(exc), 400)
     response = RedirectResponse(url, status_code=303)
     response.set_cookie(sso.STATE_COOKIE, state_cookie, max_age=sso.STATE_MAX_AGE, httponly=True,
@@ -1724,25 +1797,42 @@ async def microsoft_login_start(request: Request, next: str = "/doctor", hint: s
 async def microsoft_login_callback(request: Request, code: str = "", state: str = "",
                                    error: str = "", error_description: str = ""):
     """Microsoft'tan dönüş: kimliği doğrula, OneNotes hesabına bağla, panele al."""
+    # Eklentinin girişiyse her sonuç (hata da) eklentinin kendi adresine döner.
+    pending_state = sso.durum_oku(request.cookies.get(sso.STATE_COOKIE, "")) or {}
+    ext_app = pending_state.get("app") if pending_state.get("next") == "/extension" else None
     try:
         if error:
             raise sso.GirisHatasi(sso.hata_mesaji(error, error_description))
         claims, login_state = await asyncio.to_thread(
             sso.tamamla, code, state, request.cookies.get(sso.STATE_COOKIE, ""))
     except sso.GirisHatasi as exc:
-        response = _doctor_login_page(request, str(exc), 401)
+        if ext_app:
+            response = _extension_return(ext_app["redirect"], error=error or "login_failed", message=str(exc))
+        else:
+            response = _doctor_login_page(request, str(exc), 401)
         response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
         return response
     except Exception:  # noqa: BLE001 - Microsoft yanıtı beklenmedik biçimde
         logger.exception("Kurum girişi tamamlanamadı")
+        if ext_app:
+            return _extension_return(ext_app["redirect"], error="server_error", message=sso.hata_mesaji(None))
         return _doctor_login_page(request, sso.hata_mesaji(None), 502)
     account, problem = auth.kurum_hesabi_girisi(claims)
     if not account:
-        response = _doctor_login_page(request, problem, 401)
+        if ext_app:
+            response = _extension_return(ext_app["redirect"], error="account", message=problem or "")
+        else:
+            response = _doctor_login_page(request, problem, 401)
         response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
         return response
     app_request = login_state.get("app")
-    if login_state.get("next") == "/mobile" and app_request:
+    if login_state.get("next") == "/extension" and app_request:
+        # Eklenti: tek kullanımlık kodu yalnız eklentinin kendi adresine ver;
+        # kod, eklentinin sakladığı doğrulayıcı olmadan oturuma çevrilemez.
+        one_time = secrets.token_urlsafe(32)
+        db.sso_mobile_put(EXTENSION_CODE_PREFIX + one_time, app_request["challenge"], account["username"])
+        response = _extension_return(app_request["redirect"], code=one_time)
+    elif login_state.get("next") == "/mobile" and app_request:
         # Mobil: tarayıcıda oturum açılmaz; giriş, doğrulayıcıyı bilen uygulamaya
         # /api/v1/mobile/auth/sso/collect ile bir kez teslim edilir.
         db.sso_mobile_put(app_request["id"], app_request["challenge"], account["username"])
@@ -1762,7 +1852,46 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
 @app.get("/api/v1/mobile/auth/method")
 async def mobile_login_method(username: str = Query(default="", max_length=200)):
     """Giriş ekranı: bu kullanıcı adı Microsoft'a mı yönlendirilir, şifre mi sorulur?"""
-    return {"method": auth.giris_yontemi(username)}
+    return {"method": await asyncio.to_thread(auth.giris_yontemi, username)}
+
+
+EXTENSION_CODE_PREFIX = "ext:"
+
+
+def _extension_return(redirect: str, **params: str) -> Response:
+    """Eklentinin kimlik penceresine dönüş (chromiumapp.org adresi; doğrulanmış)."""
+    query = "&".join(f"{key}={quote(str(value)[:300])}" for key, value in params.items() if value)
+    return RedirectResponse(f"{redirect}?{query}", status_code=303)
+
+
+class ExtensionSsoIn(BaseModel):
+    code: str
+    verifier: str
+
+
+@app.post("/api/v1/mobile/auth/sso/extension")
+async def mobile_sso_extension(body: ExtensionSsoIn):
+    """Eklenti, Microsoft girişinden dönen tek kullanımlık kodu oturuma çevirir.
+
+    Kodu sunucu üretip yalnız eklentinin chromiumapp.org adresine yönlendirerek
+    verdi; doğrulayıcının SHA-256 özeti girişi başlatırken verilenle tutmalı.
+    Kod bir kez kullanılır ve 5 dakikada düşer."""
+    code = body.code.strip()
+    if not sso.APP_REQUEST_RE.match(code):
+        raise HTTPException(status_code=400, detail="Geçersiz giriş kodu")
+    pending = db.sso_mobile_get(EXTENSION_CODE_PREFIX + code)
+    if not pending:
+        raise HTTPException(status_code=401, detail="Giriş kodu geçersiz ya da süresi doldu. Yeniden deneyin.")
+    digest = base64.urlsafe_b64encode(hashlib.sha256(body.verifier.encode()).digest()).decode().rstrip("=")
+    if not hmac.compare_digest(digest, pending["challenge"]):
+        raise HTTPException(status_code=403, detail="Giriş isteği bu eklentiye ait değil")
+    if not db.sso_mobile_take(pending["id"]):
+        raise HTTPException(status_code=401, detail="Giriş kodu zaten kullanıldı. Yeniden deneyin.")
+    username = pending["username"]
+    if not auth.doktor_bilgisi(username):
+        raise HTTPException(status_code=401, detail="Hesabınız kullanılamıyor. Hastane yöneticinize başvurun.")
+    _note_login(username, "extension-kurum")
+    return _mobile_login_payload(username, "doctor")
 
 
 class MobileSsoCollectIn(BaseModel):
@@ -1816,11 +1945,13 @@ async def doctor_login(
     remember: str = Form(""),
 ):
     # Kurum e-postası (örn. @mlpcare.com) yazıldıysa şifre sorulmaz, Microsoft açılır.
-    if auth.giris_yontemi(user) == "microsoft":
+    if await asyncio.to_thread(auth.giris_yontemi, user) == "microsoft":
         return RedirectResponse(f"/auth/microsoft/start?hint={quote(user.strip())}", status_code=303)
     if not password:
         # Şifreli hesap: ikinci adımda şifre kutusu açılır.
         return _doctor_login_page(request, None, 200, kullanici=user.strip(), parola_adimi=True)
+    if not await console.captcha_ok(request):
+        return _doctor_login_page(request, captcha.MESSAGE, 400, kullanici=user.strip(), parola_adimi=True)
     account, problem = auth.doktor_girisi(user, password)
     if not account:
         return _doctor_login_page(
@@ -1861,9 +1992,11 @@ async def doctor_overview(request: Request):
     # Doktor paneli hastaya tıklanınca yalnız o hastaya bağlı görüşmeleri
     # gösterebilsin. Yönetim listesini hafif tutmak için metadata normalde
     # özet satırda yok; doktor panelinin sınırlı listesinde burada ekliyoruz.
+    can_hear = _doctor_can_hear(username)
     for summary in records:
         full = db.getir_for_doctor(summary["id"], username)
         summary["metadata"] = (full or {}).get("metadata", {})
+        summary["ses_var"] = can_hear and bool(summary.get("ses_var"))
     return {
         "user": session,
         "records": [_without_vendor(item) for item in records],
@@ -1941,6 +2074,7 @@ async def doctor_record(kid: int, request: Request):
     record = db.getir_for_doctor(kid, session["user"])
     if not record:
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
+    record["ses_var"] = _doctor_can_hear(session["user"]) and bool(record.get("ses_var"))
     # Epikriz COMED'e giden veriyle aynı kaynaktan gösterilir (comed_view).
     return _without_vendor(comed_view.align(record))
 
@@ -2048,6 +2182,8 @@ def _audio_response(request: Request, data: bytes, mime: str, name: str) -> Resp
 @app.api_route("/doctor/audio/{kid}", methods=["GET", "HEAD"])
 async def doctor_audio(kid: int, request: Request):
     session = doctor_auth(request)
+    if not _doctor_can_hear(session["user"]):
+        raise HTTPException(status_code=403, detail="Ses kayıtlarını dinleme izniniz yok")
     got = db.ses_getir_for_doctor(kid, session["user"])
     if not got:
         raise HTTPException(status_code=404, detail="Bu kayıtta ses yok")
@@ -2058,6 +2194,8 @@ async def doctor_audio(kid: int, request: Request):
 @app.api_route("/hastane/api/records/{kid}/audio", methods=["GET", "HEAD"])
 async def hospital_record_audio(kid: int, request: Request,
                                 session: dict = Depends(console.hospital_manager)):
+    if not console.manager_can_hear(session):
+        raise HTTPException(status_code=403, detail="Ses kayıtları izniniz yok")
     got = db.audio_for_hospital(kid, session["hospital_id"])
     if not got:
         raise HTTPException(status_code=404, detail="Bu kayıtta ses yok")
@@ -2098,18 +2236,24 @@ async def doctor_pdf_report(kid: int, rec: str, request: Request):
 async def admin_login_sayfa(request: Request):
     session = web_session(request)
     if session and session.get("role") == "admin":
-        return RedirectResponse("/admin", status_code=303)
+        return RedirectResponse(ADMIN_HOME, status_code=303)
     return templates.TemplateResponse(request, "login.html", {"hata": None})
+
+
+# Yöneticinin açılış sayfası Yönetim Merkezi; ses kayıtları listesi /admin'de durur.
+ADMIN_HOME = "/admin/yonetim"
 
 
 @app.post("/admin/login")
 async def admin_login(request: Request, user: str = Form(""), password: str = Form("")):
+    if not await console.captcha_ok(request):
+        return templates.TemplateResponse(request, "login.html", {"hata": captcha.MESSAGE}, status_code=400)
     if not auth.dogrula_giris(user, password):
         hata = ("Yönetici şifresi sunucuda ayarlanmamış (ADMIN_PASS)."
                 if auth.yonetici_sifresi_zayif() else "Kullanıcı adı veya şifre hatalı.")
         return templates.TemplateResponse(
             request, "login.html", {"hata": hata}, status_code=401)
-    resp = RedirectResponse("/admin", status_code=303)
+    resp = RedirectResponse(ADMIN_HOME, status_code=303)
     resp.set_cookie(auth.COOKIE, auth.token_uret(user, "admin"), max_age=auth.MAX_AGE,
                     httponly=True, samesite="lax", secure=config.COOKIE_SECURE)
     return resp

@@ -82,6 +82,18 @@ PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://comed.onenotes.ai").stri
 # Oturum çerezleri yalnız HTTPS'te gönderilir; yerel geliştirmede (http) kapalı.
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true" if PUBLIC_BASE_URL.startswith("https://") else "false"
                           ).strip().lower() in {"1", "true", "yes", "on"}
+# Giriş ekranı müşteri olmayan kurum alan adlarına da "Microsoft" diyebilsin
+# diye alan adı Microsoft'a sorulur (bkz. auth.giris_yontemi). Testlerde kapalı.
+SSO_DOMAIN_PROBE = os.getenv("SSO_DOMAIN_PROBE", "true").strip().lower() in {"1", "true", "yes", "on"}
+# Eklentinin Microsoft girişi yalnız bu eklenti kimliklerine dönebilir
+# (virgülle; boşsa her chromiumapp.org eklenti adresi kabul edilir).
+EXTENSION_IDS = {item.strip() for item in os.getenv("EXTENSION_IDS", "").split(",") if item.strip()}
+
+# Giriş ekranlarında robot doğrulaması: "recaptcha" (Google reCAPTCHA v2) ya da
+# "turnstile" (Cloudflare). Anahtarlar yoksa kapalıdır; giriş eskisi gibi çalışır.
+CAPTCHA_PROVIDER = os.getenv("CAPTCHA_PROVIDER", "").strip().lower()
+CAPTCHA_SITE_KEY = os.getenv("CAPTCHA_SITE_KEY", "").strip()
+CAPTCHA_SECRET_KEY = os.getenv("CAPTCHA_SECRET_KEY", "").strip()
 
 
 def label() -> str:

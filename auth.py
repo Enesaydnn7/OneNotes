@@ -159,6 +159,14 @@ def hesap_engeli(account: dict | None) -> str | None:
         return "Hesabınız kapalı. Hastane yöneticinizle görüşün."
     if not account.get("hospital_active"):
         return "Hastanenizin OneNotes erişimi kapalı."
+    start = (account.get("license_from") or "").strip()
+    if start:
+        try:
+            begins = date.fromisoformat(start[:10])
+            if begins > date.today():
+                return f"Hastanenizin OneNotes lisansı {begins:%d.%m.%Y} tarihinde başlıyor."
+        except ValueError:
+            pass
     until = (account.get("license_until") or "").strip()
     if until:
         try:
@@ -314,16 +322,28 @@ SSO_ONLY_MESSAGE = ("Bu hesap kurum hesabıyla girer: \"Kurum hesabıyla giriş 
 
 
 def giris_yontemi(user: str) -> str:
-    """'microsoft' ya da 'password'. Yalnız e-posta alan adına bakılır: hesap
-    olup olmadığı bu sorudan anlaşılmaz."""
+    """'microsoft' ya da 'password'.
+
+    Bu soru giriş ekranında herkese açık; yanıtı hangi kurumlarla çalıştığımızı
+    ele vermemeli. Bu yüzden kurum girişi açık müşterinin alan adı da, Microsoft
+    365 kullanan herhangi bir kurumun alan adı da aynı yanıtı alır ("microsoft");
+    müşteri olmayan kurum Microsoft'tan döndükten sonra reddedilir. Şifreli
+    hesabı olan e-posta (ör. şifreli şubede açılmış doktor) şifreye gider.
+    """
     import sso  # döngüsel içe aktarmayı önle
     user = (user or "").strip().lower()
     if not sso.etkin() or "@" not in user:
         return "password"
+    domain = user.rpartition("@")[2]
     try:
-        return "microsoft" if db.sso_domain_active(user.rpartition("@")[2]) else "password"
+        if db.sso_domain_active(domain):
+            return "microsoft"
+        account = db.doctor_account_get(user)
     except Exception:  # noqa: BLE001
         return "password"
+    if account and account.get("login_mode") != "microsoft":
+        return "password"
+    return "microsoft" if sso.kurumsal_alan_mi(domain) else "password"
 
 
 def kurum_hesabi_girisi(claims: dict) -> tuple[dict | None, str | None]:
@@ -369,8 +389,11 @@ def kurum_hesabi_girisi(claims: dict) -> tuple[dict | None, str | None]:
     updates = {}
     if not bound:
         updates["sso_subject"] = subject
-    if name and account.get("display_name") in {"", upn}:
+    # Yalnız e-postayla açılmış hesabın adı Microsoft'taki addır (COMED'deki ad
+    # gelince o kazanır; elle girilmiş ada dokunulmaz).
+    if name and (account.get("display_name") in {"", upn} or account.get("name_source") == "email"):
         updates["display_name"] = name
+        updates["name_source"] = "microsoft"
         account["display_name"] = name
     if updates:
         db.doctor_account_update(upn, **updates)

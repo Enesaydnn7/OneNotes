@@ -31,8 +31,8 @@
       <div class="topbar-meta">
         <span class="pill"><i class="bi bi-shield-lock"></i> {{ user }}</span>
         {% if admin %}
-        <a class="pill pill-link" href="/admin"><i class="bi bi-mic"></i> Ses kayıtları</a>
         <a class="pill pill-link current" href="/admin/yonetim"><i class="bi bi-hospital"></i> Yönetim Merkezi</a>
+        <a class="pill pill-link" href="/admin"><i class="bi bi-mic"></i> Ses kayıtları</a>
         <a class="pill pill-link" href="/admin/eklenti"><i class="bi bi-puzzle"></i> Eklenti ayarları</a>
         <a class="pill pill-out" href="/admin/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
         {% else %}
@@ -51,7 +51,7 @@
       <div class="stat-box"><div class="s-lbl">Bu ay görüşme</div><div class="s-val val-teal" id="s-analyses">–</div></div>
       <div class="stat-box"><div class="s-lbl">Bu ay COMED aktarımı</div><div class="s-val" id="s-transfers">–</div></div>
       {% if not admin %}
-      <div class="stat-box"><div class="s-lbl">Lisans bitişi</div><div class="s-val" id="s-license">–</div></div>
+      <div class="stat-box"><div class="s-lbl">Lisans</div><div class="s-val s-val-sm" id="s-license">–</div></div>
       {% endif %}
     </div>
 
@@ -82,10 +82,44 @@
         <h3 id="h-form-title">Yeni hastane</h3>
         <input type="hidden" name="id">
         <div class="c-grid">
-          <label>Hastane adı<input name="name" required maxlength="120" placeholder="Örn. Medical Park Göztepe"></label>
-          <label>Lisans bitişi<input name="license_until" type="date"></label>
-          <label>Doktor koltuğu <small>(0 = sınırsız)</small><input name="seat_limit" type="number" min="0" value="0"></label>
-          <label>Aylık görüşme hakkı <small>(0 = sınırsız)</small><input name="monthly_quota" type="number" min="0" value="0"></label>
+          <label class="c-wide">Hastane adı<input name="name" required maxlength="120" placeholder="Örn. Medical Park Göztepe"></label>
+        </div>
+        <fieldset class="c-box">
+          <legend><i class="bi bi-calendar-range"></i> Lisans</legend>
+          <div class="c-grid">
+            <label>Başlangıç<input name="license_from" type="date"></label>
+            <label><span>Bitiş <small>(boş = süresiz)</small></span><input name="license_until" type="date"></label>
+          </div>
+          <div class="c-chips" id="h-extend">
+            <span class="c-sub">Bitişi uzat:</span>
+            <button type="button" class="c-chip" data-months="1">+1 ay</button>
+            <button type="button" class="c-chip" data-months="3">+3 ay</button>
+            <button type="button" class="c-chip" data-months="6">+6 ay</button>
+            <button type="button" class="c-chip" data-months="12">+1 yıl</button>
+            <button type="button" class="c-chip ghost" data-months="0">Süresiz</button>
+          </div>
+        </fieldset>
+        <fieldset class="c-box">
+          <legend><i class="bi bi-sliders"></i> Kullanım hakları</legend>
+          <div class="c-grid">
+            <div class="c-limit">
+              <label>Doktor koltuğu<input name="seat_limit" type="number" min="1" value="10"></label>
+              <label class="c-switch"><input type="checkbox" name="seat_unlimited"><span class="c-switch-ui" aria-hidden="true"></span> Sınırsız</label>
+            </div>
+            <div class="c-limit">
+              <label>Aylık görüşme hakkı<input name="monthly_quota" type="number" min="1" value="500"></label>
+              <label class="c-switch"><input type="checkbox" name="quota_unlimited"><span class="c-switch-ui" aria-hidden="true"></span> Sınırsız</label>
+            </div>
+          </div>
+        </fieldset>
+        <fieldset class="c-box">
+          <legend><i class="bi bi-volume-up"></i> Ses kayıtları</legend>
+          <label class="c-switch c-switch-row"><input type="checkbox" name="audio_store" checked><span class="c-switch-ui" aria-hidden="true"></span>
+            <span>Görüşme sesleri saklansın <small>Kapalıysa ses yalnız metne dökülür, sonra silinir; raporlar yine oluşur.</small></span></label>
+          <label class="c-switch c-switch-row"><input type="checkbox" name="audio_manager" checked><span class="c-switch-ui" aria-hidden="true"></span>
+            <span>Hastane yöneticisi ses kayıtlarını dinleyebilir <small>Yönetici, kendi doktorlarının dinleme iznini de açıp kapatır.</small></span></label>
+        </fieldset>
+        <div class="c-grid">
           <label class="c-wide">COMED web adresi <small>(hastanenin verdiği COMED linki)</small><input name="comed_web_base" placeholder="https://hastane.comed.mlpcare.com/tr-tr/medical"></label>
           <label class="c-wide">COMED API adresi <small>(boş bırakılabilir — web adresinden otomatik bulunur)</small><input name="comed_api_base" placeholder="https://hastaneapi.comed.mlpcare.com/tr-tr/api/json"></label>
           <label class="c-wide">Not<input name="notes" maxlength="500" placeholder="Sözleşme, iletişim kişisi..."></label>
@@ -140,7 +174,7 @@
       </form>
       <div class="c-table-wrap">
         <table class="c-table">
-          <thead><tr><th>Hastane</th><th>Doktor</th><th>Bu ay görüşme</th><th>Aktarım</th><th>Lisans</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
+          <thead><tr><th>Hastane</th><th>Doktor koltuğu</th><th>Bu ay görüşme</th><th>Aktarım</th><th>Lisans</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
           <tbody id="h-body"><tr><td colspan="7" class="c-empty">Yükleniyor…</td></tr></tbody>
         </table>
       </div>
@@ -162,21 +196,22 @@
         <h3>Doktor ekle</h3>
         <div class="c-grid">
           <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
-          <label>Ad soyad<input name="display_name" required maxlength="120" placeholder="Prof. Dr. Ayşe Yılmaz"></label>
-          <label><span data-ldap-label="Hastanedeki kullanıcı adı <small>(zorunlu — doktor bununla girer)</small>" data-ms-label="Kurum e-postası <small>(zorunlu — doktor Microsoft'ta bununla girer)</small>">Kullanıcı adı <small>(boş bırakılırsa üretilir)</small></span><input name="username" maxlength="80" placeholder="ayse.yilmaz"></label>
+          <label>Doktorun e-postası<input name="email" type="email" required maxlength="120" placeholder="ayse.yilmaz@hastane.com" inputmode="email" spellcheck="false"></label>
         </div>
-        <p class="c-hint hidden" data-ldap-only>Kurum girişi: şifre üretilmez, doktor kurumdaki kendi hesabıyla girer.</p>
+        <p class="c-hint c-hint-ico"><i class="bi bi-person-check"></i> Ad soyad yazmanız gerekmez: doktor COMED'e ilk girdiğinde adı COMED'den alınır.
+          <span data-ldap-only class="hidden">Kurum girişi: şifre üretilmez, doktor kurumdaki kendi hesabıyla girer.</span></p>
         <div class="c-actions">
           <button type="button" class="mini-btn" data-close="d-form">Vazgeç</button>
-          <button type="submit" class="mini-btn primary"><i class="bi bi-key"></i> <span data-ldap-label="Hesabı aç">Hesabı aç ve şifre üret</span></button>
+          <button type="submit" class="mini-btn primary"><i class="bi bi-person-plus"></i> <span data-ldap-label="Hesabı aç">Hesabı aç ve şifre üret</span></button>
         </div>
       </form>
       <form class="c-card c-form hidden" id="d-bulk" autocomplete="off">
         <h3>Toplu doktor ekle</h3>
-        <p class="c-hint" data-ldap-label="Kurumsal giriş: her satıra &quot;Ad Soyad; kullanıcı.adı&quot; ya da yalnız hastanedeki kullanıcı adını yazın. Şifre üretilmez." data-ms-label="Microsoft kurum girişi: her satıra &quot;Ad Soyad; kurum e-postası&quot; ya da yalnız kurum e-postasını yazın. Şifre üretilmez.">Her satıra bir doktor adı yazın. Kullanıcı adları ve şifreler otomatik üretilir; sonuç CSV olarak indirilebilir.</p>
+        <p class="c-hint">Her satıra bir doktorun e-postasını yazın. Adlar doktorlar COMED'e girdiğinde COMED'den gelir.
+          <span data-ldap-only class="hidden">Kurum girişi: şifre üretilmez.</span><span data-password-only> Şifreler otomatik üretilir; sonuç CSV olarak indirilebilir.</span></p>
         <div class="c-grid">
           <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
-          <label class="c-wide">Doktorlar<textarea name="names" rows="7" placeholder="Prof. Dr. Ayşe Yılmaz&#10;Uzm. Dr. Mehmet Kaya&#10;Dr. Zeynep Demir"></textarea></label>
+          <label class="c-wide">E-postalar<textarea name="names" rows="7" spellcheck="false" placeholder="ayse.yilmaz@hastane.com&#10;mehmet.kaya@hastane.com&#10;zeynep.demir@hastane.com"></textarea></label>
         </div>
         <div class="c-actions">
           <button type="button" class="mini-btn" data-close="d-bulk">Vazgeç</button>
@@ -185,8 +220,8 @@
       </form>
       <div class="c-table-wrap">
         <table class="c-table">
-          <thead><tr><th>Doktor</th><th>Kullanıcı adı</th><th class="col-hospital">Hastane</th><th>Son giriş</th><th>Bu ay</th><th>COMED doktoru</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
-          <tbody id="d-body"><tr><td colspan="8" class="c-empty">Yükleniyor…</td></tr></tbody>
+          <thead><tr><th>Doktor</th><th>Kullanıcı adı</th><th class="col-hospital">Hastane</th><th>Son giriş</th><th>Bu ay</th><th>COMED doktoru</th><th title="Doktor kendi görüşmelerinin sesini dinleyebilir">Ses</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
+          <tbody id="d-body"><tr><td colspan="9" class="c-empty">Yükleniyor…</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -226,7 +261,7 @@
       <div class="r-section-head">
         <div>
           <h3 class="r-title"><i class="bi bi-speedometer2"></i> Doktor verimliliği</h3>
-          <p class="r-lead">Görüşme raporlarındaki skorların ortalaması (0–100).</p>
+          <p class="r-lead">Görüşme raporlarındaki skorların ortalaması (0–100). Karta tıklayınca o doktorun görüşmeleri açılır.</p>
         </div>
       </div>
       <div class="perf-grid" id="r-doctors"><div class="r-empty">Yükleniyor…</div></div>
@@ -275,7 +310,7 @@
   <div class="c-modal hidden" id="cred-modal" role="dialog" aria-modal="true" aria-labelledby="cred-title">
     <div class="c-modal-box">
       <h3 id="cred-title">Giriş bilgileri</h3>
-      <p class="c-warn"><i class="bi bi-exclamation-triangle"></i> Şifreler yalnız şimdi gösteriliyor; kapattıktan sonra tekrar görülemez. Kişiye güvenli bir yoldan iletin.</p>
+      <p class="c-warn" id="cred-warn"><i class="bi bi-exclamation-triangle"></i> Şifreler yalnız şimdi gösteriliyor; kapattıktan sonra tekrar görülemez. Kişiye güvenli bir yoldan iletin.</p>
       <div id="cred-list"></div>
       <div class="c-actions">
         <button class="mini-btn" id="cred-csv"><i class="bi bi-download"></i> CSV indir</button>

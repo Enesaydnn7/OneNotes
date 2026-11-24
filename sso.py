@@ -101,18 +101,72 @@ def kiraci_bul(value: str) -> str:
     return match.group(1).lower()
 
 
+# Kişisel Microsoft hesaplarının (hotmail, outlook.com) ortak kiracısı: kurum değil.
+CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad"
+_DOMAIN_TTL = 86400
+_domain_cache: dict[str, tuple[float, bool]] = {}
+_domain_lock = threading.Lock()
+
+
+def kurumsal_alan_mi(domain: str) -> bool:
+    """Bu alan adı Microsoft 365 kullanan bir kurumun mu? (bir gün önbellekli)
+
+    Giriş ekranı, müşterimiz olsun olmasın bütün kurum alan adlarına aynı yanıtı
+    verebilsin diye sorulur (bkz. auth.giris_yontemi). Microsoft'a ulaşılamazsa
+    "hayır" sayılır; sonuç önbelleğe yazılmaz.
+    """
+    domain = (domain or "").strip().lower()
+    if not DOMAIN_RE.match(domain) or not config.SSO_DOMAIN_PROBE:
+        return False
+    now = time.time()
+    with _domain_lock:
+        cached = _domain_cache.get(domain)
+        if cached and now - cached[0] < _DOMAIN_TTL:
+            return cached[1]
+    try:
+        tenant = kiraci_bul(domain)
+    except GirisHatasi as exc:
+        if "ulaşılamadı" in str(exc):
+            return False
+        tenant = ""
+    except Exception:  # noqa: BLE001 - Microsoft yanıtı beklenmedik
+        return False
+    found = bool(tenant) and tenant != CONSUMER_TENANT
+    with _domain_lock:
+        if len(_domain_cache) > 5000:
+            _domain_cache.clear()
+        _domain_cache[domain] = (now, found)
+    return found
+
+
 # ------------------------------------------------------------ başlat
 APP_REQUEST_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+# Chrome eklentisinin kimlik penceresi (chrome.identity.launchWebAuthFlow) yalnız
+# kendi https://<eklenti kimliği>.chromiumapp.org/ adresine dönüşü yakalar.
+EXTENSION_REDIRECT_RE = re.compile(r"^https://[a-p]{32}\.chromiumapp\.org/[A-Za-z0-9/_-]{0,64}$")
+
+
+def extension_redirect_ok(value: str) -> bool:
+    if not EXTENSION_REDIRECT_RE.match(value or ""):
+        return False
+    allowed = config.EXTENSION_IDS
+    return not allowed or value[8:40] in allowed
 
 
 def baslat(next_path: str = "/doctor", login_hint: str = "",
-           app: dict | None = None) -> tuple[str, str]:
+           app: dict | None = None, silent: bool = False) -> tuple[str, str]:
     """(Microsoft giriş adresi, imzalı durum çerezi). Durum, nonce ve PKCE
     doğrulayıcısı çerezde imzalı durur; sunucuda oturum tutmaya gerek yok.
 
     Mobil uygulama (next="/mobile") kendi istek kimliğini ve doğrulayıcısının
     özetini verir; giriş bitince sonuç ancak doğrulayıcıyı bilen uygulamaya
-    teslim edilir."""
+    teslim edilir.
+
+    Eklenti (next="/extension") dönüş adresini (kendi chromiumapp.org adresi) ve
+    doğrulayıcısının özetini verir. Tek kullanımlık kodu sunucu üretir ve yalnız
+    o adrese yönlendirerek verir; kod, doğrulayıcı olmadan oturuma çevrilemez.
+    silent=True: Microsoft'ta açık oturum varsa hiçbir şey sorulmadan döner
+    (prompt=none), yoksa "giriş gerekli" hatasıyla hemen geri gelir."""
     if not etkin():
         raise GirisHatasi("Kurum hesabıyla giriş bu sunucuda açık değil")
     state = secrets.token_urlsafe(24)
@@ -123,6 +177,12 @@ def baslat(next_path: str = "/doctor", login_hint: str = "",
         if not (APP_REQUEST_RE.match(app.get("id") or "") and APP_REQUEST_RE.match(app.get("challenge") or "")):
             raise GirisHatasi("Uygulama giriş isteği eksik. Uygulamadan yeniden deneyin.")
         app = {"id": app["id"], "challenge": app["challenge"]}
+    elif next_path == "/extension":
+        app = app or {}
+        if not (extension_redirect_ok(app.get("redirect") or "")
+                and APP_REQUEST_RE.match(app.get("challenge") or "")):
+            raise GirisHatasi("Eklenti giriş isteği geçersiz. Eklentiden yeniden deneyin.")
+        app = {"redirect": app["redirect"], "challenge": app["challenge"]}
     else:
         app = None
         next_path = next_path if re.match(r"^/doctor(/[\w/-]*)?$", next_path or "") else "/doctor"
@@ -139,11 +199,26 @@ def baslat(next_path: str = "/doctor", login_hint: str = "",
         "nonce": nonce,
         "code_challenge": _b64url(hashlib.sha256(verifier.encode()).digest()),
         "code_challenge_method": "S256",
-        "prompt": "select_account",
+        "prompt": "none" if silent else "select_account",
     }
     if login_hint and "@" in login_hint:
         params["login_hint"] = login_hint.strip()[:200]
     return f"{AUTHORIZE_URL}?{urlencode(params)}", cookie
+
+
+def durum_oku(cookie: str) -> dict | None:
+    """Durum çerezini (imzası tutuyorsa) oku; hata dönüşünde akışın türünü
+    (ör. eklenti) bilmek için. Geçersiz/eski çerezde None."""
+    body, _, signature = (cookie or "").partition(".")
+    if not body or not hmac.compare_digest(_sign(body), signature):
+        return None
+    try:
+        data = json.loads(_b64url_decode(body))
+    except ValueError:
+        return None
+    if time.time() - int(data.get("t", 0)) > STATE_MAX_AGE:
+        return None
+    return data
 
 
 def _read_state(cookie: str, state: str) -> dict:
@@ -259,6 +334,8 @@ def hata_mesaji(error: str | None, description: str | None = None) -> str:
                 "Hastane yöneticinize iletin.")
     if "AADSTS50105" in text:
         return "Kurum hesabınıza OneNotes erişimi verilmemiş. Bilgi işleminize başvurun."
+    if error in {"interaction_required", "login_required", "account_selection_required"}:
+        return "Microsoft'ta açık oturum yok; bir kez Microsoft hesabınızla girin."
     if error == "access_denied":
         return "Giriş iptal edildi."
     return "Kurum hesabıyla giriş tamamlanamadı. Lütfen yeniden deneyin."

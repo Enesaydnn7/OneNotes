@@ -1,3 +1,56 @@
+## v4.2.0 düzeltmesi 6 — 25 Kasım 2026 · PoC öncesi istekler (güvenlik, lisans, eklenti)
+
+**Sunucu**
+- **Eklenti başka hastaneleri görmez:** `bridge/config` artık yalnız doktorun kendi hastanesinin COMED
+  sitesini verir (eskiden bütün hastanelerin COMED adresleri her doktora gidiyordu; eklentiyi kurcalayan
+  biri hangi hastanelerle çalıştığımızı okuyabilirdi). Giriş ekranının "Microsoft mu, şifre mi?" sorusu
+  Microsoft 365 kullanan her kurum alan adına aynı yanıtı verir (`auth.giris_yontemi`,
+  `sso.kurumsal_alan_mi`, bir gün önbellekli): müşteri alan adları buradan da anlaşılmaz.
+- **Lisans:** hastaneye lisans başlangıcı (`license_from`, yeni hastanede varsayılan bugün) ve bitiş;
+  başlamamış lisansla giriş "… tarihinde başlıyor" der. Bitiş başlangıçtan önce olamaz.
+- **"0 = sınırsız" kalktı:** doktor koltuğu ve aylık görüşme hakkı için ayrı "Sınırsız" kutucukları
+  (`seat_unlimited`, `quota_unlimited`). Kutucuk işaretli değilse sınır en az 1. Var olan 0'lar tek
+  seferlik dönüşümle sınırsıza taşındı (`app_migrations.unlimited_flags_v1`); kutucuğu bilmeyen eski
+  istemcinin 0'ı yine sınırsız sayılır.
+- **Doktor yalnız e-postayla açılır:** Yönetim Merkezi ve hastane paneli "Doktor ekle" yalnız e-posta
+  ister (toplu: satır başına e-posta). Görünen ad, doktor COMED'e girince COMED'in kendi hasta kartı
+  yanıtındaki addır (`getVisits.doctor.fullName`, yalnız oturumdaki personel için;
+  `/api/v1/mobile/comed/bridge/identity`, `comed_host_guard` arkasında); Microsoft girişinde Microsoft'taki ad.
+  Elle girilen ad değişmez (`doctor_accounts.name_source`).
+- **Ses kayıtları izinleri:** hastanede "görüşme sesleri saklansın" (kapalıysa ses yalnız metne dökülür,
+  sonra silinir) ve "hastane yöneticisi dinleyebilir" (Yönetim Merkezi); yönetici, izni varsa kendi
+  doktorlarının "kendi sesini dinleyebilir" iznini açıp kapatır (`doctor_accounts.audio_access`).
+  Kapalıysa ses uçları 403, listelerde `ses_var` yok.
+- **Eklentinin şifresiz girişi:** `/auth/microsoft/start?next=/extension&silent=1` (Microsoft `prompt=none`),
+  dönüşte tek kullanımlık kod yalnız eklentinin `chromiumapp.org` adresine verilir;
+  `/api/v1/mobile/auth/sso/extension` kodu PKCE doğrulayıcısıyla oturuma çevirir. Hata da eklentiye döner.
+- **Yönetici açılışı Yönetim Merkezi** (`/admin/yonetim`); "Ses kayıtları" menüde ikinci.
+- **Robot doğrulaması (reCAPTCHA / Cloudflare Turnstile)** yönetici, hastane yöneticisi ve doktorun şifreli
+  girişinde; `CAPTCHA_*` anahtarları girilene kadar kapalı (`captcha.py`). Cloudflare gerçek IP ayarı ve
+  kurulum: `docs/CLOUDFLARE_VE_ROBOT_DOGRULAMA.md`, `deploy/cloudflare-real-ip.conf`.
+
+**Paneller**
+- Hastane formu: Lisans (başlangıç/bitiş, "+1 ay … +1 yıl / Süresiz"), Kullanım hakları (iki "Sınırsız"
+  anahtarı), Ses kayıtları. Hastane listesinde lisans aralığı ve "… başlar" rozeti.
+- Şifre penceresi: şifre ●●●● gizli; göz ile gösterilir, yanındaki düğme yalnız şifreyi kopyalar.
+- "Beni hatırla" aç/kapa anahtarı (doktor girişi; hastane yöneticisi girişine de eklendi, 30 gün).
+- Kartın/satırın tamamı tıklanır: doktor panelinde kayıt satırı, yönetici panelinde kayıt satırı,
+  hastane panelinde doktor verimlilik kartı (o doktorun görüşmelerini süzer).
+- Yeni ses oynatıcı (`report_view.js createAudioPlayer`, üç panelde ortak): oynat/duraklat, 10 sn
+  geri/ileri, sürüklenebilir zaman çubuğu ve üzerine gelince zaman, hız 0,75×–2× (hatırlanır), ses;
+  klavye boşluk/J/K/L/oklar; aynı anda tek kayıt çalar; panel yenilense de çalmaya devam eder.
+
+**Eklenti**
+- COMED'e girince şifresiz bağlanır (chrome.identity, `identity` izni), COMED'den çıkınca çıkar
+  (yalnız o sekmede oturum açık görüldüyse; kayıt sürüyorsa kayıt bitince). Şifreli giriş katlanmış formda.
+- Yan panelde kayıt **Duraklat / Devam et** (duraklatılan süre saate ve kayda girmez).
+- COMED balonu küçült (–) / gizle (×: bu sekmede ya da her yerde); `content_ui.js`.
+- **Gölge fare:** aktarım bitip kart yenilenince yazılan bölümleri sırayla gösterir, "Kaydet ve İmzala"nın
+  üstünde bekler; hiçbir şeye tıklamaz (pointer-events yok), doktor dokununca durur.
+- Claude eklentisi düzeninde **Ayarlar** sayfası (`settings.html`): giriş/çıkış, balon, gölge fare,
+  mikrofon, yan paneli sola alma notu (Chrome Görünüm ayarı), sorun kaydı, hakkında.
+- Test: `tests/test_v43_istekler.py`.
+
 ## v4.2.0 düzeltmesi 5 — 24 Kasım 2026 · Kritik: eklenti başka doktorun COMED oturumunda çalışıyordu
 
 - **Olay:** Eklentiye önce Gürkan Bey girildi, sonra COMED'e Enes Aydın girdi. Eklenti COMED'de açık

@@ -2,7 +2,7 @@ importScripts("config.js");
 
 const DEFAULT_API = ONENOTES_API;
 const COMED_SITES_KEY = "comedSites";
-const SITE_SCRIPT_IDS = ["onenotes-page-trace", "onenotes-content"];
+const SITE_SCRIPT_IDS = ["onenotes-page-trace", "onenotes-content", "onenotes-content-ui"];
 const SITES_ALARM = "onenotes-sites";
 let comedSites = [];
 const sitesReady = chrome.storage.local.get(COMED_SITES_KEY)
@@ -78,6 +78,8 @@ async function registerSiteScripts() {
       {id: SITE_SCRIPT_IDS[0], matches, js: ["page_trace.js"], runAt: "document_start",
         world: "MAIN", persistAcrossSessions: true},
       {id: SITE_SCRIPT_IDS[1], matches, js: ["content.js"], runAt: "document_idle",
+        persistAcrossSessions: true},
+      {id: SITE_SCRIPT_IDS[2], matches, js: ["content_ui.js"], runAt: "document_idle",
         persistAcrossSessions: true},
     ]);
   } catch (error) {
@@ -255,6 +257,139 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   await sessionRemove(PENDING_COMED_KEY);
 });
 
+const AUTO_LOGIN_KEY = "autoLoginState";
+const SILENT_RETRY_MS = 60 * 1000;          // sessiz deneme en çok dakikada bir
+const SILENT_AFTER_NO_SESSION_MS = 3 * 60 * 1000;
+const SILENT_AFTER_ACCOUNT_MS = 30 * 60 * 1000;   // hesap yok / kurum açılmamış
+let autoLoginRunning = null;
+
+function b64url(bytes) {
+  let text = "";
+  for (const byte of new Uint8Array(bytes)) text += String.fromCharCode(byte);
+  return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function pkcePair() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  return {verifier, challenge};
+}
+
+function looksLikeComed(value) {
+  const url = parsedUrl(value);
+  if (!url || url.protocol !== "https:") return false;
+  return Boolean(comedSiteFor(value)) || url.hostname.endsWith(".comed.mlpcare.com");
+}
+
+async function comedLoginHint() {
+  try {
+    const value = await chrome.storage.local.get(["comedSessionUsers"]);
+    const users = Object.values(value.comedSessionUsers || {});
+    users.sort((a, b) => (b?.at || 0) - (a?.at || 0));
+    return String(users.find((user) => user?.email)?.email || "");
+  } catch (_) {
+    return "";
+  }
+}
+
+async function storeLogin(payload, fallbackName = "") {
+  const user = payload.user || {};
+  if (user.role !== "doctor" || !payload.access_token) throw new Error("Eklentiye doktor hesabıyla giriş yapın");
+  await chrome.storage.local.set({
+    apiBase: DEFAULT_API,
+    username: user.username || fallbackName,
+    displayName: user.display_name || user.username || fallbackName,
+    hospitalName: user.hospital?.name || "",
+    comedWebBase: user.hospital?.comed_web_base || "",
+    token: payload.access_token,
+  });
+}
+
+async function autoLogin({interactive = false, reason = ""} = {}) {
+  if (autoLoginRunning) return autoLoginRunning;
+  autoLoginRunning = (async () => {
+    const {token, autoLogin: enabled} = await chrome.storage.local.get(["token", "autoLogin"]);
+    if (token) return {ok: true, already: true};
+    if (!interactive && enabled === false) return {ok: false, code: "disabled", error: "", throttled: true};
+    const state = (await sessionGet(AUTO_LOGIN_KEY)) || {};
+    if (!interactive && state.until && Date.now() < state.until) {
+      return {ok: false, error: state.error || "", code: state.code || "", throttled: true};
+    }
+    if (!chrome.identity?.launchWebAuthFlow) return {ok: false, error: "Chrome kimlik penceresi yok", code: "unsupported"};
+    const {verifier, challenge} = await pkcePair();
+    const redirect = chrome.identity.getRedirectURL("onenotes");
+    const hint = await comedLoginHint();
+    const query = new URLSearchParams({next: "/extension", ext_redirect: redirect, app_challenge: challenge});
+    if (!interactive) query.set("silent", "1");
+    if (hint) query.set("hint", hint);
+    const markFailure = async (code, error) => {
+      const wait = code === "account" ? SILENT_AFTER_ACCOUNT_MS
+        : ["interaction_required", "login_required", "account_selection_required"].includes(code)
+          ? SILENT_AFTER_NO_SESSION_MS : SILENT_RETRY_MS;
+      await sessionSet(AUTO_LOGIN_KEY, {until: Date.now() + wait, code, error});
+      devLog(`otomatik giriş olmadı (${reason || "?"}): ${code} ${error}`);
+      return {ok: false, code, error};
+    };
+    let responseUrl = "";
+    try {
+      responseUrl = await chrome.identity.launchWebAuthFlow({
+        url: `${DEFAULT_API.replace(/\/$/, "")}/auth/microsoft/start?${query}`,
+        interactive,
+        abortOnLoadForNonInteractive: false,
+        timeoutMsForNonInteractive: 20000,
+      });
+    } catch (error) {
+      return markFailure(interactive ? "cancelled" : "interaction_required",
+        interactive ? "Giriş penceresi kapatıldı." : String(error?.message || error));
+    }
+    const back = parsedUrl(responseUrl);
+    const params = back ? back.searchParams : new URLSearchParams();
+    if (!params.get("code")) {
+      return markFailure(params.get("error") || "login_failed",
+        params.get("message") || "Microsoft girişi tamamlanamadı.");
+    }
+    const response = await fetch(`${DEFAULT_API.replace(/\/$/, "")}/api/v1/mobile/auth/sso/extension`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", Accept: "application/json"},
+      body: JSON.stringify({code: params.get("code"), verifier}),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return markFailure("exchange", payload.detail || `HTTP ${response.status}`);
+    await storeLogin(payload);
+    await sessionRemove(AUTO_LOGIN_KEY);
+    devLog(`otomatik giriş tamam (${reason || "?"}): ${payload.user?.username}`);
+    return {ok: true};
+  })().catch((error) => ({ok: false, code: "error", error: String(error?.message || error)}))
+    .finally(() => { autoLoginRunning = null; });
+  return autoLoginRunning;
+}
+
+async function comedLoggedOut(host) {
+  const {logoutWithComed} = await chrome.storage.local.get(["logoutWithComed"]);
+  if (logoutWithComed === false) return {ok: true, skipped: "setting"};
+  const recording = await sessionGet("recordingActive");
+  if (recording) {
+    await sessionSet("pendingComedLogout", {host, at: Date.now()});
+    return {ok: true, deferred: true};
+  }
+  await logoutExtension(`COMED çıkışı (${host})`);
+  return {ok: true};
+}
+
+async function logoutExtension(why) {
+  await chrome.storage.local.remove(["token", "displayName", "hospitalName", "comedWebBase"]);
+  await sessionSet(AUTO_LOGIN_KEY, {until: Date.now() + 15000, code: "logout", error: ""});
+  devLog(`eklenti çıkışı: ${why}`);
+}
+
+chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
+  if (changeInfo.status !== "complete" || !looksLikeComed(tab.url)) return;
+  const url = parsedUrl(tab.url);
+  if (/\/(auth|login)\/?$/i.test(url.pathname)) return;
+  const {token} = await chrome.storage.local.get(["token"]);
+  if (!token) autoLogin({reason: "COMED sekmesi"});
+});
+
 async function comedSessionUser(host) {
   try {
     const value = await chrome.storage.local.get(["comedSessionUsers"]);
@@ -365,6 +500,9 @@ async function ensureComedScripts() {
       await withTimeout(chrome.scripting.executeScript({
         target: {tabId: tab.id}, files: ["content.js"], injectImmediately: true,
       }), 8000, "content enjeksiyonu");
+      await withTimeout(chrome.scripting.executeScript({
+        target: {tabId: tab.id}, files: ["content_ui.js"], injectImmediately: true,
+      }), 8000, "görünüm enjeksiyonu");
       devLog(`COMED sekmesine betikler enjekte edildi (sekme ${tab.id})`);
     } catch (error) {
       devLog(`COMED sekmesine enjekte edilemedi (sekme ${tab.id}): ${error?.message || error}`);
@@ -385,6 +523,11 @@ chrome.alarms?.onAlarm.addListener((alarm) => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.token?.newValue) refreshSites().then(ensureComedScripts);
+  if (area === "local" && changes.comedSessionUsers?.newValue) {
+    chrome.storage.local.get(["token"]).then(({token}) => {
+      if (!token) autoLogin({reason: "COMED oturumu"});
+    });
+  }
 });
 chrome.permissions?.onAdded.addListener(() => syncSiteScripts().then(ensureComedScripts));
 chrome.permissions?.onRemoved.addListener(() => syncSiteScripts());
@@ -416,6 +559,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       hospitalName: String(message.hospitalName || ""),
       comedWebBase: String(message.comedWebBase || ""),
     }).then(() => sendResponse({ok: true}));
+    return true;
+  }
+  if (message?.type === "onenotes-auto-login") {
+    autoLogin({interactive: Boolean(message.interactive), reason: message.reason || "panel"})
+      .then((result) => sendResponse(result));
+    return true;
+  }
+  if (message?.type === "onenotes-comed-logout") {
+    const host = parsedUrl(_sender?.tab?.url || "")?.hostname || "";
+    comedLoggedOut(host).then((result) => sendResponse(result));
+    return true;
+  }
+  if (message?.type === "onenotes-logout") {
+    logoutExtension(message.reason || "doktor").then(() => sendResponse({ok: true}));
+    return true;
+  }
+  if (message?.type === "onenotes-open-settings") {
+    chrome.runtime.openOptionsPage().then(() => sendResponse({ok: true}), () => sendResponse({ok: false}));
     return true;
   }
   if (message?.type === "onenotes-sites-refresh") {

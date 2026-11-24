@@ -29,6 +29,12 @@ if (fDoctor) fDoctor.addEventListener("change", süz);
 /* ---------- satır butonları ---------- */
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-act]");
+  // Satırın tamamı tıklanır: düğme dışındaki her yer raporları açar/kapatır.
+  const row = e.target.closest("#rec-list .rec-row");
+  if (!btn && row && !e.target.closest("a, input, select, textarea")) {
+    toggleDetail(row.closest(".rec-item").dataset.id);
+    return;
+  }
   if (!btn) return;
   const id = btn.dataset.id;
   const act = btn.dataset.act;
@@ -88,7 +94,7 @@ function drawDetail(id, sekme) {
 
   const audio = k.ses_var ? `<div class="det-audio">
       <span class="da-lbl"><i class="bi bi-volume-up"></i> Görüşme ses kaydı</span>
-      <audio controls preload="metadata" src="/admin/ses/${k.id}"></audio>
+      <div class="np-slot" data-src="/admin/ses/${k.id}"></div>
     </div>` : "";
 
   const tabs = [["doktor", "AI epikriz", "file-medical"], ["comed", "COMED taslağı", "send-check"],
@@ -116,8 +122,8 @@ function drawDetail(id, sekme) {
      </div>` : ""}
     <div class="det-body">${bodyHTML(k, sekme)}</div>`;
 
-  const audioEl = det.querySelector("audio");
-  if (audioEl) prepareAudioTimeline(audioEl);
+  const audioSlot = det.querySelector(".np-slot");
+  if (audioSlot) audioSlot.replaceWith(createAudioPlayer(audioSlot.dataset.src));
   det.querySelectorAll(".det-tab").forEach(b => b.onclick = () => drawDetail(b.dataset.rid, b.dataset.tab));
   const pdfBtn = det.querySelector("[data-pdf]");
   if (pdfBtn) pdfBtn.onclick = () => indirPdf(pdfBtn);

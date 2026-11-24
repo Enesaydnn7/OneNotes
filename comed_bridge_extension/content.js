@@ -112,18 +112,67 @@
   const PHYSICIAN_TASKS_RE = /\/api\/json\/medical\/task\/getPhysicianTasks\/?$/i;
   const COMED_AUTH_RE = /\/auth\/?$/i;
 
+  const VISITS_RE = /\/api\/json\/shared\/visit\/getVisits\/?$/i;
+  // Bu sekmede COMED'e girilmiş görüldü mü? (COMED oturumu sekmeye özel: yeni
+  // sekmenin giriş ekranı, başka sekmede açık oturumu kapatmış sayılmamalı.)
+  const COMED_SEEN_KEY = "onenotes-comed-user-seen";
+  // Sayfa yenilendiyse (ör. doğrudan hasta kartı) bu sekmenin doktoru bilinir.
+  let comedUserId = (() => {
+    try { return sessionStorage.getItem(COMED_SEEN_KEY) || ""; } catch (_) { return ""; }
+  })();
+  let identitySentFor = "";
+
   function noteComedUser(traced) {
     try {
-      if (!traced?.url || !PHYSICIAN_TASKS_RE.test(new URL(traced.url).pathname)) return;
-      const id = String(traced.request_body?.assignedTo ?? "").replace(/\D/g, "");
-      if (id) storeComedUser(id);
+      if (!traced?.url) return;
+      const path = new URL(traced.url).pathname;
+      if (PHYSICIAN_TASKS_RE.test(path)) {
+        const id = String(traced.request_body?.assignedTo ?? "").replace(/\D/g, "");
+        if (id) storeComedUser(id);
+        return;
+      }
+      // Hasta kartı açılırken COMED ziyaretin doktorunu adıyla getirir. Doktor
+      // oturumdaki personelse adı (ve e-postası) budur: OneNotes'taki ad
+      // COMED'den gelsin, Microsoft girişine de e-posta ipucu olsun.
+      if (VISITS_RE.test(path) && comedUserId) {
+        const rows = [].concat(traced.response_body?.data || []);
+        const doctor = rows.map((row) => row?.doctor).find((item) => String(item?.id ?? "") === comedUserId);
+        if (doctor) noteComedIdentity(doctor);
+      }
     } catch (_) {
       // COMED isteğinin biçimi değişirse numara okunmaz; sunucu köprüyü durdurur.
     }
   }
 
-  function storeComedUser(id) {
+  function noteComedIdentity(doctor) {
+    const name = String(doctor.fullName || [doctor.name, doctor.surname].filter(Boolean).join(" "))
+      .replace(/\s+/g, " ").trim().slice(0, 120);
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(doctor.email || "")) ? String(doctor.email).toLowerCase() : "";
+    if (!name && !email) return;
     try {
+      chrome.storage.local.get([COMED_USERS_KEY], (value) => {
+        if (chrome.runtime.lastError) return;
+        const users = {...(value?.[COMED_USERS_KEY] || {})};
+        const mine = users[location.hostname];
+        if (!mine || mine.id !== comedUserId || (mine.name === name && mine.email === email)) return;
+        users[location.hostname] = {...mine, name, email};
+        chrome.storage.local.set({[COMED_USERS_KEY]: users});
+      });
+    } catch (_) {
+      return;
+    }
+    // Sunucu adı yalnız bu COMED oturumunun doktoruna bağlı hesaba yazar.
+    const key = `${comedUserId}|${name}`;
+    if (!name || identitySentFor === key) return;
+    identitySentFor = key;
+    request("/api/v1/mobile/comed/bridge/identity", {method: "POST", body: JSON.stringify({name})})
+      .catch(() => { identitySentFor = ""; });
+  }
+
+  function storeComedUser(id) {
+    comedUserId = id;
+    try {
+      if (id) sessionStorage.setItem(COMED_SEEN_KEY, id);
       chrome.storage.local.get([COMED_USERS_KEY], (value) => {
         if (chrome.runtime.lastError) return;
         const users = {...(value?.[COMED_USERS_KEY] || {})};
@@ -136,6 +185,22 @@
       });
     } catch (_) {
       // Eklenti yenilendiyse bu kopya sahipsizdir.
+    }
+  }
+
+  /* COMED giriş ekranı. Bu sekmede daha önce oturum açık görüldüyse doktor
+     COMED'den çıktı: eklenti de çıkar (yan panelde kayıt sürüyorsa kayıt
+     bitince). Yeni açılmış bir sekmenin giriş ekranı çıkış sayılmaz. */
+  function comedAuthScreen() {
+    storeComedUser("");
+    let seen = "";
+    try { seen = sessionStorage.getItem(COMED_SEEN_KEY) || ""; } catch (_) { seen = ""; }
+    if (!seen) return;
+    try { sessionStorage.removeItem(COMED_SEEN_KEY); } catch (_) { /* yoksay */ }
+    try {
+      chrome.runtime.sendMessage({type: "onenotes-comed-logout"}, () => void chrome.runtime.lastError);
+    } catch (_) {
+      // Arka plan yoksa sessiz geç.
     }
   }
 
@@ -229,7 +294,22 @@
       #onenotes-comed-bridge [data-onenotes-log-summary]{padding:11px 15px;background:linear-gradient(135deg,#2b2b29,#0d0d0d);color:#fff}
       #onenotes-comed-bridge [data-onenotes-log-list]{flex:1 1 auto;min-height:0;overflow:auto;padding:5px 11px;overscroll-behavior:contain}
       @media(max-width:620px){#onenotes-comed-bridge [data-onenotes-log-panel]{right:66px;width:calc(100vw - 96px)}}
-    </style><div data-onenotes-log-shell><section data-onenotes-log-panel aria-hidden="true"><div data-onenotes-log-header><span><strong style="display:block;font-size:13px">İşlem günlüğü</strong><small data-onenotes-log-panel-count style="color:#5c5c57;font-weight:600"></small></span><button data-onenotes-log-close type="button" aria-label="İşlem günlüğünü aşağı indir" title="Aşağı indir"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div data-onenotes-log-summary><strong data-onenotes-log-title>OneNotes hazır</strong><small data-onenotes-log-context style="display:block;margin-top:3px;opacity:.82;font-weight:500;overflow-wrap:anywhere"></small></div><div data-onenotes-log-list></div></section><button data-onenotes-log-orb type="button" data-live="0" aria-expanded="false" aria-label="OneNotes işlem günlüğünü aç"><span data-onenotes-log-mark aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg></span><span data-onenotes-log-label aria-live="polite"><b data-onenotes-caption-text>OneNotes</b><i data-onenotes-caption-sub>İşlem günlüğü</i></span></button><span data-onenotes-log-count>0</span></div>`;
+      #onenotes-comed-bridge [data-onenotes-ctl]{position:absolute;right:4px;bottom:100%;padding-bottom:7px;display:flex;gap:6px;opacity:0;transform:translateY(4px);transition:opacity .15s ease,transform .15s ease;pointer-events:none}
+      #onenotes-comed-bridge [data-onenotes-log-shell]:hover [data-onenotes-ctl],#onenotes-comed-bridge [data-onenotes-ctl]:focus-within,#onenotes-comed-bridge[data-menu="1"] [data-onenotes-ctl]{opacity:1;transform:none;pointer-events:auto}
+      #onenotes-comed-bridge [data-onenotes-ctl] button{width:24px;height:24px;padding:0;border-radius:50%;border:1px solid #e3e3df;background:#fff;color:#0d0d0d;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 10px #0d0d0d26;transition:background .15s,color .15s}
+      #onenotes-comed-bridge [data-onenotes-ctl] button:hover{background:#0d0d0d;color:#fff}
+      #onenotes-comed-bridge [data-onenotes-hide-menu]{position:absolute;right:0;bottom:calc(100% + 36px);width:236px;background:#fff;color:#0d0d0d;border:1px solid #e6e6e2;border-radius:14px;box-shadow:0 18px 44px #0d0d0d33;padding:6px;display:none;font:500 13px system-ui;pointer-events:auto}
+      #onenotes-comed-bridge[data-menu="1"] [data-onenotes-hide-menu]{display:block}
+      #onenotes-comed-bridge [data-onenotes-hide-menu] button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:9px;padding:9px 10px;font:600 13px system-ui;color:#0d0d0d;cursor:pointer}
+      #onenotes-comed-bridge [data-onenotes-hide-menu] button:hover{background:#f2f2ef}
+      #onenotes-comed-bridge [data-onenotes-hide-menu] small{display:block;padding:6px 10px 4px;color:#6b6b66;font:500 11.5px system-ui;line-height:1.35}
+      #onenotes-comed-bridge[data-mode="mini"]{right:0 !important}
+      #onenotes-comed-bridge[data-mode="mini"] [data-onenotes-log-orb]{width:34px !important;max-width:34px !important;height:44px;border-radius:22px 0 0 22px}
+      #onenotes-comed-bridge[data-mode="mini"] [data-onenotes-log-mark]{width:34px;min-width:34px;height:44px}
+      #onenotes-comed-bridge[data-mode="mini"] [data-onenotes-log-mark] svg{width:22px;height:22px}
+      #onenotes-comed-bridge[data-mode="mini"] [data-onenotes-log-label],#onenotes-comed-bridge[data-mode="mini"] [data-onenotes-log-count],#onenotes-comed-bridge[data-mode="mini"] [data-onenotes-min]{display:none}
+      #onenotes-comed-bridge[data-mode="hidden"]{display:none !important}
+    </style><div data-onenotes-log-shell><section data-onenotes-log-panel aria-hidden="true"><div data-onenotes-log-header><span><strong style="display:block;font-size:13px">İşlem günlüğü</strong><small data-onenotes-log-panel-count style="color:#5c5c57;font-weight:600"></small></span><button data-onenotes-log-close type="button" aria-label="İşlem günlüğünü aşağı indir" title="Aşağı indir"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div data-onenotes-log-summary><strong data-onenotes-log-title>OneNotes hazır</strong><small data-onenotes-log-context style="display:block;margin-top:3px;opacity:.82;font-weight:500;overflow-wrap:anywhere"></small></div><div data-onenotes-log-list></div></section><button data-onenotes-log-orb type="button" data-live="0" aria-expanded="false" aria-label="OneNotes işlem günlüğünü aç"><span data-onenotes-log-mark aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg></span><span data-onenotes-log-label aria-live="polite"><b data-onenotes-caption-text>OneNotes</b><i data-onenotes-caption-sub>İşlem günlüğü</i></span></button><span data-onenotes-log-count>0</span><div data-onenotes-ctl><button data-onenotes-min type="button" title="Küçült" aria-label="Balonu küçült"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M6 12h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button data-onenotes-hide type="button" title="Gizle" aria-label="Balonu gizle"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div data-onenotes-hide-menu role="menu"><button data-onenotes-hide-tab type="button" role="menuitem">Bu sekmede gizle</button><button data-onenotes-hide-all type="button" role="menuitem">Her yerde gizle</button><button data-onenotes-hide-cancel type="button" role="menuitem" style="color:#6b6b66">Vazgeç</button><small>Geri açmak için: eklenti simgesi › ayarlar (⚙) › Balon.</small></div></div>`;
     const shell = box.querySelector("[data-onenotes-log-shell]");
     const orb = box.querySelector("[data-onenotes-log-orb]");
     const panel = box.querySelector("[data-onenotes-log-panel]");
@@ -270,7 +350,10 @@
     orb.addEventListener("pointerup", finishDrag);
     orb.addEventListener("pointercancel", finishDrag);
     orb.addEventListener("click", () => {
-      if (!suppressClick) setOpen(orb.getAttribute("aria-expanded") !== "true");
+      if (suppressClick) return;
+      // Küçültülmüş balona tıklamak onu yeniden açar (content_ui.js).
+      if (box.dataset.mode === "mini") return;
+      setOpen(orb.getAttribute("aria-expanded") !== "true");
     });
     box.querySelector("[data-onenotes-log-close]").addEventListener("click", () => setOpen(false));
     document.body.appendChild(box);
@@ -842,7 +925,7 @@
             activeTransferId = transfer.id;
           }
           bridgeStatus(finalText, finalState);
-          scheduleCardRefresh(transfer, finalText, finalState);
+          scheduleCardRefresh(transfer, finalText, finalState, step.report);
           return;
         }
         bridgeStatus(`${step.message || "COMED'e aktarılıyor"} · ${round}. adım`);
@@ -900,13 +983,17 @@
   const CARD_REFRESH_NOTE_KEY = "onenotes_card_refresh_note_v1";
   const CARD_REFRESH_DELAY_MS = 1800;
 
-  function scheduleCardRefresh(transfer, finalText, finalState) {
+  function scheduleCardRefresh(transfer, finalText, finalState, report = null) {
     const match = location.pathname.match(CARD_RE);
     if (!match || String(match[1]) !== String(transfer.visit_id || "")) return;
     bridgeStatus("Kart yenileniyor; aktarılanlar ekranda görünecek", "ok");
     renderBridgeStatus(finalText, finalState);
+    // Gölge fare yenilemeden sonra yazılan bölümleri sırayla gösterir.
+    const sections = [...new Set((report?.items || [])
+      .filter((item) => ["eklendi", "oluşturuldu", "güncellendi"].includes(item.status))
+      .map((item) => item.section))];
     sessionStorage.setItem(CARD_REFRESH_NOTE_KEY, JSON.stringify({
-      text: finalText, state: finalState, at: Date.now(),
+      text: finalText, state: finalState, at: Date.now(), sections,
     }));
     setTimeout(() => {
       sessionStorage.setItem(SUPPRESS_RELOAD_PROMPT_KEY, String(Date.now()));
@@ -921,7 +1008,15 @@
     if (!note || Date.now() - Number(note.at || 0) > 60000) return false;
     bridgeStatus("Kart yenilendi · COMED'deki son hâl ekranda", "ok");
     renderBridgeStatus(note.text, note.state);
+    // Gölge fare (content_ui.js): yazılan bölümleri gösterir, "Kaydet ve İmzala"da bekler.
+    if (note.state !== "bad") runGhostTour(note.sections || []);
     return true;
+  }
+
+
+  function runGhostTour(sections, tries = 0) {
+    if (typeof globalThis.__onenotesGhostTour === "function") globalThis.__onenotesGhostTour(sections);
+    else if (tries < 25) setTimeout(() => runGhostTour(sections, tries + 1), 200);
   }
 
   /* Doktor aktarılanları COMED'de silip kaydettiyse panel bunu görsün: kart
@@ -1194,7 +1289,7 @@
     // olmadığına karar verir (bkz. background.js ensureComedScripts).
     document.documentElement.setAttribute(HEARTBEAT_ATTR, String(Date.now()));
     // COMED giriş ekranı: oturum kapandı, eski doktorun numarası kullanılmasın.
-    if (COMED_AUTH_RE.test(location.pathname)) storeComedUser("");
+    if (COMED_AUTH_RE.test(location.pathname)) comedAuthScreen();
     ensureBridgeVisible();
     try {
       chrome.runtime.sendMessage({type: "onenotes-dev-tick"}, () => void chrome.runtime.lastError);
@@ -1238,10 +1333,10 @@
         if (!orb || orb.dataset.live === "1") return;
         const linked = Boolean(saved?.token);
         orb.querySelector("[data-onenotes-caption-text]").textContent =
-          linked ? "OneNotes bağlı" : "OneNotes'a giriş yapın";
+          linked ? "OneNotes bağlı" : "OneNotes bağlanıyor";
         orb.querySelector("[data-onenotes-caption-sub]").textContent = linked
           ? `${saved.displayName || saved.username || "Doktor"} · iş listesi eşitleniyor`
-          : "Eklenti simgesinden kullanıcı adı ve şifrenizle girin";
+          : "COMED oturumunuzla eşleşince kendiliğinden bağlanır; olmazsa eklenti simgesine basın";
         orb.style.background = linked
           ? "linear-gradient(135deg,#2b2b29,#0d0d0d)"
           : "linear-gradient(135deg,#d2514a,#a62b26)";

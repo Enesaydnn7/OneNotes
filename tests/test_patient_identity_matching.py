@@ -195,7 +195,9 @@ class ApiIdentityCollectionTests(unittest.TestCase):
             with self.subTest(kalinti=kalinti):
                 self.assertNotIn(kalinti, self.content)
                 self.assertNotIn(kalinti, self.background)
-        self.assertNotIn("active: false", self.background)
+        # Arka planda görünmez sekme açılmaz ({active: false}); "NonInteractive: false"
+        # (chrome.identity sessiz giriş) bu değildir.
+        self.assertNotRegex(self.background, r"active: false")
 
     def test_identity_is_sent_to_the_server_once_per_visit(self):
         self.assertIn('"/api/v1/mobile/comed/worklist/sync"', self.content)

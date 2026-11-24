@@ -1688,6 +1688,34 @@ def _init_tenancy(c):
                                         "extension_seen_at": "TEXT NOT NULL DEFAULT ''"})
     # v4.2.1: görüşme, kaydedildiği hastanede kalır (doktor taşınsa da).
     _add_columns(c, "kayitlar", {"hospital_id": "INTEGER"})
+    # Lisans başlangıcı; doktor koltuğu ve aylık görüşme hakkı için ayrı
+    # "Sınırsız" kutucukları ("0 = sınırsız" kuralının yerine); ses kayıtları:
+    # saklansın mı, hastane yöneticisi dinleyebilir mi (Yönetim Merkezi'nde biz).
+    _add_columns(c, "hospitals", {
+        "license_from": "TEXT",
+        "seat_unlimited": "INTEGER NOT NULL DEFAULT 0",
+        "quota_unlimited": "INTEGER NOT NULL DEFAULT 0",
+        "audio_store": "INTEGER NOT NULL DEFAULT 1",
+        "audio_manager": "INTEGER NOT NULL DEFAULT 1",
+    })
+    # Doktorun kendi ses kayıtlarını dinleyebilmesi (hastane yöneticisi açıp
+    # kapatır) ve görünen adın kaynağı: "email" (yalnız e-postayla açıldı, ad
+    # henüz yok), "microsoft", "comed" ya da "" (elle girildi; kendiliğinden değişmez).
+    _add_columns(c, "doctor_accounts", {"audio_access": "INTEGER NOT NULL DEFAULT 1",
+                                        "name_source": "TEXT NOT NULL DEFAULT ''"})
+    c.execute("CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY, at TEXT NOT NULL)")
+    if _migration_once(c, "unlimited_flags_v1"):
+        # O güne kadar 0 yazılmış sınır "sınırsız" demekti; kutucuğa taşınır.
+        c.execute("UPDATE hospitals SET seat_unlimited=1 WHERE seat_limit<=0")
+        c.execute("UPDATE hospitals SET quota_unlimited=1 WHERE monthly_quota<=0")
+
+
+def _migration_once(c, name: str) -> bool:
+    """Tek seferlik veri dönüşümü: ilk çağrıda True (ve işaretlenir), sonra hep False."""
+    if c.execute("SELECT 1 FROM app_migrations WHERE name=?", (name,)).fetchone():
+        return False
+    c.execute("INSERT INTO app_migrations (name, at) VALUES (?, ?)", (name, _now()))
+    return True
 
 
 def _add_columns(c, table: str, columns: dict[str, str]) -> None:
@@ -1717,8 +1745,9 @@ def tenancy_seed(accounts: dict[str, dict], password_hasher) -> int:
             hospital_id = row["id"] if row else _insert_id(
                 c,
                 """INSERT INTO hospitals (name, comed_web_base, comed_api_base,
-                       seat_limit, monthly_quota, active, notes, created_at)
-                   VALUES (?, ?, ?, 0, 0, 1, ?, ?)""",
+                       seat_limit, monthly_quota, seat_unlimited, quota_unlimited,
+                       active, notes, created_at)
+                   VALUES (?, ?, ?, 0, 0, 1, 1, 1, ?, ?)""",
                 ("Göztepe (COMED test)",
                  os.getenv("COMED_WEB_BASE_URL",
                            "https://goztepetest.comed.mlpcare.com/tr-tr/medical"),
@@ -1741,8 +1770,10 @@ def _hospital_dict(row) -> dict | None:
     if not row:
         return None
     item = dict(row)
-    item["active"] = bool(item.get("active"))
-    item["ldap_auto_join"] = bool(item.get("ldap_auto_join"))
+    for key in ("active", "ldap_auto_join", "seat_unlimited", "quota_unlimited"):
+        item[key] = bool(item.get(key))
+    for key in ("audio_store", "audio_manager"):
+        item[key] = item.get(key) is None or bool(item.get(key))
     return item
 
 
@@ -1786,15 +1817,23 @@ def hospital_get(hospital_id: int) -> dict | None:
 
 
 HOSPITAL_FIELDS = ("name", "comed_web_base", "comed_api_base", "seat_limit",
-                   "monthly_quota", "license_until", "active", "notes",
+                   "monthly_quota", "seat_unlimited", "quota_unlimited",
+                   "license_from", "license_until", "active", "notes",
                    "login_mode", "ldap_url", "ldap_user_format", "ldap_base_dn",
                    "ldap_group", "ldap_auto_join", "ldap_ca_pem",
-                   "sso_tenant_id", "sso_domain")
+                   "sso_tenant_id", "sso_domain", "audio_store", "audio_manager")
+_HOSPITAL_FLAGS = ("active", "ldap_auto_join", "seat_unlimited", "quota_unlimited",
+                   "audio_store", "audio_manager")
 
 
 def hospital_save(values: dict, hospital_id: int | None = None) -> int:
     fields = {key: values[key] for key in HOSPITAL_FIELDS if key in values}
-    for key in ("active", "ldap_auto_join"):
+    # Kutucuğu bilmeyen eski çağıranlar için: sınır verip kutucuk vermediyse
+    # 0 eskisi gibi "sınırsız" sayılır.
+    for limit, flag in (("seat_limit", "seat_unlimited"), ("monthly_quota", "quota_unlimited")):
+        if flag not in fields and (limit in fields or hospital_id is None):
+            fields[flag] = int(fields.get(limit) or 0) <= 0
+    for key in _HOSPITAL_FLAGS:
         if key in fields:
             fields[key] = 1 if fields[key] else 0
     with _lock, _conn() as c:
@@ -1819,8 +1858,10 @@ _ACCOUNT_SELECT = """
     SELECT a.id, a.username, a.display_name, a.hospital_id, a.password_hash,
            a.active, a.comed_user_id, a.comed_personnel_id, a.tokens_valid_after, a.created_at,
            a.last_login_at, a.last_login_client, a.pending, a.sso_subject,
+           a.audio_access, a.name_source,
            h.name AS hospital_name, h.active AS hospital_active,
-           h.license_until, h.monthly_quota, h.seat_limit,
+           h.license_from, h.license_until, h.monthly_quota, h.seat_limit,
+           h.quota_unlimited, h.seat_unlimited, h.audio_store, h.audio_manager,
            h.comed_web_base, h.comed_api_base, h.login_mode, h.sso_tenant_id
     FROM doctor_accounts a LEFT JOIN hospitals h ON h.id = a.hospital_id
 """
@@ -1833,6 +1874,13 @@ def _account_dict(row, with_hash: bool = False) -> dict | None:
     if not with_hash:
         item.pop("password_hash", None)
     item["active"] = bool(item.get("active"))
+    for key in ("quota_unlimited", "seat_unlimited"):
+        if key in item:
+            item[key] = bool(item.get(key))
+    # Hastanesi olmayan hesapta (ya da eski satırda) varsayılan: açık.
+    for key in ("audio_access", "audio_store", "audio_manager"):
+        if key in item:
+            item[key] = item.get(key) is None or bool(item.get(key))
     item["hospital_active"] = (item.get("hospital_id") is None
                                or bool(item.get("hospital_active")))
     if "pending" in item:
@@ -1980,26 +2028,26 @@ def doctor_account_list(hospital_id: int | None = None) -> list[dict]:
 
 def doctor_account_create(username: str, display_name: str, hospital_id: int | None,
                           password_hash: str, *, active: bool = True,
-                          pending: bool = False) -> int:
+                          pending: bool = False, name_source: str = "") -> int:
     with _lock, _conn() as c:
         return _insert_id(
             c,
             """INSERT INTO doctor_accounts (username, display_name, hospital_id,
-                   password_hash, active, pending, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                   password_hash, active, pending, name_source, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (username, display_name, hospital_id, password_hash,
-             1 if active else 0, 1 if pending else 0, _now()),
+             1 if active else 0, 1 if pending else 0, name_source, _now()),
         )
 
 
 _ACCOUNT_UPDATABLE = {"display_name", "hospital_id", "password_hash", "active",
                       "comed_user_id", "comed_personnel_id", "tokens_valid_after", "last_login_at",
-                      "last_login_client", "pending", "sso_subject"}
+                      "last_login_client", "pending", "sso_subject", "audio_access", "name_source"}
 
 
 def doctor_account_update(username: str, **values) -> bool:
     fields = {key: value for key, value in values.items() if key in _ACCOUNT_UPDATABLE}
-    for key in ("active", "pending"):
+    for key in ("active", "pending", "audio_access"):
         if key in fields:
             fields[key] = 1 if fields[key] else 0
     if not fields:
@@ -2077,8 +2125,8 @@ def doctor_username_taken(username: str) -> bool:
 _MANAGER_SELECT = """
     SELECT m.id, m.username, m.display_name, m.hospital_id, m.password_hash, m.active,
            m.tokens_valid_after, m.created_at, m.last_login_at,
-           h.name AS hospital_name, h.active AS hospital_active, h.license_until,
-           h.monthly_quota, h.seat_limit
+           h.name AS hospital_name, h.active AS hospital_active, h.license_from, h.license_until,
+           h.monthly_quota, h.seat_limit, h.quota_unlimited, h.seat_unlimited, h.audio_manager
     FROM hospital_managers m JOIN hospitals h ON h.id = m.hospital_id
 """
 

@@ -44,7 +44,10 @@ class BrowserStateRegressionTests(unittest.TestCase):
     def test_admin_repairs_infinite_webm_duration(self):
         admin_js = (ROOT / "static" / "admin.js").read_text(encoding="utf-8")
         report_js = (ROOT / "static" / "report_view.js").read_text(encoding="utf-8")
-        self.assertIn('preload="metadata"', admin_js)
+        # Oynatıcı ortak katmanda (report_view.js createAudioPlayer); admin onu kullanır.
+        self.assertIn('preload="metadata"', report_js)
+        self.assertIn("createAudioPlayer(", admin_js)
+        self.assertIn("prepareAudioTimeline(audio)", report_js)
         self.assertIn("audio.duration !== Infinity", report_js)
         self.assertIn("audio.currentTime = Number.MAX_SAFE_INTEGER", report_js)
 
@@ -87,7 +90,7 @@ class BrowserStateRegressionTests(unittest.TestCase):
         # Yönetim raporu doktora gösterilmez (12 Kasım 2026).
         self.assertNotIn('"yonetim"', js)
         self.assertIn("bodyHTML(k, sekme)", js)
-        self.assertIn("prepareAudioTimeline(slot)", js)
+        self.assertIn("createAudioPlayer(src)", js)
         self.assertIn("/doctor/audio/", js)
         self.assertIn("/doctor/pdf/", js)
         self.assertIn("comed-action-bar", js)
@@ -115,7 +118,8 @@ class BrowserStateRegressionTests(unittest.TestCase):
         # Chrome, DOM'dan CIKARILAN medya dugumunu durdurur. Bu yuzden dugum
         # remove() edilmez, gorunmez park kabina TASINIR ve geri takilir.
         self.assertIn("function audioPark(", js)
-        self.assertIn("park.appendChild(audio)", js)
+        # Oynatıcının tamamı (içindeki <audio> ile) park edilir.
+        self.assertIn("park.appendChild(player)", js)
         self.assertNotIn("audio.remove()", js)
         # Detay ve kayit listesi yeniden yazilmadan once park edilir.
         self.assertIn("parkLiveAudio(det)", js)

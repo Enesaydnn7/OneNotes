@@ -64,6 +64,7 @@
 
   function licenseBadge(h) {
     if (!h.active) return '<span class="c-badge off">Kapalı</span>';
+    if (h.license_from && h.license_from > state.today) return `<span class="c-badge warn">${trDate(h.license_from)} başlar</span>`;
     if (h.license_until && h.license_until < state.today) return '<span class="c-badge bad">Lisans bitti</span>';
     if (h.license_until) {
       const days = Math.round((new Date(h.license_until) - new Date(state.today)) / 86400000);
@@ -72,24 +73,40 @@
     return '<span class="c-badge ok">Açık</span>';
   }
 
-  function meter(used, limit) {
-    if (!limit) return `<div class="c-meter">${used} <span class="c-sub">/ sınırsız</span></div>`;
-    const pct = Math.min(100, Math.round((used / limit) * 100));
+  // "2026-11-24" -> "24.11.2026"
+  function trDate(value) {
+    return value ? String(value).slice(0, 10).split("-").reverse().join(".") : "";
+  }
+
+  function licenseRange(h) {
+    if (!h.license_from && !h.license_until) return '<span class="c-sub">süresiz</span>';
+    return `${esc(trDate(h.license_from) || "…")} – ${h.license_until ? esc(trDate(h.license_until)) : '<span class="c-sub">süresiz</span>'}`;
+  }
+
+  // limit: sayı; unlimited: "Sınırsız" kutucuğu ("0 = sınırsız" kuralı kalktı).
+  function meter(used, limit, unlimited) {
+    if (unlimited) return `<div class="c-meter">${used} <span class="c-sub">/ sınırsız</span></div>`;
+    const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 100;
     return `<div class="c-meter">${used} <span class="c-sub">/ ${limit}</span>
       <div class="c-meter-bar"><span class="${pct >= 100 ? "full" : ""}" style="width:${pct}%"></span></div></div>`;
   }
 
   // ------------------------------------------------------------ çizim
   function renderSummary(summary) {
-    const outOf = (used, limit) => (limit ? `${used} / ${limit}` : String(used));
+    const outOf = (used, limit, unlimited) => (unlimited ? String(used) : `${used} / ${limit || 0}`);
     if ($("#s-hospitals")) $("#s-hospitals").textContent = summary.hospitals;
-    $("#s-doctors").textContent = ADMIN ? summary.doctors : outOf(summary.doctors, summary.seat_limit);
+    $("#s-doctors").textContent = ADMIN ? summary.doctors
+      : outOf(summary.doctors, summary.seat_limit, summary.seat_unlimited);
     $("#s-analyses").textContent = ADMIN ? summary.month_analyses
-      : outOf(summary.month_analyses, summary.monthly_quota);
+      : outOf(summary.month_analyses, summary.monthly_quota, summary.quota_unlimited);
     $("#s-transfers").textContent = summary.month_transfers;
-    if ($("#s-license")) $("#s-license").textContent = summary.license_until || "süresiz";
+    if ($("#s-license")) {
+      $("#s-license").textContent = summary.license_until
+        ? `${summary.license_from ? `${trDate(summary.license_from)} – ` : ""}${trDate(summary.license_until)}`
+        : "süresiz";
+    }
     if ($("#d-seats")) {
-      const left = summary.seat_limit ? Math.max(0, summary.seat_limit - summary.doctors) : null;
+      const left = summary.seat_unlimited ? null : Math.max(0, (summary.seat_limit || 0) - summary.doctors);
       $("#d-seats").textContent = left === null
         ? "Doktor hesaplarınızı buradan açın; giriş bilgilerini doktorlarınıza siz iletin."
         : `${left} boş doktor koltuğunuz var. Ek koltuk, lisans ve görüşme hakkı için OneNotes ile görüşün.`;
@@ -111,10 +128,10 @@
       <tr class="${h.active ? "" : "off"}">
         <td><div class="c-name">${esc(h.name)}${h.login_mode === "ldap" ? ' <span class="c-badge ok">Kurumsal giriş (LDAP)</span>'
           : h.login_mode === "microsoft" ? ' <span class="c-badge ok">Kurum hesabı (Microsoft)</span>' : ""}</div><div class="c-sub">${esc(h.comed_web_base || "COMED adresi girilmedi")}</div></td>
-        <td>${meter(h.active_doctor_count, h.seat_limit)}</td>
-        <td>${meter(h.month_analyses, h.monthly_quota)}</td>
+        <td>${meter(h.active_doctor_count, h.seat_limit, h.seat_unlimited)}</td>
+        <td>${meter(h.month_analyses, h.monthly_quota, h.quota_unlimited)}</td>
         <td>${h.month_transfers}</td>
-        <td>${h.license_until ? esc(h.license_until) : '<span class="c-sub">süresiz</span>'}</td>
+        <td class="c-nowrap">${licenseRange(h)}</td>
         <td>${licenseBadge(h)}</td>
         <td><div class="c-row-act">
           <button class="mini-btn" data-act="h-edit" data-id="${h.id}"><i class="bi bi-pencil"></i> Düzenle</button>
@@ -141,19 +158,28 @@
           ${ldap ? "" : `<button class="mini-btn" data-act="d-reset" data-user="${esc(d.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>`}
           ${ADMIN && (d.comed_user_id || d.comed_personnel_id) ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
           <button class="mini-btn ${d.active ? "danger" : ""}" data-act="d-toggle" data-user="${esc(d.username)}">${d.active ? "Kapat" : "Aç"}</button>`;
+      // Ses izni: biz her zaman; hastane yöneticisi ancak bizden izni varsa değiştirir.
+      const canToggleAudio = ADMIN || state.hospitals[0]?.audio_manager;
+      const audio = `<label class="c-switch c-switch-sm" title="${d.audio_access ? "Doktor kendi görüşmelerinin sesini dinleyebilir" : "Doktor ses kayıtlarını dinleyemez"}">
+          <input type="checkbox" data-act="d-audio" data-user="${esc(d.username)}" ${d.audio_access ? "checked" : ""} ${canToggleAudio ? "" : "disabled"}>
+          <span class="c-switch-ui" aria-hidden="true"></span></label>`;
+      const namePending = d.name_source === "email"
+        ? '<div class="c-sub c-pending" title="Doktor COMED\'e ilk girdiğinde adı oradan alınır"><i class="bi bi-hourglass-split"></i> ad COMED\'den gelecek</div>'
+        : d.name_source === "comed" ? '<div class="c-sub" title="Ad COMED\'den alındı"><i class="bi bi-check2"></i> COMED\'deki ad</div>' : "";
       return `
       <tr class="${d.active ? "" : "off"}">
-        <td><div class="c-name">${esc(d.display_name)}</div></td>
+        <td><div class="c-name">${esc(d.display_name)}</div>${namePending}</td>
         <td><span class="c-mono">${esc(d.username)}</span>${ldap ? '<div class="c-sub">kurumsal giriş</div>' : ""}</td>
         <td class="col-hospital">${esc(d.hospital_name || "—")}</td>
         <td>${fmtDate(d.last_login_at)}${d.last_login_client ? `<div class="c-sub">${esc(d.last_login_client)}</div>` : ""}</td>
         <td>${d.month_analyses} görüşme<div class="c-sub">${d.month_transfers} aktarım</div></td>
         <td>${d.comed_personnel_id ? `<span class="c-mono" title="COMED'de oturum açan personel">#${esc(d.comed_personnel_id)}</span>` : d.comed_user_id ? `<span class="c-mono">#${esc(d.comed_user_id)}</span>` : '<span class="c-sub">ilk girişte öğrenilir</span>'}</td>
+        <td>${audio}</td>
         <td>${status}</td>
         <td><div class="c-row-act">${actions}
         </div></td>
       </tr>`;
-    }).join("") : '<tr><td colspan="8" class="c-empty">Bu filtrede doktor yok.</td></tr>';
+    }).join("") : '<tr><td colspan="9" class="c-empty">Bu filtrede doktor yok.</td></tr>';
   }
 
   function renderHospitalSelects() {
@@ -219,17 +245,61 @@
   }
 
   // ------------------------------------------------------------ şifre penceresi
+  /* Şifre ekranda ●●●● olarak durur (omuz üstünden okunmasın); göz düğmesi
+     gösterir, kopyala düğmesi YALNIZ şifreyi panoya alır. "Tümünü kopyala"
+     ve CSV eskisi gibi. */
+  const MASK = "●●●●●●●●●●";
+  const COPY_ICON = '<i class="bi bi-clipboard"></i>';
+
   function showCreds(items) {
     state.creds = items;
-    $("#cred-list").innerHTML = items.map((c) => `
+    const anyPassword = items.some((c) => c.password);
+    $("#cred-title").textContent = anyPassword ? "Giriş bilgileri" : "Hesap açıldı";
+    $("#cred-warn").classList.toggle("hidden", !anyPassword);
+    $("#cred-list").innerHTML = items.map((c, i) => `
       <div class="c-cred">
-        <div class="c-name">${esc(c.display_name || c.username)}${c.hospital ? ` <span class="c-sub">· ${esc(c.hospital)}</span>` : ""}</div>
-        <div>Kullanıcı adı: <code>${esc(c.username)}</code></div>
-        <div>${c.password ? `Şifre: <code>${esc(c.password)}</code>` : "Şifre: hastanedeki kendi şifresi (kurumsal giriş)"}</div>
+        <div class="c-name">${esc(c.display_name || c.username)}${c.hospital ? ` <span class="c-sub">· ${esc(c.hospital)}</span>` : ""}
+          ${c.name_pending ? '<span class="c-sub c-pending"><i class="bi bi-hourglass-split"></i> ad COMED\'den gelecek</span>' : ""}</div>
+        <div class="c-cred-row"><span class="c-cred-lbl">Kullanıcı adı</span><code>${esc(c.username)}</code>
+          <button type="button" class="c-icon-btn" data-copy="user" data-i="${i}" title="Kullanıcı adını kopyala" aria-label="Kullanıcı adını kopyala">${COPY_ICON}</button></div>
+        ${c.password ? `<div class="c-cred-row"><span class="c-cred-lbl">Şifre</span>
+          <code class="c-secret" data-secret="${i}">${MASK}</code>
+          <button type="button" class="c-icon-btn" data-reveal="${i}" title="Şifreyi göster" aria-label="Şifreyi göster" aria-pressed="false"><i class="bi bi-eye"></i></button>
+          <button type="button" class="c-icon-btn" data-copy="password" data-i="${i}" title="Yalnız şifreyi kopyala" aria-label="Şifreyi kopyala">${COPY_ICON}</button></div>`
+          : `<div class="c-cred-row"><span class="c-cred-lbl">Şifre</span><span class="c-sub">${c.login === "microsoft"
+            ? "Yok — doktor Microsoft kurum hesabıyla girer" : "Yok — doktor hastanedeki kendi şifresiyle girer (kurumsal giriş)"}</span></div>`}
       </div>`).join("");
     $("#cred-csv").classList.toggle("hidden", items.length < 2);
     $("#cred-modal").classList.remove("hidden");
   }
+
+  async function copyText(text, done) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(done);
+    } catch (_) {
+      toast("Kopyalanamadı; elle seçip kopyalayın", true);
+    }
+  }
+
+  $("#cred-list").addEventListener("click", (event) => {
+    const reveal = event.target.closest("[data-reveal]");
+    if (reveal) {
+      const cred = state.creds[Number(reveal.dataset.reveal)];
+      const code = $(`[data-secret="${reveal.dataset.reveal}"]`);
+      const show = reveal.getAttribute("aria-pressed") !== "true";
+      code.textContent = show ? cred.password : MASK;
+      reveal.setAttribute("aria-pressed", String(show));
+      reveal.title = show ? "Şifreyi gizle" : "Şifreyi göster";
+      reveal.innerHTML = `<i class="bi bi-eye${show ? "-slash" : ""}"></i>`;
+      return;
+    }
+    const copy = event.target.closest("[data-copy]");
+    if (!copy) return;
+    const cred = state.creds[Number(copy.dataset.i)];
+    if (copy.dataset.copy === "password") copyText(cred.password, "Şifre kopyalandı");
+    else copyText(cred.username, "Kullanıcı adı kopyalandı");
+  });
 
   function credText() {
     return state.creds.map((c) => `${c.display_name || ""}\t${c.username}\t${c.password || "kurumsal giriş"}`).join("\n");
@@ -309,7 +379,10 @@
 
   function doctorCard(d) {
     const s = d.scores || {};
-    return `<article class="perf-card">
+    // Kartın tamamı tıklanır: o doktorun görüşmeleri süzülür.
+    const picked = $("#r-doctor")?.value === d.username;
+    return `<article class="perf-card clickable${picked ? " picked" : ""}" data-doctor="${esc(d.username)}" tabindex="0"
+        role="button" aria-pressed="${picked}" title="${esc(d.doctor)} — görüşmelerini göster">
       <header class="perf-head">
         <span class="r-avatar">${esc(initials(d.doctor))}</span>
         <div class="perf-who"><div class="c-name">${esc(d.doctor)}</div><div class="c-sub">${esc(d.username)}</div></div>
@@ -400,7 +473,7 @@
     reports.tab = tab;
     const tabs = [["doktor", "AI epikriz", "file-medical"], ["yonetim", "Yönetici raporu", "shield-check"],
       ["hasta", "Hasta özeti", "person-heart"], ["transkript", "Görüşme metni", "chat-left-text"]];
-    const keepAudio = box.querySelector("audio");
+    const keepAudio = box.querySelector(".np-player");
     box.innerHTML = `
       ${k.ses_var ? '<div class="det-audio"><span class="da-lbl"><i class="bi bi-volume-up"></i> Görüşme ses kaydı</span><span class="r-audio"></span></div>' : ""}
       <div class="det-tabs">${tabs.map(([key, label, icon]) => `<button class="det-tab ${key === tab ? "active" : ""}"
@@ -408,21 +481,35 @@
       <div class="det-body">${bodyHTML(k, tab)}</div>`;
     const slot = box.querySelector(".r-audio");
     if (!slot) return;
-    if (keepAudio) {
-      slot.replaceWith(keepAudio);
-      return;
-    }
-    const audio = document.createElement("audio");
-    audio.controls = true;
-    audio.preload = "metadata";
-    audio.src = `${API}/records/${id}/audio`;
-    slot.replaceWith(audio);
-    prepareAudioTimeline(audio);
+    // Sekme değişince aynı oynatıcı (konumu ve hızıyla) yerinde kalır.
+    slot.replaceWith(keepAudio || createAudioPlayer(`${API}/records/${id}/audio`));
+  }
+
+  function pickDoctorCard(card) {
+    const select = $("#r-doctor");
+    select.value = select.value === card.dataset.doctor ? "" : card.dataset.doctor;
+    $("#r-doctors").innerHTML = reports.doctors.map(doctorCard).join("");
+    renderReports();
+    if (select.value) $("#r-body").scrollIntoView({behavior: "smooth", block: "start"});
   }
 
   if (!ADMIN && $("#pane-reports")) {
     $("#r-q").addEventListener("input", renderReports);
-    $("#r-doctor").addEventListener("change", renderReports);
+    $("#r-doctor").addEventListener("change", () => {
+      $("#r-doctors").innerHTML = reports.doctors.length ? reports.doctors.map(doctorCard).join("") : $("#r-doctors").innerHTML;
+      renderReports();
+    });
+    $("#r-doctors").addEventListener("click", (event) => {
+      const card = event.target.closest(".perf-card[data-doctor]");
+      if (card) pickDoctorCard(card);
+    });
+    $("#r-doctors").addEventListener("keydown", (event) => {
+      const card = event.target.closest(".perf-card[data-doctor]");
+      if (card && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        pickDoctorCard(card);
+      }
+    });
     $("#pane-reports").addEventListener("click", (event) => {
       const button = event.target.closest("button[data-act]");
       if (!button) return;
@@ -449,19 +536,69 @@
         "ldap_url", "ldap_user_format", "ldap_base_dn", "ldap_group", "ldap_ca_pem", "sso_domain"]) {
         hForm.elements[key].value = h[key] ?? "";
       }
+      hForm.elements.license_from.value = h.license_from || "";
       hForm.elements.license_until.value = h.license_until || "";
       hForm.elements.active.checked = Boolean(h.active);
       hForm.elements.login_mode.value = h.login_mode || "password";
       hForm.elements.ldap_auto_join.checked = Boolean(h.ldap_auto_join);
       hForm.elements.sso_auto_join.checked = Boolean(h.ldap_auto_join);
+      hForm.elements.seat_unlimited.checked = Boolean(h.seat_unlimited);
+      hForm.elements.quota_unlimited.checked = Boolean(h.quota_unlimited);
+      // Sınırsız hastanede kutuya anlamlı bir başlangıç sayısı kalsın.
+      if (h.seat_unlimited && !Number(h.seat_limit)) hForm.elements.seat_limit.value = 10;
+      if (h.quota_unlimited && !Number(h.monthly_quota)) hForm.elements.monthly_quota.value = 500;
+      hForm.elements.audio_store.checked = h.audio_store !== false;
+      hForm.elements.audio_manager.checked = h.audio_manager !== false;
+    } else {
+      // Yeni hastane: lisans bugün başlar, bir yıl sürer (değiştirilebilir).
+      hForm.elements.license_from.value = state.today;
+      hForm.elements.license_until.value = addMonths(state.today, 12);
     }
     $("#h-sso-link").value = (h && h.sso_consent_url) || "";
+    syncLimitFields();
     syncLdapFields();
     $("#h-ldap-result").textContent = "Önce kaydedin; deneme kimseyle giriş yapmaz, yalnız şifreli bağlantıyı ve sertifikayı sınar.";
     $("#h-ldap-result").className = "c-sub";
     hForm.classList.remove("hidden");
     hForm.elements.name.focus();
   }
+
+  // "2026-11-24" + 3 ay -> "2027-02-24" (ay sonu taşarsa ayın son günü).
+  function addMonths(iso, months) {
+    const [y, m, d] = String(iso || state.today).slice(0, 10).split("-").map(Number);
+    const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+    const out = new Date(Date.UTC(y, m - 1 + months, Math.min(d, last)));
+    return out.toISOString().slice(0, 10);
+  }
+
+  // "Sınırsız" işaretliyse sayı kutusu kapanır (değeri kaybolmaz).
+  function syncLimitFields() {
+    for (const [limit, flag] of [["seat_limit", "seat_unlimited"], ["monthly_quota", "quota_unlimited"]]) {
+      const input = hForm.elements[limit];
+      input.disabled = hForm.elements[flag].checked;
+      input.required = !input.disabled;
+      input.closest(".c-limit").classList.toggle("is-unlimited", input.disabled);
+    }
+  }
+  hForm.elements.seat_unlimited.addEventListener("change", syncLimitFields);
+  hForm.elements.quota_unlimited.addEventListener("change", syncLimitFields);
+
+  $("#h-extend").addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-months]");
+    if (!chip) return;
+    const months = Number(chip.dataset.months);
+    const until = hForm.elements.license_until;
+    if (!months) {
+      until.value = "";
+      return;
+    }
+    // Uzatma mevcut bitişten (geçmişteyse bugünden) yapılır.
+    const base = until.value && until.value >= state.today ? until.value
+      : (hForm.elements.license_from.value > state.today ? hForm.elements.license_from.value : state.today);
+    until.value = addMonths(base, months);
+    until.classList.add("c-flash");
+    setTimeout(() => until.classList.remove("c-flash"), 700);
+  });
 
   function syncLdapFields() {
     const mode = hForm.elements.login_mode.value;
@@ -504,7 +641,10 @@
     const body = {
       name: f.name.value, comed_web_base: f.comed_web_base.value, comed_api_base: f.comed_api_base.value,
       seat_limit: Number(f.seat_limit.value || 0), monthly_quota: Number(f.monthly_quota.value || 0),
+      seat_unlimited: f.seat_unlimited.checked, quota_unlimited: f.quota_unlimited.checked,
+      license_from: f.license_from.value || null,
       license_until: f.license_until.value || null, notes: f.notes.value, active: f.active.checked,
+      audio_store: f.audio_store.checked, audio_manager: f.audio_manager.checked,
       login_mode: f.login_mode.value, ldap_url: f.ldap_url.value, ldap_user_format: f.ldap_user_format.value,
       ldap_base_dn: f.ldap_base_dn.value, ldap_group: f.ldap_group.value, ldap_ca_pem: f.ldap_ca_pem.value,
       // "Onay bekleyen hesap" iki kurum girişi için de aynı ayar.
@@ -575,6 +715,7 @@
     }
     if (form.elements.username) form.elements.username.placeholder = mode === "microsoft" ? "ayse.yilmaz@hastane.com" : "ayse.yilmaz";
     for (const el of $$("[data-ldap-only]", form)) el.classList.toggle("hidden", !ldap);
+    for (const el of $$("[data-password-only]", form)) el.classList.toggle("hidden", ldap);
     if (form.elements.username) form.elements.username.required = ldap;
   }
   for (const id of ["#d-form", "#d-bulk"]) {
@@ -597,9 +738,9 @@
     event.preventDefault();
     const f = event.target.elements;
     try {
+      // Yalnız e-posta: ad soyad doktor COMED'e ilk girdiğinde COMED'den gelir.
       const created = await api(`${API}/doctors`, {method: "POST", body: {
-        hospital_id: Number(f.hospital_id.value), display_name: f.display_name.value,
-        username: f.username.value.trim() || null,
+        hospital_id: Number(f.hospital_id.value), email: f.email.value.trim(),
       }});
       event.target.classList.add("hidden");
       showCreds([created]);
@@ -626,6 +767,25 @@
 
   $("#d-hospital").addEventListener("change", renderDoctors);
   $("#d-q").addEventListener("input", renderDoctors);
+
+  // Ses izni anahtarı: doktor kendi görüşmelerinin sesini dinleyebilsin mi.
+  $("#d-body").addEventListener("change", async (event) => {
+    const box = event.target.closest('input[data-act="d-audio"]');
+    if (!box) return;
+    const d = state.doctors.find((item) => item.username === box.dataset.user);
+    if (!d) return;
+    box.disabled = true;
+    try {
+      await api(`${API}/doctors/${encodeURIComponent(d.username)}/audio`, {method: "POST", body: {allowed: box.checked}});
+      d.audio_access = box.checked;
+      toast(box.checked ? `${d.display_name} ses kayıtlarını dinleyebilir` : `${d.display_name} için ses kayıtları kapatıldı`);
+    } catch (error) {
+      box.checked = !box.checked;
+      toast(error.message, true);
+    } finally {
+      box.disabled = false;
+    }
+  });
 
   $("#d-body").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-act]");

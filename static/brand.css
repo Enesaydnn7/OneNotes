@@ -118,3 +118,63 @@ input,button,select,textarea{font-family:inherit}
 .ct-chip.fail{background:#fdecea;color:#912018}.ct-chip.info{background:#eef3ff;color:#304779}
 .ct-chip.muted{background:#f1f2ef;color:#6b6f68}
 .comed-debug-wrap{margin:10px 0}.comed-debug-wrap summary{cursor:pointer;font-size:12px;color:#6b6f68;padding:6px 0}
+
+/* ---- Ses oynatıcı (report_view.js createAudioPlayer): tek satır, YouTube benzeri ---- */
+.det-audio{padding:10px 12px}
+.det-audio .da-lbl{margin-bottom:8px}
+.np-player{--np-bg:#0d0d0d;--np-fg:#fff;--np-dim:rgba(255,255,255,.62);--np-accent:var(--lime,#c2f26f);
+  position:relative;display:flex;align-items:center;gap:4px;width:100%;min-height:52px;padding:6px 10px 6px 6px;
+  background:var(--np-bg);color:var(--np-fg);border-radius:14px;box-shadow:0 6px 18px rgba(13,13,13,.12);
+  font-variant-numeric:tabular-nums;outline:none}
+.np-player:focus-visible{box-shadow:0 0 0 3px rgba(194,242,111,.55),0 6px 18px rgba(13,13,13,.12)}
+.np-player audio{display:none}
+.np-btn{flex:none;display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:transparent;
+  color:var(--np-fg);cursor:pointer;transition:background .15s,transform .12s,color .15s}
+.np-btn:hover{background:rgba(255,255,255,.12)}
+.np-btn:active{transform:scale(.92)}
+.np-btn svg{width:22px;height:22px;display:block}
+.np-btn.np-play{width:42px;height:42px;background:var(--np-accent);color:#0d0d0d}
+.np-btn.np-play:hover{background:#d4f78f}
+.np-btn.np-play svg{width:24px;height:24px}
+.np-skip svg{width:24px;height:24px}
+.np-time{flex:none;margin:0 8px 0 4px;font-size:13px;color:var(--np-dim);white-space:nowrap}
+.np-time b{color:var(--np-fg);font-weight:600}
+.np-sep{margin:0 4px;opacity:.6}
+.np-track{position:relative;flex:1;min-width:120px;height:30px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.np-rail{position:relative;width:100%;height:4px;border-radius:4px;background:rgba(255,255,255,.22);overflow:hidden;transition:height .15s}
+.np-track:hover .np-rail,.np-player.seeking .np-rail{height:6px}
+.np-buffer{position:absolute;inset:0 auto 0 0;width:0;background:rgba(255,255,255,.32)}
+.np-fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--np-accent)}
+.np-thumb{position:absolute;top:50%;left:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--np-accent);
+  box-shadow:0 0 0 3px rgba(194,242,111,.25);transform:scale(0);transition:transform .15s}
+.np-track:hover .np-thumb,.np-player.seeking .np-thumb,.np-player:focus-within .np-thumb{transform:scale(1)}
+.np-tip{position:absolute;bottom:100%;left:0;transform:translate(-50%,-4px);padding:3px 7px;border-radius:7px;background:#fff;color:#0d0d0d;
+  font-size:11.5px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}
+.np-track:hover .np-tip{opacity:1}
+.np-speed-wrap{position:relative;flex:none;margin-left:6px}
+.np-btn.np-speed{width:auto;min-width:46px;height:30px;padding:0 10px;border-radius:99px;background:rgba(255,255,255,.12);
+  font-family:inherit;font-weight:600;font-size:12.5px;line-height:1}
+.np-btn.np-speed:hover{background:rgba(255,255,255,.2)}
+.np-menu{position:absolute;right:0;bottom:calc(100% + 8px);min-width:96px;padding:6px;border-radius:12px;background:#fff;
+  box-shadow:0 14px 34px rgba(13,13,13,.25);display:none;flex-direction:column;z-index:5}
+.np-player.menu-open .np-menu{display:flex}
+.np-menu button{border:0;background:none;text-align:left;padding:7px 10px;border-radius:8px;font-family:inherit;font-weight:500;font-size:13px;color:#0d0d0d;cursor:pointer}
+.np-menu button:hover{background:#f2f2ef}
+.np-menu button[aria-checked="true"]{background:#0d0d0d;color:#fff}
+.np-vol-wrap{flex:none;display:flex;align-items:center}
+.np-vol{width:0;opacity:0;margin:0;transition:width .2s,opacity .2s,margin .2s;-webkit-appearance:none;appearance:none;height:4px;border-radius:4px;
+  background:linear-gradient(90deg,#fff var(--v,100%),rgba(255,255,255,.25) var(--v,100%));cursor:pointer}
+.np-vol-wrap:hover .np-vol,.np-vol:focus{width:72px;opacity:1;margin:0 6px 0 2px}
+.np-vol::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;border:0}
+.np-vol::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:0}
+.np-player.np-error .np-play{background:#5a5a56;color:#d0d0cb}
+@media (max-width:620px){
+  .np-player{flex-wrap:wrap;padding:8px}
+  .np-track{order:9;flex-basis:100%;min-width:0}
+  .np-time{margin-left:auto}
+  .np-vol-wrap{display:none}
+}
+
+/* Kayıt satırının tamamı tıklanır (doktor ve yönetici panelleri) */
+#rec-list .rec-row{cursor:pointer}
+#rec-list .rec-row:active{filter:brightness(.98)}

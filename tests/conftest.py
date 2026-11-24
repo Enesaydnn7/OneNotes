@@ -16,6 +16,8 @@ os.environ.setdefault("DB_PATH", os.path.join(_TMP, "test.db"))
 os.environ.setdefault("COOKIE_SECURE", "false")
 # Hasta girişi akışı testlerde sabit test koduyla sınanır (canlıda varsayılan kapalı).
 os.environ.setdefault("PATIENT_TEST_OTP_ENABLED", "true")
+# Giriş ekranı alan adını Microsoft'a sormasın (ağ yok, testler kendi taklidini kurar).
+os.environ.setdefault("SSO_DOMAIN_PROBE", "false")
 
 import pytest  # noqa: E402
 

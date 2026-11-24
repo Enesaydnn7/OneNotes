@@ -40,6 +40,210 @@ function prepareAudioTimeline(audio) {
   audio.load();
 }
 
+/* ======= Ses oynatıcı (YouTube benzeri) =======
+   Tarayıcının çıplak <audio> denetimi yerine tek satırlık oynatıcı: büyük
+   oynat düğmesi, 10 sn geri/ileri, sürüklenebilir zaman çubuğu (üzerine
+   gelince o anın saati), hız (0.75×–2×, tarayıcıda hatırlanır) ve ses.
+   Motor yine <audio>; HTTP Range ile atlama sunucuda destekli. Klavye:
+   boşluk/K oynat, ←/→ 5 sn, J/L 10 sn. Aynı anda tek oynatıcı çalar. */
+const NP_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const NP_SPEED_KEY = "onenotes-audio-speed";
+const NP_ICON = {
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></svg>',
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5.5 5.5 0 1 1-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><text x="12" y="16.2" text-anchor="middle" font-size="6.4" font-weight="700" fill="currentColor">10</text></svg>',
+  fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2l5 4-5 4V7a5.5 5.5 0 1 0 5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><text x="12" y="16.2" text-anchor="middle" font-size="6.4" font-weight="700" fill="currentColor">10</text></svg>',
+  vol: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+};
+
+function npTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "--:--";
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+function npSavedSpeed() {
+  try { return NP_SPEEDS.includes(Number(localStorage.getItem(NP_SPEED_KEY))) ? Number(localStorage.getItem(NP_SPEED_KEY)) : 1; }
+  catch (_) { return 1; }
+}
+
+// Oynatıcının dışına tıklanınca açık hız menüleri kapanır (tek dinleyici).
+document.addEventListener("click", (event) => {
+  document.querySelectorAll(".np-player.menu-open").forEach((player) => {
+    if (player.contains(event.target)) return;
+    player.classList.remove("menu-open");
+    player.querySelector(".np-speed")?.setAttribute("aria-expanded", "false");
+  });
+});
+
+function createAudioPlayer(src) {
+  const root = document.createElement("div");
+  root.className = "np-player";
+  root.dataset.src = src;
+  root.tabIndex = 0;
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", "Görüşme ses kaydı oynatıcısı");
+  root.innerHTML = `
+    <audio preload="metadata"></audio>
+    <button type="button" class="np-btn np-play" aria-label="Oynat" title="Oynat (boşluk)">${NP_ICON.play}</button>
+    <button type="button" class="np-btn np-skip" data-skip="-10" aria-label="10 saniye geri" title="10 sn geri (J)">${NP_ICON.back}</button>
+    <button type="button" class="np-btn np-skip" data-skip="10" aria-label="10 saniye ileri" title="10 sn ileri (L)">${NP_ICON.fwd}</button>
+    <span class="np-time"><b class="np-cur">0:00</b><span class="np-sep">/</span><span class="np-dur">--:--</span></span>
+    <div class="np-track" role="slider" tabindex="-1" aria-label="Kayıt konumu" aria-valuemin="0" aria-valuenow="0">
+      <div class="np-rail"><div class="np-buffer"></div><div class="np-fill"></div></div>
+      <div class="np-thumb"></div>
+      <div class="np-tip" aria-hidden="true">0:00</div>
+    </div>
+    <div class="np-speed-wrap">
+      <button type="button" class="np-btn np-speed" aria-haspopup="menu" aria-expanded="false" title="Oynatma hızı">1×</button>
+      <div class="np-menu" role="menu">${NP_SPEEDS.map((s) =>
+        `<button type="button" role="menuitemradio" data-speed="${s}">${String(s).replace(".", ",")}×</button>`).join("")}</div>
+    </div>
+    <div class="np-vol-wrap">
+      <button type="button" class="np-btn np-mute" aria-label="Sesi kapat" title="Ses">${NP_ICON.vol}</button>
+      <input class="np-vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Ses düzeyi">
+    </div>`;
+  const audio = root.querySelector("audio");
+  const $p = (sel) => root.querySelector(sel);
+  const track = $p(".np-track");
+  let dragging = false;
+
+  const duration = () => (Number.isFinite(audio.duration) ? audio.duration : 0);
+  const speedLabel = (speed) => {
+    $p(".np-speed").textContent = `${String(speed).replace(".", ",")}×`;
+    root.querySelectorAll("[data-speed]").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.speed) === speed)));
+  };
+  const setSpeed = (speed) => {
+    audio.playbackRate = speed;
+    speedLabel(speed);
+  };
+  const paint = (time = audio.currentTime) => {
+    const total = duration();
+    const pct = total ? Math.min(100, (time / total) * 100) : 0;
+    $p(".np-fill").style.width = `${pct}%`;
+    $p(".np-thumb").style.left = `${pct}%`;
+    $p(".np-cur").textContent = npTime(time);
+    $p(".np-dur").textContent = npTime(total || NaN);
+    track.setAttribute("aria-valuenow", String(Math.round(time)));
+    track.setAttribute("aria-valuemax", String(Math.round(total)));
+    track.setAttribute("aria-valuetext", `${npTime(time)} / ${npTime(total || NaN)}`);
+    if (audio.buffered.length && total) {
+      $p(".np-buffer").style.width = `${Math.min(100, (audio.buffered.end(audio.buffered.length - 1) / total) * 100)}%`;
+    }
+  };
+  const syncPlay = () => {
+    const playing = !audio.paused && !audio.ended;
+    root.classList.toggle("playing", playing);
+    $p(".np-play").innerHTML = playing ? NP_ICON.pause : NP_ICON.play;
+    $p(".np-play").setAttribute("aria-label", playing ? "Duraklat" : "Oynat");
+    $p(".np-play").title = playing ? "Duraklat (boşluk)" : "Oynat (boşluk)";
+  };
+  const seekTo = (time) => {
+    const total = duration();
+    if (!total) return;
+    audio.currentTime = Math.max(0, Math.min(total - 0.05, time));
+    paint();
+  };
+  const timeAt = (clientX) => {
+    const rect = track.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * duration();
+  };
+  const toggle = () => {
+    if (audio.paused || audio.ended) {
+      // Aynı anda tek kayıt çalsın.
+      document.querySelectorAll(".np-player audio").forEach((other) => { if (other !== audio) other.pause(); });
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  };
+
+  $p(".np-play").addEventListener("click", toggle);
+  root.querySelectorAll(".np-skip").forEach((button) =>
+    button.addEventListener("click", () => seekTo(audio.currentTime + Number(button.dataset.skip))));
+  track.addEventListener("pointerdown", (event) => {
+    if (!duration()) return;
+    dragging = true;
+    track.setPointerCapture?.(event.pointerId);
+    root.classList.add("seeking");
+    paint(timeAt(event.clientX));
+  });
+  track.addEventListener("pointermove", (event) => {
+    const time = timeAt(event.clientX);
+    const tip = $p(".np-tip");
+    tip.textContent = npTime(time);
+    tip.style.left = `${duration() ? (time / duration()) * 100 : 0}%`;
+    if (dragging) paint(time);
+  });
+  const endDrag = (event) => {
+    if (!dragging) return;
+    dragging = false;
+    root.classList.remove("seeking");
+    seekTo(timeAt(event.clientX));
+  };
+  track.addEventListener("pointerup", endDrag);
+  track.addEventListener("pointercancel", () => { dragging = false; root.classList.remove("seeking"); });
+
+  const speedBtn = $p(".np-speed");
+  const closeMenu = () => { root.classList.remove("menu-open"); speedBtn.setAttribute("aria-expanded", "false"); };
+  speedBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = !root.classList.contains("menu-open");
+    root.classList.toggle("menu-open", open);
+    speedBtn.setAttribute("aria-expanded", String(open));
+  });
+  $p(".np-menu").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-speed]");
+    if (!item) return;
+    const speed = Number(item.dataset.speed);
+    setSpeed(speed);
+    try { localStorage.setItem(NP_SPEED_KEY, String(speed)); } catch (_) { /* gizli pencere */ }
+    closeMenu();
+  });
+
+  const vol = $p(".np-vol");
+  const syncVol = () => {
+    const muted = audio.muted || audio.volume === 0;
+    $p(".np-mute").innerHTML = muted ? NP_ICON.mute : NP_ICON.vol;
+    $p(".np-mute").setAttribute("aria-label", muted ? "Sesi aç" : "Sesi kapat");
+    vol.value = audio.muted ? 0 : audio.volume;
+    vol.style.setProperty("--v", `${(audio.muted ? 0 : audio.volume) * 100}%`);
+  };
+  $p(".np-mute").addEventListener("click", () => {
+    if (audio.muted || audio.volume === 0) { audio.muted = false; if (!audio.volume) audio.volume = 1; }
+    else audio.muted = true;
+  });
+  vol.addEventListener("input", () => { audio.muted = false; audio.volume = Number(vol.value); });
+
+  root.addEventListener("keydown", (event) => {
+    if (event.target.closest(".np-menu") || event.target === vol) return;
+    const key = event.key.toLowerCase();
+    const step = {arrowleft: -5, arrowright: 5, j: -10, l: 10}[key];
+    if (key === " " || key === "k") { event.preventDefault(); toggle(); }
+    else if (step) { event.preventDefault(); seekTo(audio.currentTime + step); }
+    else if (key === "escape") closeMenu();
+  });
+
+  ["play", "pause", "ended"].forEach((name) => audio.addEventListener(name, syncPlay));
+  ["timeupdate", "durationchange", "loadedmetadata", "progress", "seeked"].forEach((name) =>
+    audio.addEventListener(name, () => { if (!dragging) paint(); }));
+  audio.addEventListener("volumechange", syncVol);
+  audio.addEventListener("ratechange", () => speedLabel(audio.playbackRate));
+  audio.addEventListener("error", () => { root.classList.add("np-error"); $p(".np-dur").textContent = "yüklenemedi"; });
+
+  audio.src = src;
+  setSpeed(npSavedSpeed());
+  // Hız, kaynak yüklenince tarayıcıca 1'e dönebiliyor; seçimi koru.
+  audio.addEventListener("loadedmetadata", () => { audio.playbackRate = npSavedSpeed(); }, { once: true });
+  syncVol();
+  prepareAudioTimeline(audio);
+  return root;
+}
+
 function bodyHTML(k, sekme) {
   if (sekme === "transkript") return `<div class="det-trans">${esc(k.transkript || "")}</div>`;
   if (sekme === "comed") return comedHTML(k);

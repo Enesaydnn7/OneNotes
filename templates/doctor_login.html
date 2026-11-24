@@ -27,10 +27,12 @@
           <button class="eye" type="button" aria-controls="doctor-pass" aria-pressed="false" aria-label="Şifreyi göster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
         </span>
       </label>
-      <label class="remember">
-        <input type="checkbox" name="remember" value="1" checked>
+      <label class="remember switch">
+        <input type="checkbox" name="remember" value="1" checked role="switch">
+        <span class="switch-ui" aria-hidden="true"></span>
         <span>Beni hatırla<small>Bu bilgisayarda 30 gün açık kalır.</small></span>
       </label>
+      {% if captcha %}<div class="captcha-box {{ captcha.widget_class }}" data-sitekey="{{ captcha.site_key }}"></div>{% endif %}
       <button class="auth-btn" type="submit">Giriş yap</button>
       {% else %}
       <button class="auth-btn" type="submit">Devam et</button>

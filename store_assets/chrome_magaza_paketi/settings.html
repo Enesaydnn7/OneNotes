@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OneNotes · Ayarlar</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <div class="st-shell">
+    <aside class="st-side">
+      <div class="st-brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0d0d0d"/><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <div><b>OneNotes</b><small>Ayarlar</small></div>
+      </div>
+      <nav class="st-nav" aria-label="Ayar bölümleri">
+        <a href="#genel" class="active">Genel</a>
+        <a href="#hesap">Giriş ve hesap</a>
+        <a href="#balon">COMED balonu</a>
+        <a href="#aktarim">Aktarım</a>
+        <a href="#kayit">Kayıt</a>
+        <a href="#yanpanel">Yan panel</a>
+        <a href="#gelismis">Gelişmiş</a>
+        <a href="#hakkinda">Hakkında</a>
+      </nav>
+      <p class="st-saved" id="saved-note" aria-live="polite"></p>
+    </aside>
+
+    <main class="st-main">
+      <section id="genel" class="st-section">
+        <h1>Genel</h1>
+        <div class="st-card">
+          <div class="st-row">
+            <div class="st-copy"><b>Dil</b><small>Eklentinin ve COMED balonunun dili.</small></div>
+            <select id="language" class="st-select">
+              <option value="tr">Türkçe</option>
+              <option value="en" disabled>English (yakında)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section id="hesap" class="st-section">
+        <h1>Giriş ve hesap</h1>
+        <div class="st-card">
+          <div class="st-row">
+            <div class="st-copy"><b id="account-name">Bağlı değil</b><small id="account-sub">COMED'e girdiğinizde kendiliğinden bağlanır.</small></div>
+            <button id="account-action" class="st-btn" type="button">Giriş yap</button>
+          </div>
+          <label class="st-row">
+            <div class="st-copy"><b>COMED'e girince şifresiz bağlan</b><small>COMED'de oturumunuz açıkken eklenti kurum (Microsoft) hesabınızla kendiliğinden bağlanır. Şifre OneNotes'a hiç gelmez.</small></div>
+            <span class="st-switch"><input type="checkbox" data-key="autoLogin" data-default="true"><span></span></span>
+          </label>
+          <label class="st-row">
+            <div class="st-copy"><b>COMED'den çıkınca OneNotes'tan da çık</b><small>Ortak bilgisayarda bir sonraki doktor sizin hesabınızla çalışmaz. Kayıt sürüyorsa çıkış kayıt bitince yapılır.</small></div>
+            <span class="st-switch"><input type="checkbox" data-key="logoutWithComed" data-default="true"><span></span></span>
+          </label>
+        </div>
+      </section>
+
+      <section id="balon" class="st-section">
+        <h1>COMED balonu</h1>
+        <p class="st-lead">COMED sayfasının sağındaki OneNotes balonu aktarımın adımlarını gösterir. Balonun üstüne gelince çıkan <b>–</b> ile küçültebilir, <b>×</b> ile gizleyebilirsiniz.</p>
+        <div class="st-card">
+          <div class="st-row">
+            <div class="st-copy"><b>Balon</b><small>Gizli olsa da aktarım çalışır; durumu yan panelde görürsünüz.</small></div>
+            <div class="st-seg" role="radiogroup" aria-label="Balon görünümü">
+              <label><input type="radio" name="bubbleMode" value="full"><span>Normal</span></label>
+              <label><input type="radio" name="bubbleMode" value="mini"><span>Küçük</span></label>
+              <label><input type="radio" name="bubbleMode" value="hidden"><span>Gizli</span></label>
+            </div>
+          </div>
+          <div class="st-preview" aria-hidden="true">
+            <div class="st-prev-page"><i></i><i></i><i class="short"></i></div>
+            <div class="st-prev-orb" id="orb-preview"><svg viewBox="0 0 32 32"><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg><span>OneNotes bağlı</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="aktarim" class="st-section">
+        <h1>Aktarım</h1>
+        <div class="st-card">
+          <label class="st-row">
+            <div class="st-copy"><b>Gölge fare ile göster</b><small>Aktarım bitip kart yenilenince yarı saydam bir fare yazılan bölümleri sırayla gösterir ve “Kaydet ve İmzala” düğmesinin üstünde bekler. Hiçbir şeye tıklamaz; kaydetmek ve imzalamak her zaman sizde.</small></div>
+            <span class="st-switch"><input type="checkbox" data-key="ghostCursor" data-default="true"><span></span></span>
+          </label>
+          <div class="st-row">
+            <div class="st-copy"><b>Gölge fare hızı</b></div>
+            <div class="st-seg" role="radiogroup" aria-label="Gölge fare hızı">
+              <label><input type="radio" name="ghostSpeed" value="slow"><span>Yavaş</span></label>
+              <label><input type="radio" name="ghostSpeed" value="normal"><span>Normal</span></label>
+              <label><input type="radio" name="ghostSpeed" value="fast"><span>Hızlı</span></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="kayit" class="st-section">
+        <h1>Kayıt</h1>
+        <div class="st-card">
+          <div class="st-row">
+            <div class="st-copy"><b>Mikrofon</b><small id="mic-state">Durum okunuyor…</small></div>
+            <button id="mic-test" class="st-btn" type="button">Mikrofon iznini aç</button>
+          </div>
+          <div class="st-row">
+            <div class="st-copy"><b>Duraklat</b><small>Görüşme sırasında kaydı yan panelden “Duraklat” ile durdurup “Devam et” ile aynı kayda ekleyebilirsiniz. Duraklatılan süre kayda girmez.</small></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="yanpanel" class="st-section">
+        <h1>Yan panel</h1>
+        <div class="st-card">
+          <div class="st-row">
+            <div class="st-copy"><b>Yan paneli sola almak</b><small>Yan panelin sağda ya da solda açılmasını Chrome belirler; eklenti değiştiremez. Chrome Ayarlar › Görünüm › <b>Yan panel</b> › “Solda göster”i seçin.</small></div>
+            <button id="open-appearance" class="st-btn" type="button">Chrome görünüm ayarları</button>
+          </div>
+          <div class="st-row">
+            <div class="st-copy"><b>Yan paneli açmak</b><small>Araç çubuğundaki OneNotes simgesine basın. Sabitlemek için yapboz (🧩) simgesinden OneNotes'un yanındaki iğneye basın.</small></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="gelismis" class="st-section">
+        <h1>Gelişmiş</h1>
+        <div class="st-card">
+          <label class="st-row">
+            <div class="st-copy"><b>Sorun kaydı (COMED istek günlüğü)</b><small>Yalnız destek ekibi isterse açın: COMED'de baktığınız ekranların istekleri (oturum anahtarları silinerek) OneNotes'a yazılır. Sorun çözülünce kapatın.</small></div>
+            <span class="st-switch"><input type="checkbox" data-key="traceEnabled" data-default="false"><span></span></span>
+          </label>
+          <div class="st-row">
+            <div class="st-copy"><b>Ayarları sıfırla</b><small>Balon, gölge fare ve giriş ayarları ilk hâline döner. Hesabınızdan çıkılmaz.</small></div>
+            <button id="reset" class="st-btn ghost" type="button">Sıfırla</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="hakkinda" class="st-section">
+        <h1>Hakkında</h1>
+        <div class="st-card">
+          <div class="st-row"><div class="st-copy"><b>Sürüm</b></div><span class="st-mono" id="version"></span></div>
+          <div class="st-row"><div class="st-copy"><b>Sunucu</b></div><span class="st-mono" id="server"></span></div>
+          <div class="st-row"><div class="st-copy"><b>Gizlilik</b><small>OneNotes taslağı hazırlar; COMED'de kaydetmek ve imzalamak her zaman hekimdedir.</small></div>
+            <a class="st-btn" id="privacy" target="_blank" rel="noopener">Gizlilik politikası</a></div>
+          <div class="st-row"><div class="st-copy"><b>Destek</b></div><a class="st-link" href="mailto:support@raipacs.com">support@raipacs.com</a></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="st-toast hidden" role="status"></div>
+  <script src="config.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>
