@@ -252,21 +252,31 @@ async function checkLock() {
     lock = {host: "", allowed: true, message: "", checkedAt: 0};
     return;
   }
-  if (lock.host === page.host && Date.now() - lock.checkedAt < LOCK_CHECK_MS) return;
+  let comedUser = "";
   try {
-    const config = await api("/api/v1/mobile/comed/bridge/config", {headers: {"X-OneNotes-Comed-Host": page.host}});
+    const stored = await chrome.storage.local.get(["comedSessionUsers"]);
+    comedUser = String(stored.comedSessionUsers?.[page.host]?.id || "");
+  } catch (_) { comedUser = ""; }
+  if (lock.host === page.host && lock.comedUser === comedUser
+    && Date.now() - lock.checkedAt < LOCK_CHECK_MS) return;
+  try {
+    const headers = {"X-OneNotes-Comed-Host": page.host};
+    if (comedUser) headers["X-OneNotes-Comed-User"] = comedUser;
+    const config = await api("/api/v1/mobile/comed/bridge/config", {headers});
+    const mismatch = config.comed_user_state === "mismatch";
     lock = {
       host: page.host,
-      allowed: config.allowed !== false,
+      comedUser,
+      allowed: config.allowed !== false && !mismatch,
       message: config.site_enabled === false
         ? "OneNotes bu COMED adresinde etkin değil. Yöneticinize başvurun."
         : config.allowed === false
           ? `Bu OneNotes hesabı ${config.hospital || "başka bir hastane"} için açıldı; bu COMED'de çalışmaz.`
-          : "",
+          : mismatch ? config.comed_user_message || "Bu COMED oturumu eklentideki hesaba ait değil." : "",
       checkedAt: Date.now(),
     };
   } catch (_) {
-    lock = {host: page.host, allowed: true, message: "", checkedAt: Date.now()};
+    lock = {host: page.host, comedUser, allowed: true, message: "", checkedAt: Date.now()};
   }
 }
 

@@ -1627,6 +1627,11 @@ def _init_tenancy(c):
     # paneli görüşme süzgecini aynı aralıkla açar; eklenti her eşitlemede yazar.
     _add_columns(c, "doctor_accounts", {"worklist_from": "TEXT NOT NULL DEFAULT ''",
                                         "worklist_to": "TEXT NOT NULL DEFAULT ''"})
+    # COMED'de oturum açan doktorun personel numarası (eklenti COMED'in kendi
+    # iş listesi isteğinden okur). Hesap ilk görüşte bağlanır; eklentideki
+    # hesapla COMED'deki doktor farklıysa köprü çalışmaz (bkz. main.py
+    # _comed_session_state).
+    _add_columns(c, "doctor_accounts", {"comed_personnel_id": "TEXT NOT NULL DEFAULT ''"})
     # Mobil kurum girişi: telefonun tarayıcısında biten Microsoft girişi,
     # uygulamaya bu tek kullanımlık kayıtla teslim edilir (bkz. main.py).
     c.execute("""
@@ -1812,7 +1817,7 @@ def hospital_save(values: dict, hospital_id: int | None = None) -> int:
 
 _ACCOUNT_SELECT = """
     SELECT a.id, a.username, a.display_name, a.hospital_id, a.password_hash,
-           a.active, a.comed_user_id, a.tokens_valid_after, a.created_at,
+           a.active, a.comed_user_id, a.comed_personnel_id, a.tokens_valid_after, a.created_at,
            a.last_login_at, a.last_login_client, a.pending, a.sso_subject,
            h.name AS hospital_name, h.active AS hospital_active,
            h.license_until, h.monthly_quota, h.seat_limit,
@@ -1932,6 +1937,18 @@ def doctor_account_get(username: str, with_hash: bool = False) -> dict | None:
     return _account_dict(row, with_hash=with_hash)
 
 
+def doctor_account_by_comed_personnel(personnel_id: str, hospital_id: int | None) -> dict | None:
+    """Aynı hastanede bu COMED personeline bağlı hesap (yoksa None)."""
+    if not personnel_id:
+        return None
+    where = " WHERE a.comed_personnel_id=? AND " + (
+        "a.hospital_id IS NULL" if hospital_id is None else "a.hospital_id=?")
+    params = (personnel_id,) if hospital_id is None else (personnel_id, hospital_id)
+    with _lock, _conn() as c:
+        row = c.execute(_ACCOUNT_SELECT + where, params).fetchone()
+    return _account_dict(row)
+
+
 def doctor_account_list(hospital_id: int | None = None) -> list[dict]:
     month = _month_start()
     with _lock, _conn() as c:
@@ -1976,7 +1993,7 @@ def doctor_account_create(username: str, display_name: str, hospital_id: int | N
 
 
 _ACCOUNT_UPDATABLE = {"display_name", "hospital_id", "password_hash", "active",
-                      "comed_user_id", "tokens_valid_after", "last_login_at",
+                      "comed_user_id", "comed_personnel_id", "tokens_valid_after", "last_login_at",
                       "last_login_client", "pending", "sso_subject"}
 
 

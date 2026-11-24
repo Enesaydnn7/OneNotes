@@ -16,7 +16,7 @@ import main
 H = {"X-OneNotes-Console": "1"}
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / "comed_bridge_extension"
-COMED = {"X-OneNotes-Comed-Host": "goztepe.comed.mlpcare.com"}
+COMED = {"X-OneNotes-Comed-Host": "goztepe.comed.mlpcare.com", "X-OneNotes-Comed-User": "5001"}
 
 
 def patient(visit_id, name):

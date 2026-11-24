@@ -193,6 +193,7 @@ class ConsoleTests(unittest.TestCase):
             h = {"Authorization": f"Bearer {token}"}
             if host:
                 h["X-OneNotes-Comed-Host"] = host
+                h["X-OneNotes-Comed-User"] = "5001"
             return h
 
         item = {"items": [{"visit_id": "8", "patient_name": "Test"}], "replace": False}
@@ -224,7 +225,8 @@ class ConsoleTests(unittest.TestCase):
         token = self.login(created["username"], created["password"]).json()["access_token"]
         response = TestClient(main.app).post(
             "/api/v1/mobile/comed/worklist/sync",
-            headers={"Authorization": f"Bearer {token}", "X-OneNotes-Comed-Host": "dev.comed.mlpcare.com"},
+            headers={"Authorization": f"Bearer {token}", "X-OneNotes-Comed-Host": "dev.comed.mlpcare.com",
+                     "X-OneNotes-Comed-User": "5001"},
             json={"items": [{"visit_id": "8"}], "replace": False})
         self.assertEqual(response.status_code, 200)
 

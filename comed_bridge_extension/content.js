@@ -102,8 +102,46 @@
     if (traceEnabled && traceQueue.length) scheduleTraceFlush(100);
   });
 
+  /* COMED'de bu sekmede oturum açmış doktorun personel numarası. COMED iş
+     listesini yüklerken kendi isteğinde gönderir (getPhysicianTasks.assignedTo).
+     Arka plan her OneNotes isteğine ekler; sunucu eklentideki hesapla COMED'deki
+     doktor aynı mı diye bakar. 24 Kasım 2026: eklentide Gürkan Bey, COMED'de
+     Enes Aydın açıkken iş listesi yanlış hesaba eşitlendi. COMED giriş
+     ekranına dönülünce numara silinir (bkz. monitorTick). */
+  const COMED_USERS_KEY = "comedSessionUsers";
+  const PHYSICIAN_TASKS_RE = /\/api\/json\/medical\/task\/getPhysicianTasks\/?$/i;
+  const COMED_AUTH_RE = /\/auth\/?$/i;
+
+  function noteComedUser(traced) {
+    try {
+      if (!traced?.url || !PHYSICIAN_TASKS_RE.test(new URL(traced.url).pathname)) return;
+      const id = String(traced.request_body?.assignedTo ?? "").replace(/\D/g, "");
+      if (id) storeComedUser(id);
+    } catch (_) {
+      // COMED isteğinin biçimi değişirse numara okunmaz; sunucu köprüyü durdurur.
+    }
+  }
+
+  function storeComedUser(id) {
+    try {
+      chrome.storage.local.get([COMED_USERS_KEY], (value) => {
+        if (chrome.runtime.lastError) return;
+        const users = {...(value?.[COMED_USERS_KEY] || {})};
+        if ((users[location.hostname]?.id || "") === id) return;
+        if (id) users[location.hostname] = {id, at: Date.now()};
+        else delete users[location.hostname];
+        chrome.storage.local.set({[COMED_USERS_KEY]: users});
+        // Doktor değişti: sunucuya hemen yeniden sorulsun.
+        hostCheck.checkedAt = 0;
+      });
+    } catch (_) {
+      // Eklenti yenilendiyse bu kopya sahipsizdir.
+    }
+  }
+
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin) return;
+    if (event.data?.source === TRACE_SOURCE) noteComedUser(event.data.event);
     if (event.data?.source === TRACE_SOURCE && traceEnabled && validTraceEvent(event.data.event)) {
       traceQueue.push(event.data.event);
       if (traceQueue.length > 250) traceQueue.shift();
@@ -998,25 +1036,29 @@
 
   /* Hastane–COMED kilidi: bu OneNotes hesabı bu COMED adresinde çalışabilir mi?
      Çalışamıyorsa iş listesi eşitlenmez, aktarım yürütülmez; balon kırmızı
-     uyarıyı gösterir. Sunucu da aynı kuralı ayrıca uygular. */
-  let hostCheck = {checkedAt: 0, allowed: true, message: ""};
+     uyarıyı gösterir. Sunucu da aynı kuralı ayrıca uygular. Aynı yanıt COMED'de
+     açık doktorun eklentideki hesapla aynı kişi olup olmadığını da söyler. */
+  let hostCheck = {checkedAt: 0, allowed: true, message: "", tone: "bad"};
 
   async function comedHostAllowed() {
     if (Date.now() - hostCheck.checkedAt < 60000) return hostCheck.allowed;
     try {
       const config = await request("/api/v1/mobile/comed/bridge/config");
+      const userState = config.comed_user_state || "ok";
       hostCheck = {
         checkedAt: Date.now(),
-        allowed: config.allowed !== false,
+        allowed: config.allowed !== false && userState === "ok",
         message: config.allowed === false
           ? `Bu OneNotes hesabı ${config.hospital || "başka bir hastane"} için açıldı; bu COMED'de çalışmaz`
-          : "",
+          : config.comed_user_message || "",
+        // Numara henüz okunmadıysa (sayfa yükleniyor) uyarı sarı kalır.
+        tone: config.allowed !== false && userState === "unknown" ? "idle" : "bad",
       };
     } catch (error) {
       // Sunucuya ulaşılamadı ya da oturum yok: mevcut akış hatayı zaten gösterir.
-      hostCheck = {checkedAt: Date.now(), allowed: true, message: ""};
+      hostCheck = {checkedAt: Date.now(), allowed: true, message: "", tone: "bad"};
     }
-    if (!hostCheck.allowed) bridgeStatus(hostCheck.message, "bad");
+    if (!hostCheck.allowed) bridgeStatus(hostCheck.message, hostCheck.tone);
     return hostCheck.allowed;
   }
 
@@ -1151,6 +1193,8 @@
     // Arka plan bu kalp atışına bakarak sekmede çalışan bir kopya olup
     // olmadığına karar verir (bkz. background.js ensureComedScripts).
     document.documentElement.setAttribute(HEARTBEAT_ATTR, String(Date.now()));
+    // COMED giriş ekranı: oturum kapandı, eski doktorun numarası kullanılmasın.
+    if (COMED_AUTH_RE.test(location.pathname)) storeComedUser("");
     ensureBridgeVisible();
     try {
       chrome.runtime.sendMessage({type: "onenotes-dev-tick"}, () => void chrome.runtime.lastError);

@@ -65,6 +65,7 @@ class ExtensionSitesTests(unittest.TestCase):
         headers = {"Authorization": f"Bearer {token}"}
         if host:
             headers["X-OneNotes-Comed-Host"] = host
+            headers["X-OneNotes-Comed-User"] = "5001"
         if version:
             headers["X-OneNotes-Extension-Version"] = version
         return self.client.get(path, headers=headers)

@@ -464,6 +464,7 @@ def mobile_doctor(user: dict = Depends(mobile_auth)) -> dict:
 def comed_host_guard(
     user: dict = Depends(mobile_doctor),
     x_onenotes_comed_host: str | None = Header(default=None),
+    x_onenotes_comed_user: str | None = Header(default=None),
 ) -> dict:
     """Hastane–COMED kilidi: hesap yalnız kendi hastanesinin COMED'inde çalışır.
 
@@ -485,7 +486,50 @@ def comed_host_guard(
             detail=(f"Bu OneNotes hesabı {hospital or 'başka bir hastane'} için açıldı; "
                     f"bu COMED adresinde ({sent}) kullanılamaz."),
         )
+    if sent:
+        state, message = _comed_session_state(user["user"], x_onenotes_comed_user)
+        if state != "ok":
+            raise HTTPException(status_code=409, detail=message)
     return user
+
+
+def _comed_session_state(username: str, raw_personnel: str | None) -> tuple[str, str]:
+    """Eklentideki OneNotes hesabı, COMED'de oturum açmış doktorla aynı kişi mi?
+
+    24 Kasım 2026: eklentiye önce Gürkan Bey girildi, COMED'de ise Enes Aydın
+    açıktı. Eklenti COMED iş listesini okuyup Gürkan Bey'in hesabına eşitledi;
+    aktarım da bir hesabın kaydını başka doktorun COMED oturumuna yazabilirdi.
+    Artık eklenti COMED'in kendi iş listesi isteğinden okuduğu personel
+    numarasını (getPhysicianTasks.assignedTo) her istekte gönderir. Hesap ilk
+    görüşte o personele bağlanır; sonra başka personel gelirse köprü durur.
+    Bağ Yönetim Merkezi'nde "COMED'i sıfırla" ile kaldırılır.
+
+    Dönüş: ("ok" | "unknown" | "mismatch", doktora gösterilecek metin).
+    """
+    account = auth.doktor_hesabi(username) or {}
+    if not account.get("id"):
+        return "ok", ""
+    personnel = re.sub(r"\D", "", str(raw_personnel or ""))[:20]
+    if not personnel:
+        return "unknown", ("COMED'de oturum açan doktor henüz okunamadı; COMED iş listesini açın. "
+                           "Sürerse eklentiyi güncelleyin.")
+    bound = str(account.get("comed_personnel_id") or "").strip()
+    if bound == personnel:
+        return "ok", ""
+    name = account.get("display_name") or username
+    owner = db.doctor_account_by_comed_personnel(personnel, account.get("hospital_id"))
+    if owner and owner["username"] != username:
+        logger.warning("COMED oturumu başka hesabın: eklenti=%s comed=%s", username, owner["username"])
+        return "mismatch", (f"COMED'de {owner['display_name']} açık, eklentide {name} bağlı. "
+                            "Eklentiden çıkış yapıp COMED'deki doktorun hesabıyla girin.")
+    if bound:
+        logger.warning("COMED oturumu farklı personel: eklenti=%s bağlı=%s gelen=%s", username, bound, personnel)
+        return "mismatch", (f"COMED'de başka bir doktor açık (personel #{personnel}), eklentide {name} bağlı. "
+                            "Eklentiden çıkış yapıp COMED'deki doktorun hesabıyla girin.")
+    db.doctor_account_update(username, comed_personnel_id=personnel)
+    db.activity_add(username, "comed_lock", target=f"COMED personel #{personnel}",
+                    detail={"işlem": "oturum bağlandı"}, hospital_id=account.get("hospital_id"))
+    return "ok", ""
 
 
 def _site_enabled(host: str) -> bool:
@@ -1358,6 +1402,7 @@ async def mobile_comed_bridge_config(
     user: dict = Depends(mobile_doctor),
     x_onenotes_comed_host: str | None = Header(default=None),
     x_onenotes_extension_version: str | None = Header(default=None),
+    x_onenotes_comed_user: str | None = Header(default=None),
 ):
     """Eklentiye: bu hesap açık COMED sekmesinde çalışabilir mi, hangi sitelerde çalışır?
 
@@ -1370,9 +1415,14 @@ async def mobile_comed_bridge_config(
     if version:
         db.doctor_extension_seen(user["user"], version)
     site_ok = not sent or _site_enabled(sent)
+    # COMED'de açık doktor eklentideki hesapla aynı mı (yalnız COMED sekmesinden sorulunca).
+    session_state, session_message = (
+        _comed_session_state(user["user"], x_onenotes_comed_user) if sent else ("ok", ""))
     return {
         "allowed": site_ok and not (allowed and sent and sent != allowed),
         "site_enabled": site_ok,
+        "comed_user_state": session_state,
+        "comed_user_message": session_message,
         "comed_host": allowed,
         "hospital": hospital,
         "sites": [

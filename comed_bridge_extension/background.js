@@ -297,6 +297,16 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   await sessionRemove(PENDING_COMED_KEY);
 });
 
+/** COMED'de bu ana makinede oturum açmış doktorun personel numarası ("" = bilinmiyor). */
+async function comedSessionUser(host) {
+  try {
+    const value = await chrome.storage.local.get(["comedSessionUsers"]);
+    return String(value.comedSessionUsers?.[host]?.id || "");
+  } catch (_) {
+    return "";
+  }
+}
+
 async function settings() {
   const value = await chrome.storage.local.get(["apiBase", "token", "username"]);
   return {
@@ -503,11 +513,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   const senderUrl = parsedUrl(_sender?.tab?.url || "");
   const options = {...(message.options || {})};
   // Arka plan bu mesajla uyanmış olabilir: site listesi yüklenmeden karar verme.
-  sitesReady.then(() => {
+  sitesReady.then(async () => {
     // OneNotes paneli dışındaki her sekmeden gelen istek ana makinesini taşır (listede olmasa
     // bile): sunucu etkin olmayan adresi reddeder.
     if (senderUrl?.protocol === "https:" && _sender?.tab && !LINKABLE_ORIGINS.includes(senderUrl.origin)) {
-      options.headers = {...(options.headers || {}), "X-OneNotes-Comed-Host": senderUrl.hostname};
+      // COMED'de oturum açan doktor (content.js COMED'in kendi isteğinden okur).
+      // Sunucu eklentideki hesapla aynı kişi değilse isteği reddeder.
+      const comedUser = await comedSessionUser(senderUrl.hostname);
+      options.headers = {
+        ...(options.headers || {}),
+        "X-OneNotes-Comed-Host": senderUrl.hostname,
+        ...(comedUser ? {"X-OneNotes-Comed-User": comedUser} : {}),
+      };
     }
     return onenotesFetch(message.path, options);
   })

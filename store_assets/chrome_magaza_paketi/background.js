@@ -255,6 +255,15 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   await sessionRemove(PENDING_COMED_KEY);
 });
 
+async function comedSessionUser(host) {
+  try {
+    const value = await chrome.storage.local.get(["comedSessionUsers"]);
+    return String(value.comedSessionUsers?.[host]?.id || "");
+  } catch (_) {
+    return "";
+  }
+}
+
 async function settings() {
   const value = await chrome.storage.local.get(["apiBase", "token", "username"]);
   return {
@@ -431,9 +440,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== "onenotes-request") return false;
   const senderUrl = parsedUrl(_sender?.tab?.url || "");
   const options = {...(message.options || {})};
-  sitesReady.then(() => {
+  sitesReady.then(async () => {
     if (senderUrl?.protocol === "https:" && _sender?.tab && !LINKABLE_ORIGINS.includes(senderUrl.origin)) {
-      options.headers = {...(options.headers || {}), "X-OneNotes-Comed-Host": senderUrl.hostname};
+      const comedUser = await comedSessionUser(senderUrl.hostname);
+      options.headers = {
+        ...(options.headers || {}),
+        "X-OneNotes-Comed-Host": senderUrl.hostname,
+        ...(comedUser ? {"X-OneNotes-Comed-User": comedUser} : {}),
+      };
     }
     return onenotesFetch(message.path, options);
   })

@@ -103,7 +103,7 @@ class HospitalReportsTests(unittest.TestCase):
         self.assertIn(response.status_code, {404, 405})
         self.assertEqual(db.doctor_account_get(username)["comed_user_id"], "17")
         js = (ROOT / "static" / "console.js").read_text(encoding="utf-8")
-        self.assertIn('${ADMIN && d.comed_user_id ?', js)
+        self.assertIn('${ADMIN && (d.comed_user_id || d.comed_personnel_id) ?', js)
 
     def test_side_panel_epikriz_is_only_for_the_records_doctor(self):
         hid = self.hospital("Göztepe")

@@ -516,7 +516,7 @@ def _set_doctor_active(session: dict, account: dict, active: bool) -> dict:
 
 
 def _unbind_doctor(session: dict, account: dict) -> dict:
-    db.doctor_account_update(account["username"], comed_user_id=None)
+    db.doctor_account_update(account["username"], comed_user_id=None, comed_personnel_id="")
     _audit(session, "doctor.unbind_comed", account["username"],
            hospital_id=account.get("hospital_id"))
     return {"username": account["username"]}

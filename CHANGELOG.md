@@ -1,3 +1,20 @@
+## v4.2.0 düzeltmesi 5 — 24 Kasım 2026 · Kritik: eklenti başka doktorun COMED oturumunda çalışıyordu
+
+- **Olay:** Eklentiye önce Gürkan Bey girildi, sonra COMED'e Enes Aydın girdi. Eklenti COMED'de açık
+  iş listesini okuyup Gürkan Bey'in hesabına eşitledi ("1 hasta iş listesine eşitlendi"); yan panel
+  Gürkan Bey'i gösterdi. Aynı açıkla bir hesabın aktarımı başka doktorun COMED oturumuna yazılabilirdi.
+- **Neden:** Eklenti sunucuya yalnız kendi (OneNotes) jetonunu gönderiyordu; COMED'de kimin oturum
+  açtığına hiçbir yerde bakılmıyordu. Var olan `comed_user_id` bağı hastanın COMED doktorudur
+  (visit.doctorId), oturumdaki doktor değil; test COMED'inde bütün hesaplar aynı #17'ye bağlanmıştı.
+- **Düzeltme:** Eklenti COMED'in kendi iş listesi isteğinden (`getPhysicianTasks.assignedTo`) oturumdaki
+  doktorun personel numarasını okur, her köprü isteğine `X-OneNotes-Comed-User` olarak ekler; COMED giriş
+  ekranına dönülünce siler. Sunucu (`comed_host_guard`) hesabı ilk görüşte o personele bağlar
+  (`doctor_accounts.comed_personnel_id`); başka personel gelirse ya da personel başka hesaba bağlıysa
+  iş listesi eşitleme, bekleyen aktarım, API aktarım adımı ve kimlik toplama 409 ile reddedilir.
+  Numara göndermeyen (eski) eklenti COMED'e yazamaz. Yan panel ve COMED balonu "COMED'de X açık,
+  eklentide Y bağlı" uyarısı gösterir; kayıt ve aktarım düğmeleri kapanır. Yönetim Merkezi'nde
+  "COMED'i sıfırla" bu bağı da kaldırır. Test: `tests/test_v42_comed_session_user.py`.
+
 ## v4.2.0 sunucu düzeltmesi 4 — 24 Kasım 2026 · Doktor paneli = COMED
 
 - **Sorun (13 Kasım kaydı #18):** Panel Gemini'nin "doktor epikrizi"ni, COMED ise ayrı üretilen COMED

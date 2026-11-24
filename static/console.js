@@ -139,7 +139,7 @@
           <button class="mini-btn primary" data-act="d-toggle" data-user="${esc(d.username)}"><i class="bi bi-check2"></i> Onayla</button>
           <button class="mini-btn danger" data-act="d-reject" data-user="${esc(d.username)}">Reddet</button>` : `
           ${ldap ? "" : `<button class="mini-btn" data-act="d-reset" data-user="${esc(d.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>`}
-          ${ADMIN && d.comed_user_id ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
+          ${ADMIN && (d.comed_user_id || d.comed_personnel_id) ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
           <button class="mini-btn ${d.active ? "danger" : ""}" data-act="d-toggle" data-user="${esc(d.username)}">${d.active ? "Kapat" : "Aç"}</button>`;
       return `
       <tr class="${d.active ? "" : "off"}">
@@ -148,7 +148,7 @@
         <td class="col-hospital">${esc(d.hospital_name || "—")}</td>
         <td>${fmtDate(d.last_login_at)}${d.last_login_client ? `<div class="c-sub">${esc(d.last_login_client)}</div>` : ""}</td>
         <td>${d.month_analyses} görüşme<div class="c-sub">${d.month_transfers} aktarım</div></td>
-        <td>${d.comed_user_id ? `<span class="c-mono">#${esc(d.comed_user_id)}</span>` : '<span class="c-sub">ilk aktarımda öğrenilir</span>'}</td>
+        <td>${d.comed_personnel_id ? `<span class="c-mono" title="COMED'de oturum açan personel">#${esc(d.comed_personnel_id)}</span>` : d.comed_user_id ? `<span class="c-mono">#${esc(d.comed_user_id)}</span>` : '<span class="c-sub">ilk girişte öğrenilir</span>'}</td>
         <td>${status}</td>
         <td><div class="c-row-act">${actions}
         </div></td>
