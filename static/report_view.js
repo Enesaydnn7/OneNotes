@@ -6,8 +6,7 @@ const MISS = "belirtilmedi";
 const isMiss = (v) => !v || String(v).trim().toLowerCase() === MISS;
 // COMED'e yazılamayan kalem ve varsayılan değer işaretleri (sunucu: comed_view.py).
 const mark = (v) => {
-  const h = esc(v).replace(/
-/g, "<br>");
+  const h = esc(v).replace(/\n/g, "<br>");
   if (String(v).includes("COMED'e yazılamadı")) return `<span class="comed-fail">${h}</span>`;
   if (String(v).includes("varsayılan değer")) return `<span class="comed-default">${h}</span>`;
   return h;

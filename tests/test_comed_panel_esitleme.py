@@ -150,5 +150,14 @@ class ComedPanelEsitlemeTests(unittest.TestCase):
         self.assertNotIn("comed_sync", body)
 
 
+class ReportViewScriptTests(unittest.TestCase):
+    def test_regex_literals_are_on_one_line(self):
+        # 24 Kasım: mark() içindeki satır sonu düzenli ifadesi dosyaya gerçek satır
+        # sonu olarak yazılmış, panel JS'i SyntaxError ile hiç çalışmamıştı.
+        js = (Path(main.__file__).parent / "static" / "report_view.js").read_text(encoding="utf-8")
+        self.assertFalse([line for line in js.splitlines() if line.rstrip().endswith("replace(/")])
+        self.assertIn("replace(/" + chr(92) + "n/g", js)
+
+
 if __name__ == "__main__":
     unittest.main()
