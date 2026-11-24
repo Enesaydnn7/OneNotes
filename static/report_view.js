@@ -4,7 +4,15 @@
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const MISS = "belirtilmedi";
 const isMiss = (v) => !v || String(v).trim().toLowerCase() === MISS;
-const val = (v) => isMiss(v) ? `<span class="val-missing">belirtilmedi</span>` : esc(v);
+// COMED'e yazılamayan kalem ve varsayılan değer işaretleri (sunucu: comed_view.py).
+const mark = (v) => {
+  const h = esc(v).replace(/
+/g, "<br>");
+  if (String(v).includes("COMED'e yazılamadı")) return `<span class="comed-fail">${h}</span>`;
+  if (String(v).includes("varsayılan değer")) return `<span class="comed-default">${h}</span>`;
+  return h;
+};
+const val = (v) => isMiss(v) ? `<span class="val-missing">belirtilmedi</span>` : mark(v);
 const fmtNum = (n) => Number(n || 0).toLocaleString("tr-TR");
 const fmtUsd = (c) => { c = Number(c || 0); const d = (c > 0 && c < 0.01) ? 6 : 4; return "$" + c.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 
@@ -37,7 +45,24 @@ function bodyHTML(k, sekme) {
   if (sekme === "comed") return comedHTML(k);
   if (sekme === "hasta") return hastaHTML(k.hasta || {});
   if (sekme === "yonetim") return yonetimHTML(k.yonetim || {});
-  return doktorHTML(k.doktor || {});
+  return doktorHTML(k.doktor || {}, k.comed_sync);
+}
+
+/* Epikriz COMED'e giden veriden kurulduğunda üstte gösterilen özet: neyin
+   yazılamadığı, neyin görüşmede olmadığı için varsayılanla doldurulduğu. */
+function comedSyncHTML(s) {
+  if (!s) return "";
+  const kaynak = s.kaynak === "aktarım" ? "COMED'e aktarılan" : "COMED'e aktarılacak";
+  const box = (cls, title, items) => items.length
+    ? `<div class="comed-sync-box ${cls}"><b>${title} (${items.length})</b><ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  const fail = (s.yazilamayan || []).map(x => `${x.bolum}: ${x.kalem} — ${x.neden}`);
+  return `<div class="sec comed-sync">
+    <div class="comed-sync-head"><i class="bi bi-link-45deg"></i> Bu rapor ${kaynak} bilgilerle aynıdır.</div>
+    ${box("fail", "COMED'e yazılamayanlar", fail)}
+    ${box("default", "Görüşmede geçmediği için varsayılan yazılanlar", s.varsayilan || [])}
+    ${box("missing", "COMED'de doktorun tamamlaması gerekenler", s.eksik || [])}
+    ${box("note", "COMED notları", s.notlar || [])}
+  </div>`;
 }
 
 function comedHTML(k) {
@@ -115,12 +140,12 @@ function hastaHTML(d) {
 
 function ozBox(t, ic, items, empty) {
   const l = (items || []).length
-    ? `<ul>${items.map(x => `<li><i class="bi bi-dot"></i><span>${esc(x)}</span></li>`).join("")}</ul>`
+    ? `<ul>${items.map(x => `<li><i class="bi bi-dot"></i><span>${mark(x)}</span></li>`).join("")}</ul>`
     : `<div class="empty-mut">${empty}</div>`;
   return `<div class="oz-box"><div class="oz-t"><i class="bi bi-${ic}"></i> ${t}</div>${l}</div>`;
 }
 
-function doktorHTML(d) {
+function doktorHTML(d, sync) {
   const e = d.epikriz || {}, k = d.koclugu || {}, oz = e.ozgecmis || {}, kn = e.kontrol || {};
   const meta = `<div class="meta-strip">
     <div class="meta-box"><div class="m-lbl">Görüşme tarihi</div><div class="m-val">${val(e.gorusmeTarihi)}</div></div>
@@ -129,20 +154,22 @@ function doktorHTML(d) {
     <div class="meta-box hl"><div class="m-lbl">Ağrı skoru</div><div class="m-val">${val(e.agriSkoru)}</div></div></div>`;
   const fields = [["Şikayet", e.sikayet], ["Öykü", e.oyku], ["Fizik muayene", e.fizikMuayene]]
     .map(([l, v]) => `<div class="field"><div class="f-label">${l}</div><div class="f-val">${val(v)}</div></div>`).join("");
-  const icdStr = (e.icd || []).map(c => esc(c.kod)).filter(Boolean).join(", ");
+  const icdStr = (e.icd || []).map(c => String(c.aciklama || "").includes("COMED'e yazılamadı")
+    ? `<span class="comed-fail">${esc(c.kod)} (COMED'e yazılamadı)</span>` : esc(c.kod)).filter(Boolean).join(", ");
   const kesinVar = !isMiss(e.kesinTani);
   const onT = isMiss(e.onTani) ? `<span class="val-missing">belirtilmedi</span>`
     : esc(e.onTani) + (icdStr && !kesinVar ? ` <span class="icd-inline">ICD-10: ${icdStr}</span>` : "");
   const kesinT = !kesinVar ? `<span class="val-missing">Görüşmede kesin tanı konmadı.</span>`
     : esc(e.kesinTani) + (icdStr ? ` <span class="icd-inline">ICD-10: ${icdStr}</span>` : "");
   const tedavi = (e.tedavi || []).length
-    ? e.tedavi.map(x => `<div class="med"><i class="bi bi-capsule"></i><span>${esc(x)}</span></div>`).join("")
+    ? e.tedavi.map(x => `<div class="med"><i class="bi bi-capsule"></i><span>${mark(x)}</span></div>`).join("")
     : `<div class="empty-mut">Tedavi belirtilmedi.</div>`;
   const oneriler = (k.oneriler || []).map((o, index) => `<article class="coach-v2">
       <div class="coach-index">${index + 1}</div>
       <div class="coach-content"><div class="c-an"><span class="coach-label">GÖRÜŞME ANI</span><p>${esc(o.an)}</p></div>
       <div class="c-oneri"><i class="bi bi-lightbulb-fill"></i><div><span class="coach-label">ÖNERİ</span><p>${esc(o.oneri)}</p></div></div></div></article>`).join("");
   return `<div class="panel-body">
+    ${comedSyncHTML(sync)}
     <div class="sec">${meta}</div>
     <div class="sec"><div class="sec-title"><i class="bi bi-file-earmark-medical"></i> Şikayet & öykü</div>${fields}</div>
     <div class="sec"><div class="sec-title"><i class="bi bi-person-lines-fill"></i> Özgeçmiş</div><div class="oz-grid">
@@ -152,9 +179,9 @@ function doktorHTML(d) {
       ${ozBox("Alerjiler", "exclamation-diamond", oz.alerji, "Belirtilmedi.")}
       ${ozBox("Alışkanlıklar", "cup-hot", oz.aliskanlik, "Belirtilmedi.")}</div></div>
     <div class="sec"><div class="sec-title"><i class="bi bi-people"></i> Soygeçmiş</div>
-      ${(e.soygecmis || []).length ? `<ul class="checklist">${e.soygecmis.map(x => `<li><i class="bi bi-diagram-2"></i><span>${esc(x)}</span></li>`).join("")}</ul>` : `<div class="empty-mut">Belirtilmedi.</div>`}</div>
+      ${(e.soygecmis || []).length ? `<ul class="checklist">${e.soygecmis.map(x => `<li><i class="bi bi-diagram-2"></i><span>${mark(x)}</span></li>`).join("")}</ul>` : `<div class="empty-mut">Belirtilmedi.</div>`}</div>
     <div class="sec"><div class="sec-title"><i class="bi bi-droplet-half"></i> Laboratuvar / tetkik</div>
-      ${(e.lab || []).length ? `<ul class="checklist">${e.lab.map(x => `<li><i class="bi bi-droplet"></i><span>${esc(x)}</span></li>`).join("")}</ul>` : `<div class="empty-mut">Belirtilmedi.</div>`}</div>
+      ${(e.lab || []).length ? `<ul class="checklist">${e.lab.map(x => `<li><i class="bi bi-droplet"></i><span>${mark(x)}</span></li>`).join("")}</ul>` : `<div class="empty-mut">Belirtilmedi.</div>`}</div>
     <div class="sec"><div class="sec-title"><i class="bi bi-clipboard2-pulse"></i> Tanılar</div>
       <div class="dx dx-on"><span class="dx-tag">Ön tanı</span><span>${onT}</span></div>
       <div class="dx dx-kesin ${kesinVar ? "" : "missing"}"><span class="dx-tag">Kesin tanı</span><span>${kesinT}</span></div></div>

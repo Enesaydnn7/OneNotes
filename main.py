@@ -45,6 +45,7 @@ import auth
 import comed_api
 import console
 import comed_integration
+import comed_view
 import sso
 from api_resilience import public_error_message
 
@@ -1201,7 +1202,7 @@ def _panel_transfer(transfer: dict) -> dict:
 async def mobile_comed_record_epikriz(record_id: int, user: dict = Depends(mobile_doctor)):
     """Yan panelde gösterilen AI epikriz. Yalnız kaydın doktoru okur; hasta özeti,
     yönetici raporu ve görüşme metni bu uçtan dönmez."""
-    record = db.getir_for_doctor(record_id, user["user"])
+    record = comed_view.align(db.getir_for_doctor(record_id, user["user"]))
     if not record:
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
     epikriz = (record.get("doktor") or {}).get("epikriz") or {}
@@ -1604,6 +1605,7 @@ async def mobile_record(kid: int, user: dict = Depends(mobile_auth)):
     record = db.getir(kid, owner_user=owner)
     if not record or not _in_current_hospital(user, record):
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
+    record = comed_view.align(record)
     return record if owner is None else _without_vendor(record)
 
 
@@ -1889,7 +1891,8 @@ async def doctor_record(kid: int, request: Request):
     record = db.getir_for_doctor(kid, session["user"])
     if not record:
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
-    return _without_vendor(record)
+    # Epikriz COMED'e giden veriyle aynı kaynaktan gösterilir (comed_view).
+    return _without_vendor(comed_view.align(record))
 
 
 @app.post("/doctor/api/transcriptions")
@@ -2028,6 +2031,7 @@ async def doctor_pdf_report(kid: int, rec: str, request: Request):
     if rec == "yonetim":
         # Yönetim raporu doktora açık değil (12 Kasım 2026 kararı).
         raise HTTPException(status_code=404, detail="Rapor bulunamadı")
+    record = comed_view.align(record)
     try:
         content, filename = pdf_report.build_pdf(rec, record[rec])
     except Exception as e:  # noqa: BLE001
@@ -2110,7 +2114,7 @@ async def admin_kayit(kid: int, request: Request):
     k = db.getir(kid)
     if not k:
         return JSONResponse({"error": "Kayıt bulunamadı."}, status_code=404)
-    return k
+    return comed_view.align(k)
 
 
 @app.post("/admin/comed/transfer/{kid}")
@@ -2216,6 +2220,7 @@ async def admin_pdf(kid: int, rec: str, request: Request):
     if not k:
         return JSONResponse({"error": "Kayıt bulunamadı."}, status_code=404)
     rec = _admin_report_type(rec)
+    k = comed_view.align(k)
     try:
         content, fname = pdf_report.build_pdf(rec, k[rec])
         return Response(content=content, media_type="application/pdf",

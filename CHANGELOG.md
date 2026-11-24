@@ -1,3 +1,16 @@
+## v4.2.0 sunucu düzeltmesi 4 — 24 Kasım 2026 · Doktor paneli = COMED
+
+- **Sorun (13 Kasım kaydı #18):** Panel Gemini'nin "doktor epikrizi"ni, COMED ise ayrı üretilen COMED
+  taslağını + aktarım varsayılanlarını gösteriyordu. Panelde "nabız 128, taşikardi, ateş"; COMED'de
+  "tansiyon 120/80, nabız 100 (yer tutucu), göğüs ağrısı kodları". Parol ve ayak bileği grafisi COMED'e
+  yazılamamıştı ama panel bunu söylemiyordu.
+- **Düzeltme:** `comed_view.align` epikrizin klinik alanlarını COMED alanlarından yeniden kurar: aktarım
+  varsa gönderilen paketten, yoksa gönderilecek paketten (`comed_integration.transfer_fields`, aktarımla aynı
+  fonksiyon). COMED'e yazılamayan kalem listede kalır, yanına "COMED'e yazılamadı: neden" yazılır; varsayılanla
+  doldurulan değerler "varsayılan değer, görüşmede geçmedi" diye işaretlenir. Epikriz sekmesinin üstünde özet
+  kutusu. Doktor paneli, PDF, eklenti yan paneli, mobil ve Yönetim Merkezi aynı görünümü kullanır.
+  Veritabanı ve aktarım paketi değişmez. Test: `tests/test_comed_panel_esitleme.py`.
+
 ## v4.2.0 sunucu düzeltmesi 3 — 23 Kasım 2026 · Kritik: mobil anahtar ile yönetici girişi
 
 - **Kapatıldı:** `auth.token_bilgisi` tanımadığı imzalı biçimi "v2.8 yönetici çerezi" sayıp `admin`

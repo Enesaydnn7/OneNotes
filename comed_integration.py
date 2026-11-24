@@ -829,6 +829,17 @@ def doctor_followups(bundle: dict[str, Any] | None) -> list[dict[str, str]]:
     return items
 
 
+def transfer_fields(record: dict[str, Any]) -> dict[str, Any]:
+    """Kaydın COMED'e yazılacak alanları (normalize_draft çıktısı).
+
+    Aktarım paketi de doktor panelindeki epikriz de buradan beslenir; ikisi
+    aynı fonksiyondan geçtiği için panel COMED'den farklı bir şey gösteremez.
+    """
+    draft = deepcopy(record.get("comed") or {})
+    _reconcile_fall_risk_from_transcript(draft, record.get("transkript"))
+    return normalize_draft(draft)
+
+
 def build_transfer_bundle(record: dict[str, Any], patient: dict[str, Any],
                           trace_templates: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Aktarım paketini hazırla.
@@ -839,9 +850,7 @@ def build_transfer_bundle(record: dict[str, Any], patient: dict[str, Any],
     yok" gibi anlamsız mesajlar gidiyordu. ``trace_templates`` parametresi
     çağıranları kırmamak için korunur ancak kullanılmaz.
     """
-    draft = deepcopy(record.get("comed") or {})
-    _reconcile_fall_risk_from_transcript(draft, record.get("transkript"))
-    normalized = normalize_draft(draft)
+    normalized = transfer_fields(record)
     visit_id = str(patient.get("visit_id") or "").strip()
     card_id = str(patient.get("clinical_card_id") or "").strip()
     url = patient.get("clinical_card_url") or (
