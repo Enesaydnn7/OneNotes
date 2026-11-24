@@ -5,12 +5,13 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<":
 const MISS = "belirtilmedi";
 const isMiss = (v) => !v || String(v).trim().toLowerCase() === MISS;
 // COMED'e yazılamayan kalem ve varsayılan değer işaretleri (sunucu: comed_view.py).
-const mark = (v) => {
-  const h = esc(v).replace(/\n/g, "<br>");
-  if (String(v).includes("COMED'e yazılamadı")) return `<span class="comed-fail">${h}</span>`;
-  if (String(v).includes("varsayılan değer")) return `<span class="comed-default">${h}</span>`;
+// Satır satır: çok satırlı alanda (fizik muayene + vital bulgular) yalnız ilgili satır boyanır.
+const mark = (v) => String(v ?? "").split(/\n/).map(line => {
+  const h = esc(line);
+  if (line.includes("COMED'e yazılamadı")) return `<span class="comed-fail">${h}</span>`;
+  if (line.includes("varsayılan değer")) return `<span class="comed-default">${h}</span>`;
   return h;
-};
+}).join("<br>");
 const val = (v) => isMiss(v) ? `<span class="val-missing">belirtilmedi</span>` : mark(v);
 const fmtNum = (n) => Number(n || 0).toLocaleString("tr-TR");
 const fmtUsd = (c) => { c = Number(c || 0); const d = (c > 0 && c < 0.01) ? 6 : 4; return "$" + c.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };

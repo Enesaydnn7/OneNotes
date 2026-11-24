@@ -156,7 +156,7 @@ class ReportViewScriptTests(unittest.TestCase):
         # sonu olarak yazılmış, panel JS'i SyntaxError ile hiç çalışmamıştı.
         js = (Path(main.__file__).parent / "static" / "report_view.js").read_text(encoding="utf-8")
         self.assertFalse([line for line in js.splitlines() if line.rstrip().endswith("replace(/")])
-        self.assertIn("replace(/" + chr(92) + "n/g", js)
+        self.assertIn("split(/" + chr(92) + "n/)", js)
 
 
 if __name__ == "__main__":
