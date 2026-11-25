@@ -129,7 +129,12 @@ def _lookup(table: dict[str, Any], name: Any) -> Any:
 
 def _mark(text: str, failed: dict[str, str], name: Any) -> str:
     reason = _lookup(failed, name)
-    return f"{text} — {YAZILAMADI}: {reason}" if reason else text
+    if not reason:
+        return text
+    # "COMED'e yazılamadı: COMED kaydetmedi (veritabanı hatası…)" tekrarı yerine parantezli neden.
+    if reason.startswith("COMED kaydetmedi (") and reason.endswith(")"):
+        return f"{text} — {YAZILAMADI} {reason[len('COMED kaydetmedi '):]}"
+    return f"{text} — {YAZILAMADI}: {reason}"
 
 
 def _marks(eff: dict) -> dict[str, str]:

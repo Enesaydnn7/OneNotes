@@ -130,7 +130,7 @@ class ComedPanelEsitlemeTests(unittest.TestCase):
                          {"Parol", "Ayak Bileği Grafisi (Sağ)", "Transözofageal ekokardiografi"})
         # COMED'in iç hata ayrıntısı (adres, yığın izi, istek) doktora gösterilmez.
         eko = [x for x in e["lab"] if "ekokardiografi" in x][0]
-        self.assertIn("COMED kaydetmedi (veritabanı hatası, COMED tarafında)", eko)
+        self.assertIn("COMED'e yazılamadı (veritabanı hatası, COMED tarafında)", eko)
         shown = json.dumps([e, sync, body["comed_rows"]], ensure_ascii=False)
         for leak in ("localhost", "PusulaTfs", "OkuyanDoktorId", "procedureModels", "endpoint"):
             self.assertNotIn(leak, shown)
