@@ -634,6 +634,14 @@ def _set_doctor_active(session: dict, account: dict, active: bool) -> dict:
     return {"username": username, "active": active}
 
 
+def _delete_doctor(session: dict, account: dict) -> dict:
+    """Kalıcı silme (25 Kasım: "Kapat" pasifleştiriyordu, silme yoktu). Açık
+    oturumlar düşer: hesap olmayınca panel, eklenti ve mobil jetonu reddedilir."""
+    db.doctor_account_delete(account["username"])
+    _audit(session, "doctor.delete", account["username"], hospital_id=account.get("hospital_id"))
+    return {"username": account["username"], "deleted": True}
+
+
 def _unbind_doctor(session: dict, account: dict) -> dict:
     db.doctor_account_update(account["username"], comed_user_id=None, comed_personnel_id="")
     _audit(session, "doctor.unbind_comed", account["username"],
@@ -661,6 +669,11 @@ async def console_doctor_reset(username: str, session: dict = Depends(console_ad
 async def console_doctor_active(username: str, body: DoctorActiveIn,
                                 session: dict = Depends(console_admin)):
     return _set_doctor_active(session, _doctor_or_404(username), body.active)
+
+
+@router.delete("/admin/api/yonetim/doctors/{username}")
+async def console_doctor_delete(username: str, session: dict = Depends(console_admin)):
+    return _delete_doctor(session, _doctor_or_404(username))
 
 
 @router.put("/admin/api/yonetim/doctors/{username}")
@@ -745,6 +758,14 @@ async def console_manager_active(username: str, body: DoctorActiveIn,
     _audit(session, "manager.enable" if body.active else "manager.disable", username,
            hospital_id=account["hospital_id"])
     return {"username": username, "active": body.active}
+
+
+@router.delete("/admin/api/yonetim/managers/{username}")
+async def console_manager_delete(username: str, session: dict = Depends(console_admin)):
+    account = _manager_or_404(username)
+    db.manager_delete(username)
+    _audit(session, "manager.delete", username, hospital_id=account["hospital_id"])
+    return {"username": username, "deleted": True}
 
 
 # ------------------------------------------------------------------ hastane paneli (/hastane)
@@ -918,6 +939,11 @@ async def hospital_doctor_reset(username: str, session: dict = Depends(hospital_
 async def hospital_doctor_active(username: str, body: DoctorActiveIn,
                                  session: dict = Depends(hospital_manager)):
     return _set_doctor_active(session, _own_doctor(session, username), body.active)
+
+
+@router.delete("/hastane/api/doctors/{username}")
+async def hospital_doctor_delete(username: str, session: dict = Depends(hospital_manager)):
+    return _delete_doctor(session, _own_doctor(session, username))
 
 
 @router.post("/hastane/api/doctors/{username}/audio")

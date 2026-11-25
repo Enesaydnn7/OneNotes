@@ -29,13 +29,13 @@
         </div>
       </div>
       <div class="topbar-meta">
-        <span class="pill"><i class="bi bi-shield-lock"></i> {{ user }}</span>
         {% if admin %}
         <a class="pill pill-link current" href="/admin/yonetim"><i class="bi bi-hospital"></i> Yönetim Merkezi</a>
         <a class="pill pill-link" href="/admin"><i class="bi bi-mic"></i> Ses kayıtları</a>
         <a class="pill pill-link" href="/admin/eklenti"><i class="bi bi-puzzle"></i> Eklenti ayarları</a>
         <a class="pill pill-out" href="/admin/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
         {% else %}
+        <span class="pill"><i class="bi bi-shield-lock"></i> {{ user }}</span>
         <a class="pill pill-out" href="/hastane/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
         {% endif %}
       </div>
@@ -124,13 +124,10 @@
           <label class="c-wide">COMED API adresi <small>(boş bırakılabilir — web adresinden otomatik bulunur)</small><input name="comed_api_base" placeholder="https://hastaneapi.comed.mlpcare.com/tr-tr/api/json"></label>
           <label class="c-wide">Not<input name="notes" maxlength="500" placeholder="Sözleşme, iletişim kişisi..."></label>
           <label class="c-check"><input name="active" type="checkbox" checked> Erişim açık</label>
-          <label class="c-wide">Doktor girişi
-            <select name="login_mode" class="c-select">
-              <option value="password">OneNotes şifresi (şifreyi biz üretiriz)</option>
-              <option value="microsoft">Kurum hesabıyla giriş — Microsoft (Outlook / Office 365)</option>
-              <option value="ldap">Kurumsal giriş — hastanenin LDAP / Active Directory hesabı</option>
-            </select>
-          </label>
+          <!-- 25 Kasım: doktorlar yalnız kurum hesabıyla (Microsoft Entra) girer; şifre
+               ve LDAP seçeneği arayüzden kalktı. Hastane yöneticisi yine şifreyle girer. -->
+          <input type="hidden" name="login_mode" value="microsoft">
+          <p class="c-wide c-hint">Doktor girişi: <b>kurum hesabıyla (Microsoft Entra)</b>. Doktora şifre verilmez.</p>
         </div>
         <fieldset class="c-ldap hidden" id="h-sso">
           <legend>Kurum hesabıyla giriş (Microsoft)</legend>

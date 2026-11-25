@@ -2059,6 +2059,15 @@ def doctor_account_update(username: str, **values) -> bool:
         return cur.rowcount > 0
 
 
+def doctor_account_delete(username: str) -> bool:
+    """Doktor hesabını kalıcı sil. Görüşme kayıtları ve raporları silinmez
+    (kayıt sahibinin kullanıcı adı kayıtta kalır); doktor iş listesi gider."""
+    with _lock, _conn() as c:
+        cur = c.execute("DELETE FROM doctor_accounts WHERE username=?", (username,))
+        c.execute("DELETE FROM comed_worklist WHERE synced_by=?", (username,))
+        return cur.rowcount > 0
+
+
 def ldap_hospitals() -> list[dict]:
     """Kurumsal girişi (LDAP) açık hastaneler."""
     with _lock, _conn() as c:
@@ -2172,6 +2181,11 @@ def manager_update(username: str, **values) -> bool:
         cur = c.execute(f"UPDATE hospital_managers SET {sets} WHERE username=?",
                         (*fields.values(), username))
         return cur.rowcount > 0
+
+
+def manager_delete(username: str) -> bool:
+    with _lock, _conn() as c:
+        return c.execute("DELETE FROM hospital_managers WHERE username=?", (username,)).rowcount > 0
 
 
 def activity_add(actor: str, kind: str, target: str | None = None,

@@ -43,6 +43,7 @@
 .mini-btn.primary:hover{background:var(--teal-2)}
 .mini-btn.danger{color:var(--bad);border-color:#f0c6c6}
 .mini-btn.danger:hover{background:var(--bad-bg)}
+.mini-btn.icon-only{padding-left:9px;padding-right:9px}
 .mini-btn.pdf{background:#b5322d;color:#fff;border-color:#b5322d}
 .mini-btn.pdf:hover{background:#992925}
 .mini-btn:disabled{opacity:.6;cursor:default}

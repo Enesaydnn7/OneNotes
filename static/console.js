@@ -49,10 +49,11 @@
   const ACTION_LABELS = {
     "hospital.create": "Hastane açıldı", "hospital.update": "Hastane güncellendi",
     "doctor.create": "Doktor hesabı açıldı", "doctor.reset_password": "Doktor şifresi sıfırlandı",
-    "doctor.enable": "Doktor hesabı açıldı (yeniden)", "doctor.disable": "Doktor hesabı kapatıldı",
+    "doctor.enable": "Doktor hesabı aktifleştirildi", "doctor.disable": "Doktor hesabı pasifleştirildi",
+    "doctor.delete": "Doktor hesabı silindi", "manager.delete": "Yönetici hesabı silindi",
     "doctor.update": "Doktor bilgisi güncellendi", "doctor.unbind_comed": "COMED kimliği sıfırlandı",
     "manager.create": "Hastane yöneticisi açıldı", "manager.reset_password": "Yönetici şifresi sıfırlandı",
-    "manager.enable": "Yönetici hesabı açıldı", "manager.disable": "Yönetici hesabı kapatıldı",
+    "manager.enable": "Yönetici hesabı aktifleştirildi", "manager.disable": "Yönetici hesabı pasifleştirildi",
     "doctor.ldap_join": "Kurumsal girişle hesap istendi", "doctor.approve": "Doktor hesabı onaylandı",
     "doctor.reject": "Hesap isteği reddedildi", "doctor.sso_join": "Kurum hesabıyla hesap istendi",
   };
@@ -148,16 +149,16 @@
       && (!q || `${d.display_name} ${d.username}`.toLocaleLowerCase("tr-TR").includes(q)));
     $("#d-body").innerHTML = rows.length ? rows.map((d) => {
       const status = d.pending ? '<span class="c-badge warn">Onay bekliyor</span>'
-        : !d.active ? '<span class="c-badge off">Kapalı</span>'
+        : !d.active ? '<span class="c-badge off" title="Giriş yapamaz">Pasif</span>'
         : !d.hospital_active ? '<span class="c-badge warn">Hastane kapalı</span>'
-        : '<span class="c-badge ok">Açık</span>';
+        : '<span class="c-badge ok">Aktif</span>';
       const ldap = d.login_mode === "ldap" || d.login_mode === "microsoft";
       const actions = d.pending ? `
           <button class="mini-btn primary" data-act="d-toggle" data-user="${esc(d.username)}"><i class="bi bi-check2"></i> Onayla</button>
           <button class="mini-btn danger" data-act="d-reject" data-user="${esc(d.username)}">Reddet</button>` : `
-          ${ldap ? "" : `<button class="mini-btn" data-act="d-reset" data-user="${esc(d.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>`}
-          ${ADMIN && (d.comed_user_id || d.comed_personnel_id) ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktorun COMED kimliğini sıfırla">COMED'i sıfırla</button>` : ""}
-          <button class="mini-btn ${d.active ? "danger" : ""}" data-act="d-toggle" data-user="${esc(d.username)}">${d.active ? "Kapat" : "Aç"}</button>`;
+          ${ADMIN && (d.comed_user_id || d.comed_personnel_id) ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktor başka bir COMED kullanıcısıyla çalışacaksa: eşleşme silinir, COMED'e bir sonraki girişinde yeniden öğrenilir">COMED eşleşmesini sıfırla</button>` : ""}
+          <button class="mini-btn" data-act="d-toggle" data-user="${esc(d.username)}" title="${d.active ? "Hesap durur, giriş yapamaz; kayıtları kalır. Sonra yeniden aktifleştirilebilir." : "Hesap yeniden giriş yapabilir"}">${d.active ? "Pasifleştir" : "Aktifleştir"}</button>
+          <button class="mini-btn danger icon-only" data-act="d-delete" data-user="${esc(d.username)}" title="Hesabı kalıcı sil" aria-label="Sil"><i class="bi bi-trash"></i></button>`;
       // Ses izni: biz her zaman; hastane yöneticisi ancak bizden izni varsa değiştirir.
       const canToggleAudio = ADMIN || state.hospitals[0]?.audio_manager;
       const audio = `<label class="c-switch c-switch-sm" title="${d.audio_access ? "Doktor kendi görüşmelerinin sesini dinleyebilir" : "Doktor ses kayıtlarını dinleyemez"}">
@@ -539,7 +540,7 @@
       hForm.elements.license_from.value = h.license_from || "";
       hForm.elements.license_until.value = h.license_until || "";
       hForm.elements.active.checked = Boolean(h.active);
-      hForm.elements.login_mode.value = h.login_mode || "password";
+      hForm.elements.login_mode.value = "microsoft";
       hForm.elements.ldap_auto_join.checked = Boolean(h.ldap_auto_join);
       hForm.elements.sso_auto_join.checked = Boolean(h.ldap_auto_join);
       hForm.elements.seat_unlimited.checked = Boolean(h.seat_unlimited);
@@ -800,9 +801,14 @@
         showCreds([{...result, display_name: d.display_name, hospital: d.hospital_name}]);
       }
       if (button.dataset.act === "d-toggle") {
-        if (d.active && !confirm(`${d.display_name} hesabı kapatılsın mı? Panel, eklenti ve mobil oturumları hemen düşer.`)) return;
+        if (d.active && !d.pending && !confirm(`${d.display_name} pasifleştirilsin mi? Panel, eklenti ve mobil oturumları hemen düşer; kayıtları kalır, sonra yeniden aktifleştirebilirsiniz.`)) return;
         await api(`${path}/active`, {method: "POST", body: {active: !d.active}});
-        toast(d.pending ? "Hesap onaylandı" : d.active ? "Hesap kapatıldı" : "Hesap açıldı");
+        toast(d.pending ? "Hesap onaylandı" : d.active ? "Hesap pasifleştirildi" : "Hesap aktifleştirildi");
+      }
+      if (button.dataset.act === "d-delete") {
+        if (!confirm(`${d.display_name} (${d.username}) KALICI olarak silinsin mi? Bu geri alınamaz. Görüşme kayıtları ve raporları silinmez.`)) return;
+        await api(path, {method: "DELETE"});
+        toast("Hesap silindi");
       }
       if (button.dataset.act === "d-reject") {
         if (!confirm(`${d.display_name} hesap isteği reddedilsin mi? Hesap kapalı kalır.`)) return;
@@ -810,9 +816,9 @@
         toast("İstek reddedildi");
       }
       if (button.dataset.act === "d-unbind") {
-        if (!confirm("Doktorun COMED kimliği sıfırlansın mı? Bir sonraki aktarımda yeniden öğrenilir.")) return;
+        if (!confirm("Doktorun COMED eşleşmesi sıfırlansın mı? Doktor başka bir COMED kullanıcısıyla çalışacaksa gerekir; COMED'e bir sonraki girişinde yeniden öğrenilir.")) return;
         await api(`${path}/unbind-comed`, {method: "POST", body: {}});
-        toast("COMED kimliği sıfırlandı");
+        toast("COMED eşleşmesi sıfırlandı");
       }
       await load();
     } catch (error) {
@@ -831,10 +837,11 @@
         <td class="c-mono">${esc(m.username)}</td>
         <td>${esc(m.hospital_name)}</td>
         <td>${fmtDate(m.last_login_at)}</td>
-        <td>${m.active ? '<span class="c-badge ok">Açık</span>' : '<span class="c-badge off">Kapalı</span>'}</td>
+        <td>${m.active ? '<span class="c-badge ok">Aktif</span>' : '<span class="c-badge off" title="Giriş yapamaz">Pasif</span>'}</td>
         <td><div class="c-row-act">
           <button class="mini-btn" data-act="m-reset" data-user="${esc(m.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>
-          <button class="mini-btn ${m.active ? "danger" : ""}" data-act="m-toggle" data-user="${esc(m.username)}">${m.active ? "Kapat" : "Aç"}</button>
+          <button class="mini-btn" data-act="m-toggle" data-user="${esc(m.username)}">${m.active ? "Pasifleştir" : "Aktifleştir"}</button>
+          <button class="mini-btn danger icon-only" data-act="m-delete" data-user="${esc(m.username)}" title="Hesabı kalıcı sil" aria-label="Sil"><i class="bi bi-trash"></i></button>
         </div></td>
       </tr>`).join("") : '<tr><td colspan="6" class="c-empty">Hastane yöneticisi yok. "Yönetici ekle" ile açın.</td></tr>';
   }
@@ -872,9 +879,14 @@
           showCreds([{...result, display_name: m.display_name, hospital: m.hospital_name}]);
         }
         if (button.dataset.act === "m-toggle") {
-          if (m.active && !confirm(`${m.display_name} hesabı kapatılsın mı? Hastane paneli oturumu hemen düşer.`)) return;
+          if (m.active && !confirm(`${m.display_name} pasifleştirilsin mi? Hastane paneli oturumu hemen düşer.`)) return;
           await api(`${path}/active`, {method: "POST", body: {active: !m.active}});
-          toast(m.active ? "Hesap kapatıldı" : "Hesap açıldı");
+          toast(m.active ? "Hesap pasifleştirildi" : "Hesap aktifleştirildi");
+        }
+        if (button.dataset.act === "m-delete") {
+          if (!confirm(`${m.display_name} (${m.username}) KALICI olarak silinsin mi? Bu geri alınamaz.`)) return;
+          await api(path, {method: "DELETE"});
+          toast("Hesap silindi");
         }
         await load();
       } catch (error) {
