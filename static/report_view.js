@@ -23,7 +23,9 @@ function comedStatusHTML(status) {
   const labels = {
     queued: ["Aktarım sırasında", "pending"], filling: ["Alanlar dolduruluyor", "pending"],
     ready_for_review: ["Aktarım bitti · genel doktor kontrolü gerekli", "review"],
-    completed: ["COMED kaydı tamamlandı", "done"], failed: ["Aktarım başarısız", "failed"]
+    completed: ["COMED kaydı tamamlandı", "done"], failed: ["Aktarım başarısız", "failed"],
+    // Doktor aktarılanları COMED kartından silip kaydetti (eskiden "Henüz aktarılmadı" görünüyordu).
+    removed: ["Aktarılanlar COMED kartından silinmiş · yeniden aktarabilirsiniz", "idle"]
   };
   const item = labels[status] || ["Henüz aktarılmadı", "idle"];
   return `<small class="comed-inline-status ${item[1]}">${item[0]}</small>`;
