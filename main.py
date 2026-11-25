@@ -1740,7 +1740,7 @@ async def mobile_records(
 ):
     if user.get("role") == "admin":
         return {"records": db.liste(limit=limit), "stats": db.istatistik()}
-    records = [item for item in db.liste(limit=limit, owner_user=user["user"])
+    records = [item for item in db.liste(limit=limit, owner_user=user["user"], owner_role=user.get("role"))
                if _in_current_hospital(user, item)]
     return {
         "records": [_without_vendor(item) for item in records],
@@ -1751,7 +1751,7 @@ async def mobile_records(
 @app.get("/api/v1/mobile/records/{kid}")
 async def mobile_record(kid: int, user: dict = Depends(mobile_auth)):
     owner = None if user.get("role") == "admin" else user["user"]
-    record = db.getir(kid, owner_user=owner)
+    record = db.getir(kid, owner_user=owner, owner_role=None if owner is None else user.get("role"))
     if not record or not _in_current_hospital(user, record):
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
     record = comed_view.align(record)

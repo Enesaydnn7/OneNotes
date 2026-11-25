@@ -33,6 +33,36 @@ class SecurityRegressionTests(_Base):
                                         json={"hospital_id": hid, "display_name": "Dr Sahte", "username": name})
             self.assertEqual(response.status_code, 400, (name, response.text))
 
+    def test_same_named_doctor_cannot_read_patient_records_even_bypassing_the_name_rule(self):
+        """Ad kuralı atlansa bile (hesap doğrudan veritabanına açılsa) hasta kaydı okunamaz:
+        yetki kaydın sahibinin rolüne bakar, kullanıcı adının yazılışına değil."""
+        h1, h2 = self.hospital(name="H1"), self.hospital(name="H2")
+        real = self.doctor(h1, "gercek@h1.test")
+        for patient in ("476644@h" + str(h1), "476644"):
+            kid = db.kaydet(transkript="gizli öykü", hasta={}, doktor={}, yonetim={}, comed={}, usage={},
+                            owner_user=patient, assigned_doctor_user=real["username"],
+                            metadata={"api_role": "patient", "api_user": patient})
+            self.assertEqual(db.getir(kid)["hospital_id"], h1)
+            db.doctor_account_create(patient, "Sahte", h2, auth.sifre_hashle("x"))
+            fake = TestClient(main.app)
+            fake.cookies.set(auth.COOKIE, auth.token_uret(patient, "doctor"))
+            self.assertEqual(fake.get(f"/doctor/api/records/{kid}").status_code, 404, patient)
+            bearer = {"Authorization": f"Bearer {auth.api_token_uret(patient, 'doctor')}"}
+            self.assertEqual(fake.get(f"/api/v1/mobile/records/{kid}", headers=bearer).status_code, 404, patient)
+            self.assertNotIn(kid, [r["id"] for r in fake.get("/api/v1/mobile/records", headers=bearer).json()["records"]])
+            self.assertIsNone(db.getir_for_doctor(kid, patient))
+            self.assertIsNone(db.ses_getir_for_doctor(kid, patient))
+            fake.close()
+            # Atanan gerçek doktor görmeye devam eder.
+            self.assertIsNotNone(db.getir_for_doctor(kid, real["username"]))
+            db.doctor_account_delete(patient)
+        # Sahte hesap varken gelen yeni hasta kaydı da o hesabın hastanesine düşmez.
+        db.doctor_account_create("476644@h" + str(h1), "Sahte", h2, auth.sifre_hashle("x"))
+        kid = db.kaydet(transkript="x", hasta={}, doktor={}, yonetim={}, comed={}, usage={},
+                        owner_user="476644@h" + str(h1), assigned_doctor_user=real["username"],
+                        metadata={"api_role": "patient"})
+        self.assertEqual(db.getir(kid)["hospital_id"], h1)
+
     def test_recreated_username_does_not_revive_old_tokens(self):
         hid = self.hospital()
         created = self.doctor(hid, "eda@goztepe.test")

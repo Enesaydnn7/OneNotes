@@ -609,27 +609,38 @@ def kaydet(transkript: str, hasta: dict, doktor: dict, yonetim: dict,
            metadata: dict = None, owner_user: str = None,
            assigned_doctor_user: str = None) -> int:
     j = lambda d: json.dumps(d or {}, ensure_ascii=False)
+    owner_role = "patient" if (metadata or {}).get("api_role") == "patient" else "doctor"
     with _lock, _conn() as c:
-        hospital_id = _record_hospital(c, owner_user, assigned_doctor_user)
+        hospital_id = _record_hospital(c, owner_user, assigned_doctor_user, owner_role)
         return _insert_id(
             c,
             """INSERT INTO kayitlar
                (olusturma, transkript, hasta, doktor, yonetim, comed, usage, ses, ses_mime,
                  ses_ad, ozet, source, client_version, metadata, owner_user,
-                 assigned_doctor_user, hospital_id)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 assigned_doctor_user, hospital_id, owner_role)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (datetime.now().isoformat(timespec="seconds"), transkript,
              j(hasta), j(doktor), j(yonetim), j(comed), j(usage),
              ses, ses_mime, ses_ad, _kisa_ozet(doktor, transkript),
              (source or "web")[:30], (client_version or "")[:30] or None,
               j(metadata), (owner_user or "")[:200] or None,
-              (assigned_doctor_user or "")[:200] or None, hospital_id),
+              (assigned_doctor_user or "")[:200] or None, hospital_id, owner_role),
         )
 
 
-def _record_hospital(c, owner_user: str | None, assigned_doctor_user: str | None) -> int | None:
-    """Kaydın hastanesi: kaydı yapan doktorun (hasta kaydında atanan doktorun) hastanesi."""
-    for username in (owner_user, assigned_doctor_user):
+def _record_hospital(c, owner_user: str | None, assigned_doctor_user: str | None,
+                     owner_role: str = "doctor") -> int | None:
+    """Kaydın hastanesi: kaydı yapan doktorun (hasta kaydında atanan doktorun) hastanesi.
+
+    Hasta kaydında sahip adı doktor hesaplarında ARANMAZ: hasta oturumunun
+    hastanesi kendi adındadır ("476644@h2"); aynı adlı bir doktor hesabı kaydı
+    kendi hastanesine çekemez."""
+    if owner_role == "patient":
+        _, _, scope = str(owner_user or "").partition("@h")
+        if scope.isdigit():
+            return int(scope)
+    candidates = (owner_user, assigned_doctor_user) if owner_role == "doctor" else (assigned_doctor_user,)
+    for username in candidates:
         if not username:
             continue
         row = c.execute("SELECT hospital_id FROM doctor_accounts WHERE username=?",
@@ -639,11 +650,14 @@ def _record_hospital(c, owner_user: str | None, assigned_doctor_user: str | None
     return None
 
 
-def liste(limit: int = 200, owner_user: str | None = None):
+def liste(limit: int = 200, owner_user: str | None = None, owner_role: str | None = None):
     """Admin listesi için özet satırlar (ses baytları hariç — hafif olsun)."""
     with _lock, _conn() as c:
         owner_clause = "WHERE k.owner_user=?" if owner_user is not None else ""
         params = (owner_user, limit) if owner_user is not None else (limit,)
+        if owner_user is not None and owner_role:
+            owner_clause += " AND k.owner_role=?"
+            params = (owner_user, owner_role, limit)
         rows = c.execute(
             """SELECT k.id, k.olusturma, k.ozet, k.ses_mime, k.ses_ad, k.usage,
                        k.source, k.client_version, k.owner_user, k.assigned_doctor_user, k.hospital_id,
@@ -665,10 +679,13 @@ def liste(limit: int = 200, owner_user: str | None = None):
     return out
 
 
-def getir(kid: int, owner_user: str | None = None):
+def getir(kid: int, owner_user: str | None = None, owner_role: str | None = None):
     with _lock, _conn() as c:
         owner_clause = " AND owner_user=?" if owner_user is not None else ""
         params = (kid, owner_user) if owner_user is not None else (kid,)
+        if owner_role:
+            owner_clause += " AND owner_role=?"
+            params = (*params, owner_role)
         r = c.execute(
             """SELECT id, olusturma, transkript, hasta, doktor, yonetim, comed, usage,
                        source, client_version, metadata, owner_user, assigned_doctor_user, hospital_id,
@@ -699,7 +716,7 @@ def liste_for_doctor(doctor_user: str, limit: int = 200) -> list[dict]:
                       (SELECT status FROM comed_transfers t
                        WHERE t.record_id=k.id ORDER BY t.id DESC LIMIT 1) AS comed_status
                FROM kayitlar k
-               WHERE (k.owner_user=? OR k.assigned_doctor_user=?) AND (k.hospital_id IS NULL OR k.hospital_id=(SELECT hospital_id FROM doctor_accounts WHERE username=?))
+               WHERE ((k.owner_user=? AND k.owner_role='doctor') OR k.assigned_doctor_user=?) AND (k.hospital_id IS NULL OR k.hospital_id=(SELECT hospital_id FROM doctor_accounts WHERE username=?))
                ORDER BY k.id DESC LIMIT ?""",
             (doctor_user, doctor_user, doctor_user, limit),
         ).fetchall()
@@ -726,7 +743,7 @@ def comed_records_for_doctor(doctor_user: str, limit: int = 300) -> list[dict]:
                       (SELECT status FROM comed_transfers t
                        WHERE t.record_id=k.id ORDER BY t.id DESC LIMIT 1) AS comed_status
                FROM kayitlar k
-               WHERE (k.owner_user=? OR k.assigned_doctor_user=?) AND (k.hospital_id IS NULL OR k.hospital_id=(SELECT hospital_id FROM doctor_accounts WHERE username=?))
+               WHERE ((k.owner_user=? AND k.owner_role='doctor') OR k.assigned_doctor_user=?) AND (k.hospital_id IS NULL OR k.hospital_id=(SELECT hospital_id FROM doctor_accounts WHERE username=?))
                ORDER BY k.id DESC LIMIT ?""",
             (doctor_user, doctor_user, doctor_user, limit),
         ).fetchall()
@@ -813,7 +830,7 @@ def getir_for_doctor(kid: int, doctor_user: str) -> dict | None:
                       source, client_version, metadata, owner_user, assigned_doctor_user,
                       ses_mime, ses_ad, CASE WHEN ses IS NOT NULL THEN 1 ELSE 0 END AS ses_var
                FROM kayitlar k
-               WHERE k.id=? AND (k.owner_user=? OR k.assigned_doctor_user=?) AND (k.hospital_id IS NULL OR k.hospital_id=(SELECT hospital_id FROM doctor_accounts WHERE username=?))""",
+               WHERE k.id=? AND ((k.owner_user=? AND k.owner_role='doctor') OR k.assigned_doctor_user=?) AND (k.hospital_id IS NULL OR k.hospital_id=(SELECT hospital_id FROM doctor_accounts WHERE username=?))""",
             (kid, doctor_user, doctor_user, doctor_user),
         ).fetchone()
     if not row:
@@ -1019,12 +1036,12 @@ def comed_patient_hospitals(identity_hash: str = "", number_hash: str = "") -> s
             if not value:
                 continue
             rows = c.execute(
-                f"""SELECT DISTINCT a.hospital_id FROM comed_worklist w
+                f"""SELECT DISTINCT a.hospital_id AS hid FROM comed_worklist w
                     LEFT JOIN doctor_accounts a ON a.username = w.synced_by
                     WHERE w.{column}=?""",
                 (value,),
             ).fetchall()
-            hospitals.update(row[0] for row in rows)
+            hospitals.update(row["hid"] for row in rows)
     return hospitals
 
 
@@ -1474,7 +1491,7 @@ def ses_getir_for_doctor(kid: int, doctor_user: str):
     with _lock, _conn() as c:
         row = c.execute(
             """SELECT ses, ses_mime, ses_ad FROM kayitlar k
-               WHERE k.id=? AND (k.owner_user=? OR k.assigned_doctor_user=?) AND (k.hospital_id IS NULL OR k.hospital_id=(SELECT hospital_id FROM doctor_accounts WHERE username=?))""",
+               WHERE k.id=? AND ((k.owner_user=? AND k.owner_role='doctor') OR k.assigned_doctor_user=?) AND (k.hospital_id IS NULL OR k.hospital_id=(SELECT hospital_id FROM doctor_accounts WHERE username=?))""",
             (kid, doctor_user, doctor_user, doctor_user),
         ).fetchone()
     if not row or not row["ses"]:
@@ -1527,7 +1544,7 @@ def istatistik_for_doctor(doctor_user: str) -> dict:
     with _lock, _conn() as c:
         rows = c.execute(
             """SELECT usage FROM kayitlar
-               WHERE owner_user=? OR assigned_doctor_user=?""",
+               WHERE (owner_user=? AND owner_role='doctor') OR assigned_doctor_user=?""",
             (doctor_user, doctor_user),
         ).fetchall()
     token = 0
@@ -1710,6 +1727,7 @@ def _init_tenancy(c):
                                         "extension_seen_at": "TEXT NOT NULL DEFAULT ''"})
     # v4.2.1: görüşme, kaydedildiği hastanede kalır (doktor taşınsa da).
     _add_columns(c, "kayitlar", {"hospital_id": "INTEGER"})
+    _add_columns(c, "kayitlar", {"owner_role": "TEXT NOT NULL DEFAULT 'doctor'"})
     # Lisans başlangıcı; doktor koltuğu ve aylık görüşme hakkı için ayrı
     # "Sınırsız" kutucukları ("0 = sınırsız" kuralının yerine); ses kayıtları:
     # saklansın mı, hastane yöneticisi dinleyebilir mi (Yönetim Merkezi'nde biz).
@@ -1726,6 +1744,17 @@ def _init_tenancy(c):
     _add_columns(c, "doctor_accounts", {"audio_access": "INTEGER NOT NULL DEFAULT 1",
                                         "name_source": "TEXT NOT NULL DEFAULT ''"})
     c.execute("CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY, at TEXT NOT NULL)")
+    if _migration_once(c, "owner_role_v1"):
+        # Hasta uygulamasından gelen eski kayıtlar: metadata'da api_role=patient ya da
+        # sahibi atanan doktordan farklı (hasta kaydı her zaman bir doktora atanır).
+        for row in c.execute("SELECT id, metadata, owner_user, assigned_doctor_user FROM kayitlar").fetchall():
+            try:
+                role = (json.loads(row["metadata"] or "{}") or {}).get("api_role")
+            except (TypeError, ValueError):
+                role = None
+            assigned = row["assigned_doctor_user"] or ""
+            if role == "patient" or (assigned and (row["owner_user"] or "") != assigned):
+                c.execute("UPDATE kayitlar SET owner_role='patient' WHERE id=?", (row["id"],))
     if _migration_once(c, "unlimited_flags_v1"):
         # O güne kadar 0 yazılmış sınır "sınırsız" demekti; kutucuğa taşınır.
         c.execute("UPDATE hospitals SET seat_unlimited=1 WHERE seat_limit<=0")
@@ -2088,6 +2117,8 @@ def doctor_account_delete(username: str) -> bool:
         cur = c.execute("DELETE FROM doctor_accounts WHERE username=?", (username,))
         c.execute("DELETE FROM comed_worklist WHERE synced_by=?", (username,))
         gone = f"silindi:{username}"
+        c.execute("UPDATE kayitlar SET owner_user=? WHERE owner_user=? AND owner_role='doctor'", (gone, username))
+        c.execute("UPDATE kayitlar SET assigned_doctor_user=? WHERE assigned_doctor_user=?", (gone, username))
         c.execute("UPDATE comed_transfers SET requested_by=? WHERE requested_by=?", (gone, username))
         c.execute("UPDATE comed_trace_events SET captured_by=? WHERE captured_by=?", (gone, username))
         c.execute("UPDATE transcription_jobs SET requested_by=? WHERE requested_by=?", (gone, username))
