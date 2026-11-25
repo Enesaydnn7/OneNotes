@@ -203,8 +203,8 @@ function autoStatus(text, busy = true) {
 }
 
 const AUTO_ERRORS = {
-  interaction_required: "Microsoft'ta açık oturum yok. Bir kez aşağıdan girin; sonra COMED'e girdiğinizde kendiliğinden bağlanır.",
-  login_required: "Microsoft'ta açık oturum yok. Bir kez aşağıdan girin; sonra COMED'e girdiğinizde kendiliğinden bağlanır.",
+  interaction_required: "Henüz bağlanmadı. Bir kez “OneNotes'a giriş yap”a basın; sonra COMED'e girdiğinizde kendiliğinden bağlanır.",
+  login_required: "Henüz bağlanmadı. Bir kez “OneNotes'a giriş yap”a basın; sonra COMED'e girdiğinizde kendiliğinden bağlanır.",
   account_selection_required: "Birden çok Microsoft hesabı açık. Aşağıdan hesabınızı seçin.",
   cancelled: "Giriş penceresi kapatıldı.",
   unsupported: "Bu Chrome sürümü şifresiz girişi desteklemiyor; Chrome'u güncelleyin.",
@@ -233,18 +233,22 @@ async function checkSso() {
   } catch (_) {
     ssoAvailable = true;
   }
-  $("ms-login").classList.toggle("hidden", !ssoAvailable);
-  // Kurum girişi kapalı sunucuda (yerel geliştirme) şifreli form açık gelir.
-  if (!ssoAvailable) $("pw-login").open = true;
+  // Giriş düğmesi her zaman doktor paneline gider (kurum hesabı ya da şifre orada).
 }
 
 function maybeAutoLogin() {
   if (saved.token || autoTried) return;
   autoTried = true;
-  checkSso().then(() => { if (ssoAvailable) msLogin(false); });
+  // Önce doktor panelinin açık oturumu, sonra sessiz kurum girişi (background.js autoLogin).
+  checkSso().then(() => msLogin(false));
 }
 
-$("ms-login").addEventListener("click", () => msLogin(true));
+// Giriş doktor panelinde yapılır (kurum hesabı ya da şifre); panel açılınca
+// eklenti o oturuma kendiliğinden bağlanır (doctor_bridge.js, background linkFromPanelSession).
+$("ms-login").addEventListener("click", () => {
+  chrome.tabs.create({url: `${apiBase()}/doctor/login`});
+  loginStatus("Açılan sekmede giriş yapın; bu panel kendiliğinden bağlanır.");
+});
 $("open-settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("connect").addEventListener("click", login);
 $("password").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
@@ -532,12 +536,21 @@ function renderCard() {
 function transferInfo(t) {
   if (!t) return {label: "COMED'e aktarılmadı", tone: "", running: false};
   if (t.stale) return {label: "Aktarım takıldı", tone: "bad", running: false};
+  // Kart yoklandı ve muayene metni kartta yok: silinmiş ya da kaydedilmeden kapatılmış.
+  if (["ready_for_review", "completed"].includes(t.status) && t.card_state && t.card_state.text === false) {
+    return {label: "Kartta muayene metni yok", tone: "bad", running: false, missing: true};
+  }
   const [label, tone] = TRANSFER_TEXT[t.status] || ["", ""];
   return {label, tone, running: ["queued", "filling"].includes(t.status)};
 }
 
 function renderReview(t) {
   if (!t || !["ready_for_review", "completed", "failed"].includes(t.status)) return "";
+  if (transferInfo(t).missing) {
+    return `<p class="sp-error">Aktarılan muayene metni şu an COMED kartında görünmüyor (silinmiş ya da
+      Kaydet'e basılmadan kapatılmış).${t.card_state.plan ? " İstemler kartta duruyor." : ""}
+      Gerekirse yeniden aktarın.</p>`;
+  }
   const review = t.review || [];
   const written = t.written ? `<p class="sp-ok-line">✓ ${t.written} alan karta yazıldı. Kontrol edip Kaydet'e siz basın.</p>` : "";
   if (!review.length) return written;
@@ -553,7 +566,7 @@ function renderLatest(r) {
   const info = transferInfo(t);
   const action = info.running
     ? '<button class="sp-btn big" type="button" disabled><span class="sp-spin"></span>COMED\'e yazılıyor…</button>'
-    : t && !t.stale && !["failed", "removed"].includes(t.status)
+    : t && !t.stale && !info.missing && !["failed", "removed"].includes(t.status)
       ? `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>Yeniden aktar</button>`
       : `<button class="sp-btn big primary" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
           ${t && t.status !== "removed" ? "Yeniden aktar" : "COMED'e aktar"}</button>`;

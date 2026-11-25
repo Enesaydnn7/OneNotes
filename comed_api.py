@@ -1326,10 +1326,12 @@ def card_check(visit_id: int, since: datetime, results: dict, *, now: datetime |
         return {"calls": calls, "done": False, "present": None}
     if not all(_result_ok(results, key) for key in ("documents", "visit_diagnoses", "plans")):
         return {"calls": [], "done": True, "present": None}
-    has_text = any(
-        doc.get("document") == EXAM_DOCUMENT and _live(doc)
-        and any(_value_text(doc.get("values") or {}, code) for code in CARD_TEXT_CODES)
-        for doc in _rows(_payload(results, "documents")) if isinstance(doc, dict))
+    # Yalnız kartın gösterdiği EN SON muayene belgesi sayılır (25 Kasım 2026: eski
+    # bir taslakta metin kaldığı için boş kart "karta yazıldı" görünüyordu).
+    latest = next((doc for doc in _rows(_payload(results, "documents"))
+                   if isinstance(doc, dict) and doc.get("document") == EXAM_DOCUMENT and _live(doc)), None)
+    has_text = bool(latest) and any(_value_text(latest.get("values") or {}, code) for code in CARD_TEXT_CODES)
     has_dx = any(_live(d) for d in _rows(_payload(results, "visit_diagnoses")))
     has_plan = any(_live(p) for p in _rows(_payload(results, "plans")))
-    return {"calls": [], "done": True, "present": has_text or has_dx or has_plan}
+    return {"calls": [], "done": True, "present": has_text or has_dx or has_plan,
+            "parts": {"text": has_text, "dx": has_dx, "plan": has_plan}}

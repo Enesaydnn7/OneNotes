@@ -49,6 +49,13 @@ class CardCheckPlanTests(unittest.TestCase):
         self.assertTrue(comed_api.card_check(8, SINCE, card(diagnoses=[{"icd": {"code": "R10.4"}}]))["present"])
         self.assertTrue(comed_api.card_check(8, SINCE, card(plans=[{"title": "Hemogram"}]))["present"])
 
+    def test_only_the_latest_exam_document_counts(self):
+        """25 Kasım 2026: eski taslakta metin kaldı diye boş kart "karta yazıldı" görünüyordu."""
+        step = comed_api.card_check(8, SINCE, card(documents=[EMPTY_EXAM, EXAM], plans=[{"title": "EKG"}]))
+        self.assertTrue(step["present"])
+        self.assertEqual(step["parts"], {"text": False, "dx": False, "plan": True})
+        self.assertIs(comed_api.card_check(8, SINCE, card(documents=[EMPTY_EXAM, EXAM]))["present"], False)
+
     def test_failed_read_never_decides(self):
         results = card()
         results["plans"] = {"ok": False, "status": 500, "data": None, "error": "x"}

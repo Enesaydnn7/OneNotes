@@ -111,7 +111,28 @@ class ExtensionConstantTests(unittest.TestCase):
             elif ch == "/" and nxt == "*":
                 end = source.find("*/", i + 2)
                 i = n if end == -1 else end + 2
-            elif ch in "\"'`":
+            elif ch == "/" and (source[:i].rstrip()[-1:] or "(") in "(,=:[!&|?{};+-*%<>~^":
+                # Düzenli ifade (/[&<>"']/g): içindeki tırnaklar dize sanılmasın.
+                j, in_class = i + 1, False
+                while j < n and source[j] != chr(10):
+                    c = source[j]
+                    if c == "\\":
+                        j += 2
+                        continue
+                    if c == "[":
+                        in_class = True
+                    elif c == "]":
+                        in_class = False
+                    elif c == "/" and not in_class:
+                        break
+                    j += 1
+                out.append("//")
+                i = j + 1
+            elif ch == "`":
+                # Şablon dize; ${…} içinde iç içe şablon olabilir (`${x ? ` (ICD-10)` : ""}`).
+                out.append("``")
+                i = ExtensionConstantTests._skip_template(source, i)
+            elif ch in "\"'":
                 j = i + 1
                 while j < n and source[j] != ch:
                     j += 2 if source[j] == "\\" else 1
@@ -121,6 +142,35 @@ class ExtensionConstantTests(unittest.TestCase):
                 out.append(ch)
                 i += 1
         return "".join(out)
+
+    @staticmethod
+    def _skip_template(source: str, i: int) -> int:
+        """Açılış ` işaretinden kapanışın sonrasına (iç içe ${…} ve şablonlarla)."""
+        n, j = len(source), i + 1
+        while j < n:
+            c = source[j]
+            if c == "\\":
+                j += 2
+            elif c == "`":
+                return j + 1
+            elif c == "$" and source[j + 1:j + 2] == "{":
+                depth, j = 1, j + 2
+                while j < n and depth:
+                    c = source[j]
+                    if c == "`":
+                        j = ExtensionConstantTests._skip_template(source, j)
+                        continue
+                    if c in "\"'":
+                        k = j + 1
+                        while k < n and source[k] != c:
+                            k += 2 if source[k] == "\\" else 1
+                        j = k + 1
+                        continue
+                    depth += {"{": 1, "}": -1}.get(c, 0)
+                    j += 1
+            else:
+                j += 1
+        return n
 
     def test_every_constant_is_declared(self):
         config = (EXTENSION / "config.js").read_text(encoding="utf-8")

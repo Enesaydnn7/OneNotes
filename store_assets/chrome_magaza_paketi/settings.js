@@ -73,7 +73,7 @@ function renderAccount(value) {
   $("account-sub").textContent = linked
     ? [value.hospitalName, value.username].filter(Boolean).join(" · ")
     : "COMED'e girdiğinizde kendiliğinden bağlanır.";
-  $("account-action").textContent = linked ? "Çıkış yap" : "Microsoft ile giriş yap";
+  $("account-action").textContent = linked ? "Çıkış yap" : "OneNotes'a giriş yap";
   $("account-action").dataset.linked = linked ? "1" : "0";
 }
 
@@ -116,10 +116,7 @@ $("account-action").addEventListener("click", async () => {
     toast("Çıkış yapıldı");
     return;
   }
-  $("account-action").disabled = true;
-  const result = await sendMessage({type: "onenotes-auto-login", interactive: true, reason: "ayarlar"});
-  $("account-action").disabled = false;
-  toast(result.ok ? "Bağlandı" : (result.error || "Giriş tamamlanamadı"));
+  chrome.tabs.create({url: `${String(ONENOTES_API).replace(/\/$/, "")}/doctor/login`});
 });
 
 $("pos-reset").addEventListener("click", async () => {

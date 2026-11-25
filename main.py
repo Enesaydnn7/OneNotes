@@ -1274,6 +1274,8 @@ def _panel_transfer(transfer: dict) -> dict:
         **{key: transfer.get(key) for key in ("id", "status", "stale", "error")},
         "written": done,
         "review": review,
+        # Kartın son yoklaması: {"text", "dx", "plan"} (yoklanmadıysa yok).
+        "card_state": (transfer.get("debug") or {}).get("card_state"),
     }
 
 
@@ -1642,6 +1644,14 @@ async def mobile_comed_bridge_card_check(
     if step["done"] and step["present"] is False:
         db.comed_transfer_update(transfer["id"], "removed", "Aktarılanlar COMED kartından silinmiş")
         return {"calls": [], "done": True, "removed": True}
+    # Kartta bölüm bölüm ne duruyor (muayene metni / tanı / istem): yan panel muayene
+    # metni silinmiş ya da kaydedilmemiş kartı "karta yazıldı" diye göstermesin.
+    parts = step.get("parts")
+    debug = transfer.get("debug") or {}
+    if step["done"] and parts and debug.get("card_state") != parts:
+        db.comed_transfer_update(transfer["id"], transfer["status"], transfer.get("error"),
+                                 debug={**debug, "card_state": parts})
+        return {"calls": [], "done": True}
     return {"calls": step["calls"], "done": step["done"], "quiet": True}
 
 

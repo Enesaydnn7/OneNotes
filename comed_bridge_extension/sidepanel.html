@@ -29,14 +29,13 @@
       <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#0d0d0d"/><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.4" stroke-linecap="round"/></svg>
     </div>
     <h2>COMED'e girince bağlanır</h2>
-    <p class="sp-note">Şifre gerekmez. COMED'de oturumunuz açıkken OneNotes kurum hesabınızla kendiliğinden bağlanır ve COMED'deki doktorla eşleşir.</p>
+    <p class="sp-note">COMED'de oturumunuz açıkken eklenti OneNotes hesabınızla kendiliğinden bağlanır ve COMED'deki doktorla eşleşir. Bağlanmadıysa bir kez OneNotes'a giriş yapın; sonra COMED'e her girişinizde kendiliğinden bağlanır.</p>
     <div id="auto-status" class="sp-auto hidden" role="status"><span class="sp-spin"></span><span id="auto-text">Bağlanılıyor…</span></div>
-    <button id="ms-login" class="sp-btn primary wide sp-ms" type="button">
-      <svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
-      Microsoft ile giriş yap</button>
+    <button id="ms-login" class="sp-btn primary wide sp-ms" type="button">OneNotes'a giriş yap</button>
     <p id="login-status" class="sp-note"></p>
-    <details id="pw-login" class="sp-alt">
-      <summary>Kurum hesabı olmayanlar: kullanıcı adı ve şifre</summary>
+    <!-- Eski şifreli giriş formu: düğmeler betikte bağlı kalsın diye gizli durur. -->
+    <details id="pw-login" class="sp-alt hidden">
+      <summary>Kullanıcı adı ve şifre</summary>
       <label>E-posta ya da kullanıcı adı<input id="user" type="text" inputmode="email" autocomplete="username"
         spellcheck="false" placeholder="ad.soyad@hastane.com"></label>
       <label id="password-row" class="hidden">Şifre<input id="password" type="password" autocomplete="current-password"></label>
