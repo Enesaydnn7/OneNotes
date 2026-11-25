@@ -1121,6 +1121,7 @@
     }
   }
   function startBridge() {
+    if (comedUserId && !COMED_AUTH_RE.test(location.pathname)) storeComedUser(comedUserId);
     setTimeout(announceConnection, 800);
     setTimeout(monitorTick, 1500);
     monitorTimer = setInterval(monitorTick, 5000);

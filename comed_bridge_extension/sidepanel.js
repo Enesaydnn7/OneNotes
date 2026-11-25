@@ -330,7 +330,9 @@ async function readPage() {
     visitId: match ? match[1] : "",
     host: comed ? url.hostname : "",
     url: tab ? tab.url : "",
-    comed: ready ? "ready" : tabs.length ? "auth" : "none",
+    // "unread": COMED açık ve giriş ekranında değil ama oturumdaki doktor henüz okunmadı.
+    comed: ready ? "ready" : site && isAuthPath(url) ? "auth"
+      : tabs.some((t) => !isAuthPath(parsedUrl(t.url))) ? "unread" : tabs.length ? "auth" : "none",
     comedTabId: ready ? ready.id : (tabs[0] ? tabs[0].id : null),
     permission: site && !permitted ? site : null,
   };
@@ -480,6 +482,13 @@ function render() {
 
 function renderGate() {
   const comedUrl = data.webBase || saved.comedWebBase || "";
+  if (page.comed === "unread") {
+    $("gate").innerHTML = `<div class="sp-gate-icon">⏳</div>
+       <b>COMED oturumunuz okunuyor</b>
+       <p>COMED'de İş Listesi'ni açın ya da sayfayı yenileyin; hastalarınız birkaç saniyede burada görünür.</p>
+       ${page.kind === "comed" ? "" : '<button class="sp-btn primary" id="go-comed" type="button">COMED sekmesine geç</button>'}`;
+    return;
+  }
   $("gate").innerHTML = page.comed === "auth"
     ? `<div class="sp-gate-icon">🔒</div>
        <b>COMED'e giriş yapın</b>

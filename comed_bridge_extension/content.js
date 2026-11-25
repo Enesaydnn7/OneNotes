@@ -1318,6 +1318,9 @@
     }
   }
   function startBridge() {
+    // Eklenti yenilenince bu sekmede daha önce okunan COMED doktoru geri yazılır
+    // (yan panel iş listesini yeniden okumayı beklemeden açık oturumu bilsin).
+    if (comedUserId && !COMED_AUTH_RE.test(location.pathname)) storeComedUser(comedUserId);
     setTimeout(announceConnection, 800);
     setTimeout(monitorTick, 1500);
     monitorTimer = setInterval(monitorTick, 5000);
