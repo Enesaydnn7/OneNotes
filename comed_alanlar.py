@@ -4,9 +4,8 @@ Doktor panelindeki "COMED taslağı" tablosu bu listeden kurulur (comed_view.row
 Hedef sistem değişirse (başka bir HBYS) yalnız bu dosya değişir: alan anahtarı
 bizim taslağımızdaki yerdir, bölüm ve uç hedef sistemdeki karşılığıdır.
 
-ZORUNLU: COMED formunun boş bırakılamayan alanları. Bugünkü liste koddaki
-REQUIRED_FIELDS ile kayıt sırasında varsayılan yazılan ve COMED'in reddettiği
-alanlardan derlendi; kesin liste doktor/COMED ekibiyle netleşince burası güncellenir.
+ZORUNLU: COMED formunun boş bırakılamayan alanları (25 Kasım 2026'da doktorun
+verdiği liste; ayrıntı comed_integration.REQUIRED_FIELDS üstünde).
 """
 
 from __future__ import annotations
@@ -60,9 +59,8 @@ ISTEM_UCLARI = {
 }
 
 ZORUNLU = set(comed_integration.REQUIRED_FIELDS) | {
-    "vitals.pulse",            # boşsa form kaydedilmiyor; varsayılan 100 yazılıyor
-    "pain",                    # ağrı skoru COMED'de doktor tarafından girilmeli
-    "fall_risk",               # düşme riski formu zorunlu
-    "profile.family_history",  # soygeçmiş boş bırakılamıyor
+    "pain",                    # ağrı (varsa skoru)
+    "fall_risk",               # düşme riski formu
+    "profile.diseases",        # özgeçmiş: bilgi yoksa "Özellik yok"
     "diagnoses",               # COMED muayene kaydı için en az bir tanı istiyor
 }

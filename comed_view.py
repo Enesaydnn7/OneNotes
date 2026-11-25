@@ -10,19 +10,22 @@ yazılır:
 * aktarılmadıysa gönderilecek paketten (comed_integration.transfer_fields).
 
 COMED'e yazılamayan kalem (ör. ilaç etkileşimi uyarısı) listede kalır, yanına
-nedeni yazılır; kayıt yapılabilsin diye yazılan varsayılan değerler işaretlenir.
+kısa nedeni yazılır (kisa_hata: COMED'in iç hata ayrıntısı gösterilmez); görüşmede
+geçmediği için AI'nin doldurduğu zorunlu alanlar "AI doldurdu" diye işaretlenir.
 Veritabanındaki kayıt değişmez; yalnız gösterilen kopya hizalanır.
 """
 
 from __future__ import annotations
 
 from copy import deepcopy
+import re
 from typing import Any
 
 import comed_alanlar
 import comed_integration
 
 VARSAYILAN = "varsayılan değer, görüşmede geçmedi"
+AI_DOLDURDU = "AI doldurdu, kontrol edin"
 YAZILAMADI = "COMED'e yazılamadı"
 _UNITS = {"hour": "saat", "day": "gün", "week": "hafta", "month": "ay", "year": "yıl"}
 _FAILED = {"atlandı", "hata"}
@@ -43,6 +46,36 @@ def _key(value: Any) -> str:
     return _text(value).casefold()
 
 
+def kisa_hata(value: Any) -> str:
+    """COMED hata metnini doktorun okuyacağı kısa nedene indir.
+
+    COMED bazı hatalarda iç ayrıntıyı (yığın izi, iç sunucu adresi, istek
+    gövdesi) mesajın içine JSON olarak gömüyor (25 Kasım: hizmet isteminde
+    "Invalid column name 'OkuyanDoktorId'", localhost:9902, C:\\PusulaTfs...).
+    Paneller bunu göstermez; ham metin aktarım hata ayıklamasında (yönetici) kalır.
+    """
+    raw = _text(value)
+    if not raw:
+        return ""
+    text = raw
+    found = re.search(r'"(?:description|message|Message)"\s*:\s*"((?:[^"\\]|\\.)*)', raw)
+    if found:
+        text = found.group(1).replace('\\"', '"')
+    elif "{" in raw and ('"endpoint"' in raw or '"request"' in raw):
+        text = raw.split("{", 1)[0]
+    # Yığın izi ve Windows yolu ilk satırdan sonra başlar; adresler atılır.
+    text = re.split(r"\s+at\s+[\w.`]+\(|\s+in\s+[A-Za-z]:\\|\\r\\n|\\n|\r?\n", text, maxsplit=1)[0]
+    text = re.sub(r"https?://\S+", "", text).strip(" .;:")
+    kind = re.match(r"([^:]{3,40}?)\s+Hatas[ıi]\s*:", text, re.IGNORECASE)
+    if kind:
+        return f"COMED kaydetmedi ({kind.group(1).strip().lower()} hatası, COMED tarafında)"
+    if not text or re.search(r"exception|an error occurred|invalid column|\bsql\b", text, re.IGNORECASE):
+        return "COMED kaydetmedi (COMED tarafında hata)"
+    if re.fullmatch(r"HTTP \d+", text):
+        return f"COMED kaydetmedi ({text})"
+    return text if len(text) <= 160 else text[:158].rstrip() + "…"
+
+
 def _effective(record: dict) -> dict | None:
     """COMED'e giden (ya da gidecek) alanlar ve aktarım sonucu."""
     transfer = record.get("comed_transfer") or {}
@@ -57,6 +90,8 @@ def _effective(record: dict) -> dict | None:
             "fields": fields,
             "fallback": list(bundle.get("fallback_fields") or []),
             "missing": list(bundle.get("missing_required") or []),
+            "ai": comed_integration.ai_keys(bundle.get("ai_fields"), bundle.get("fallback_fields"),
+                                            bundle.get("missing_required")),
             "report": debug.get("report") if isinstance(debug.get("report"), dict) else {},
         }
     if not record.get("comed"):
@@ -68,6 +103,7 @@ def _effective(record: dict) -> dict | None:
         "fields": normalized["fields"],
         "fallback": list(normalized.get("fallback_fields") or []),
         "missing": list(normalized.get("missing_required") or []),
+        "ai": list(normalized.get("ai_fields") or []),
         "report": {},
     }
 
@@ -77,7 +113,7 @@ def _failures(report: dict) -> dict[str, str]:
     out: dict[str, str] = {}
     for item in report.get("items") or []:
         if isinstance(item, dict) and item.get("status") in _FAILED:
-            out[_key(item.get("item"))] = _text(item.get("detail")) or "nedeni bildirilmedi"
+            out[_key(item.get("item"))] = kisa_hata(item.get("detail")) or "nedeni bildirilmedi"
     return out
 
 
@@ -96,8 +132,15 @@ def _mark(text: str, failed: dict[str, str], name: Any) -> str:
     return f"{text} — {YAZILAMADI}: {reason}" if reason else text
 
 
-def _default(text: str, key: str, fallback: list[str]) -> str:
-    return f"{text} ({VARSAYILAN})" if key in fallback and text else text
+def _marks(eff: dict) -> dict[str, str]:
+    """Alan -> işaret: AI'nin doldurduğu zorunlu alan ya da (zorunlu olmayan) varsayılan."""
+    marks = {key: VARSAYILAN for key in eff["fallback"]}
+    marks.update({key: AI_DOLDURDU for key in eff.get("ai") or []})
+    return marks
+
+
+def _default(text: str, key: str, marks: dict[str, str]) -> str:
+    return f"{text} ({marks[key]})" if key in marks and text else text
 
 
 def _named(items: Any) -> list[tuple[str, str]]:
@@ -149,7 +192,7 @@ def _drug_line(drug: dict) -> str:
 
 
 def _epicrisis(base: dict, eff: dict) -> dict:
-    f, fb = eff["fields"], eff["fallback"]
+    f, fb = eff["fields"], _marks(eff)
     failed = _failures(eff["report"])
     e = deepcopy(base) if isinstance(base, dict) else {}
 
@@ -158,8 +201,10 @@ def _epicrisis(base: dict, eff: dict) -> dict:
     e["oyku"] = _default(_text(f.get("patient_story")), "patient_story", fb) or "belirtilmedi"
 
     pain = f.get("pain") if isinstance(f.get("pain"), dict) else {}
-    if pain.get("score") is not None:
-        e["agriSkoru"] = str(pain["score"])
+    if pain.get("exists") is False:
+        e["agriSkoru"] = _default("yok", "pain", fb)
+    elif pain.get("score") is not None:
+        e["agriSkoru"] = _default(str(pain["score"]), "pain", fb)
     elif "pain" in eff["missing"]:
         e["agriSkoru"] = "belirtilmedi (COMED'de doktor girmeli)"
     else:
@@ -203,7 +248,7 @@ def _epicrisis(base: dict, eff: dict) -> dict:
                 for d in diagnoses]
     on = [_text(d.get("description")) for d in diagnoses if d.get("diagnosis_type") != "definitive"]
     kesin = [_text(d.get("description")) for d in diagnoses if d.get("diagnosis_type") == "definitive"]
-    e["onTani"] = ", ".join(x for x in on if x) or "belirtilmedi"
+    e["onTani"] = _default(", ".join(x for x in on if x), "diagnoses", fb) or "belirtilmedi"
     e["kesinTani"] = ", ".join(x for x in kesin if x) or "belirtilmedi"
 
     plan = _default(_text(f.get("treatment_plan_label")), "treatment_plan_label", fb)
@@ -215,30 +260,28 @@ def _epicrisis(base: dict, eff: dict) -> dict:
     e["kontrol"] = {
         "onerildi": suggested if isinstance(suggested, bool) else None,
         "zaman": control.get("zaman") or "belirtilmedi",
-        "not": _text(f.get("control_note")) or "belirtilmedi",
+        "not": _text(f.get("control_note"))
+        or _default("önerilmedi" if suggested is False else "", "is_control_suggested", fb) or "belirtilmedi",
     }
     return e
 
 
 def _summary(eff: dict) -> dict:
     report = eff["report"]
-    pulse = ((eff["fields"].get("vitals") or {}) if isinstance(eff["fields"].get("vitals"), dict) else {}).get("pulse")
     unwritten = [
         {"bolum": _text(i.get("section")), "kalem": _text(i.get("item")),
-         "neden": _text(i.get("detail")) or "nedeni bildirilmedi"}
+         "neden": kisa_hata(i.get("detail")) or "nedeni bildirilmedi"}
         for i in report.get("items") or [] if isinstance(i, dict) and i.get("status") in _FAILED
     ]
-    defaults = [
-        comed_integration.FALLBACK_LABELS[k][1].format(pulse=pulse if pulse is not None else "")
-        for k in eff["fallback"] if k in comed_integration.FALLBACK_LABELS
-    ]
+    ai = [f"{comed_integration.AI_FIELD_LABELS[k]}: {comed_integration.ai_value(k, eff['fields']) or '—'}"
+          for k in eff.get("ai") or []]
     missing = [comed_integration.MISSING_LABELS[k][0] + ": " + comed_integration.MISSING_LABELS[k][1]
                for k in eff["missing"] if k in comed_integration.MISSING_LABELS]
     return {
         "kaynak": eff["kaynak"],
         "transfer_id": eff["transfer_id"],
         "yazilamayan": unwritten,
-        "varsayilan": defaults,
+        "ai": ai,
         "eksik": missing,
         "notlar": [_text(n) for n in report.get("notes") or [] if _text(n)],
     }
@@ -344,7 +387,7 @@ def _status(report_item: dict | None, transferred: bool) -> tuple[str, str]:
     if not report_item:
         return "rapor yok", "Aktarım raporunda bu kalem yer almıyor."
     status = _DURUM.get(report_item.get("status"), _text(report_item.get("status")))
-    return status, _text(report_item.get("detail"))
+    return status, kisa_hata(report_item.get("detail"))
 
 
 def rows(eff: dict) -> list[dict]:
@@ -367,6 +410,8 @@ def rows(eff: dict) -> list[dict]:
                         for items in value.values() for v in (items or []))
             source = "görüşme" if heard else "varsayılan"
             note = "Görüşmede geçmeyen gruplara 'Özellik Yok' yazıldı." if heard else ""
+        elif key in (eff.get("ai") or []):
+            source = "AI çıkarımı"
         elif key in fallback:
             source = "varsayılan"
         elif key in missing:
@@ -417,7 +462,8 @@ def rows(eff: dict) -> list[dict]:
             if not hit and key.startswith("profile.") and transferred:
                 hit = index.get("Özgeçmiş", {}).get(_key("Özgeçmiş listeleri"))
             status, detail = _status(hit, transferred)
+            source = "AI çıkarımı" if key in (eff.get("ai") or []) else "görüşme"
             out.append({"anahtar": key, "bolum": item_section, "alan": label, "deger": text,
-                        "kaynak": "görüşme", "zorunlu": key in comed_alanlar.ZORUNLU,
+                        "kaynak": source, "zorunlu": key in comed_alanlar.ZORUNLU,
                         "uc": item_endpoint, "durum": status, "neden": detail})
     return out

@@ -278,13 +278,22 @@
     const tip = layer.querySelector("[data-g-tip]");
     let stopped = false;
     const stop = () => { stopped = true; };
+    // Doktor sayfada herhangi bir yere basınca, yazınca ya da başka ekrana
+    // geçince gölge hemen kaybolur (25 Kasım: Hizmet İstem penceresi açılınca
+    // "Kaydet ve İmzala" balonu boş yerde asılı kalıyordu). Tekerlekle
+    // kaydırmak yalnız turu durdurur; gölge son düğmenin üstünde bekler.
+    const listeners = new AbortController();
+    const cleanup = () => { stopped = true; listeners.abort(); layer.remove(); };
+    for (const name of ["pointerdown", "keydown"]) {
+      addEventListener(name, cleanup, {capture: true, signal: listeners.signal});
+    }
+    addEventListener("wheel", stop, {once: true, capture: true, signal: listeners.signal});
+    const href = location.href;
     // Hedef (ve yazısı) her karede yeniden ölçülür: sayfa kayarken de gölge
     // doğru yerde kalır (yumuşak kaydırma bitmeden ölçmek kaydırıyordu).
     let target = null;
     let mark = "";
     let caption = "";
-    // Doktor kendi işine başlarsa tur durur (ekranı onunla çekişmeyiz).
-    for (const name of ["pointerdown", "keydown", "wheel"]) addEventListener(name, stop, {once: true, capture: true});
     const pointAt = (el) => {
       const rect = visibleRect(el);
       if (!rect) return false;
@@ -304,7 +313,9 @@
       return true;
     };
     const track = () => {
-      if (!document.getElementById("onenotes-ghost")) return;
+      // Yeni tur bu katmanı kaldırdıysa ya da doktor başka ekrana geçtiyse
+      // (Hizmet İstem: ?app-action=...) bu tur biter.
+      if (!layer.isConnected || location.href !== href) return cleanup();
       if (target) layer.style.opacity = pointAt(target) ? "1" : "0";
       requestAnimationFrame(track);
     };
@@ -326,17 +337,15 @@
       await sleep(1250);
     }
     const save = findSaveButton();
-    if (!save) {
-      layer.remove();
+    if (!save || !layer.isConnected) {
+      cleanup();
       return;
     }
     if (!stopped) save.scrollIntoView({behavior: "smooth", block: "center"});
     layer.dataset.final = "1";
-    // Sayfa kaydırılsa da gölge düğmenin üstünde kalır (track); doktor düğmeye
-    // basınca (ya da 3 dk sonra) kaybolur.
+    // Sayfa kaydırılsa da gölge düğmenin üstünde kalır (track); doktor herhangi
+    // bir yere basınca (ya da 3 dk sonra) kaybolur.
     [target, mark, caption] = [save, SAVE_LABEL, " sizde · kontrol edip basın"];
-    const cleanup = () => layer.remove();
-    save.addEventListener("pointerdown", cleanup, {once: true});
     setTimeout(cleanup, 180000);
   }
 

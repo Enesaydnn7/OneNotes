@@ -247,10 +247,16 @@
     const tip = layer.querySelector("[data-g-tip]");
     let stopped = false;
     const stop = () => { stopped = true; };
+    const listeners = new AbortController();
+    const cleanup = () => { stopped = true; listeners.abort(); layer.remove(); };
+    for (const name of ["pointerdown", "keydown"]) {
+      addEventListener(name, cleanup, {capture: true, signal: listeners.signal});
+    }
+    addEventListener("wheel", stop, {once: true, capture: true, signal: listeners.signal});
+    const href = location.href;
     let target = null;
     let mark = "";
     let caption = "";
-    for (const name of ["pointerdown", "keydown", "wheel"]) addEventListener(name, stop, {once: true, capture: true});
     const pointAt = (el) => {
       const rect = visibleRect(el);
       if (!rect) return false;
@@ -269,7 +275,7 @@
       return true;
     };
     const track = () => {
-      if (!document.getElementById("onenotes-ghost")) return;
+      if (!layer.isConnected || location.href !== href) return cleanup();
       if (target) layer.style.opacity = pointAt(target) ? "1" : "0";
       requestAnimationFrame(track);
     };
@@ -289,15 +295,13 @@
       await sleep(1250);
     }
     const save = findSaveButton();
-    if (!save) {
-      layer.remove();
+    if (!save || !layer.isConnected) {
+      cleanup();
       return;
     }
     if (!stopped) save.scrollIntoView({behavior: "smooth", block: "center"});
     layer.dataset.final = "1";
     [target, mark, caption] = [save, SAVE_LABEL, " sizde · kontrol edip basın"];
-    const cleanup = () => layer.remove();
-    save.addEventListener("pointerdown", cleanup, {once: true});
     setTimeout(cleanup, 180000);
   }
 

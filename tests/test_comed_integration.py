@@ -38,14 +38,49 @@ class ComedIntegrationTests(unittest.TestCase):
             "auto_sign": True,
         })
 
-        self.assertFalse(normalized["fields"]["auto_sign"])
-        self.assertEqual(normalized["fields"]["diagnoses"][0]["code"], "M25.56")
-        self.assertEqual(normalized["fields"]["vitals"]["pulse"], 100)
-        self.assertFalse(normalized["fields"]["pain"]["exists"])
-        self.assertFalse(normalized["fields"]["fall_risk"]["exists"])
-        self.assertTrue(normalized["fields"]["profile"]["reviewed"])
-        self.assertIn("vitals.pulse", normalized["fallback_fields"])
-        self.assertIn("profile.reviewed", normalized["fallback_fields"])
+        fields = normalized["fields"]
+        self.assertFalse(fields["auto_sign"])
+        self.assertEqual(fields["diagnoses"][0]["code"], "M25.56")
+        # 25 Kasım zorunlu alan listesi: nabız ve öykü zorunlu değil, yer tutucu yok.
+        self.assertIsNone(fields["vitals"].get("pulse"))
+        self.assertNotIn("vitals.pulse", normalized["fallback_fields"])
+        self.assertEqual(fields["patient_story"], "Bir haftadır sürüyor.")
+        # Görüşmede geçmeyen zorunlular dolduruldu ve "AI doldurdu" listesinde.
+        self.assertFalse(fields["pain"]["exists"])
+        self.assertFalse(fields["fall_risk"]["exists"])
+        self.assertTrue(fields["profile"]["no_known_history"])
+        self.assertFalse(fields["is_control_suggested"])
+        self.assertGreaterEqual(len(fields["exam_simple_textarea"]), comed_integration.EXAM_NOTE_MIN)
+        self.assertEqual(normalized["ai_fields"], [
+            "exam_simple_textarea", "profile", "fall_risk", "pain", "treatment_note_v2",
+            "treatment_plan_label", "is_control_suggested"])
+        self.assertEqual(normalized["missing_required"], [])
+
+    def test_model_inferred_fields_are_flagged_and_unknown_keys_dropped(self):
+        normalized = comed_integration.normalize_draft({
+            "patient_complaint": "Karın ağrısı",
+            "complaint_start_date": {"value": 2, "unit": "day", "before": True},
+            "exam_simple_textarea": "Genel durumu iyi, bilinci açık, koopere ve oryante.",
+            "diagnoses": [{"code": "R10.4", "description": "Karın ağrısı"}],
+            "pain": {"exists": True, "score": 5},
+            "ai_inferred": ["pain", "exam_simple_textarea", "vitals.pulse", "bilinmeyen"],
+        })
+        self.assertNotIn("ai_inferred", normalized["fields"])
+        self.assertIn("pain", normalized["ai_fields"])
+        self.assertIn("exam_simple_textarea", normalized["ai_fields"])
+        self.assertNotIn("vitals.pulse", normalized["ai_fields"])
+        self.assertNotIn("patient_complaint", normalized["ai_fields"])
+        followups = comed_integration.doctor_followups(
+            {"requests": [{"fields": normalized["fields"]}], "ai_fields": normalized["ai_fields"],
+             "fallback_fields": normalized["fallback_fields"],
+             "missing_required": normalized["missing_required"]})
+        self.assertIn({"section": "Ağrı", "item": "Var, skor 5/10", "detail": comed_integration.AI_DETAIL,
+                       "status": "ai"}, followups)
+
+    def test_short_exam_note_is_padded_to_the_minimum(self):
+        fields = comed_integration.normalize_draft({"exam_simple_textarea": "Batın rahat."})["fields"]
+        self.assertGreaterEqual(len(fields["exam_simple_textarea"]), 30)
+        self.assertTrue(fields["exam_simple_textarea"].startswith("Batın rahat."))
 
     def test_complete_fall_risk_profile_and_pain_satisfy_observed_required_groups(self):
         normalized = comed_integration.normalize_draft({

@@ -102,10 +102,11 @@
 .rec-filter{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:14px;background:#fff;color:var(--text);max-width:240px}
 
 /* Epikriz = COMED (comed_view.py): yazılamayan ve varsayılan işaretleri */
-.comed-fail{color:#b42318;font-weight:650}.comed-default{color:#9a5b00}
+.comed-fail{color:#b42318;font-weight:650}.comed-default{color:#9a5b00}.comed-ai{color:#304779}
+.comed-warning.ai{background:#f2f6ff;color:#304779;border-color:#c9d6f5}
 .comed-sync{border:1px solid #cfe3dd;background:#f3faf7;border-radius:13px;padding:12px 14px}
 .comed-sync-head{display:flex;gap:7px;align-items:center;color:#0b5d57;font-weight:650;font-size:13px}
 .comed-sync-box{margin-top:9px;border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.5}
 .comed-sync-box ul{margin:4px 0 0;padding-left:18px}
 .comed-sync-box.fail{background:#fdecea;color:#912018}.comed-sync-box.default{background:#fff7e5;color:#76530d}
-.comed-sync-box.missing{background:#eef3ff;color:#304779}.comed-sync-box.note{background:#f4f4f5;color:#3f3f46}
+.comed-sync-box.missing{background:#eef3ff;color:#304779}.comed-sync-box.ai{background:#f2f6ff;color:#304779}.comed-sync-box.note{background:#f4f4f5;color:#3f3f46}

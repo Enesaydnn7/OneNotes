@@ -88,6 +88,10 @@ input:focus { outline: 2px solid #cfe7a4; border-color: var(--teal-2); }
 .sp-review li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
 .sp-review li span { font-weight: 600; }
 .sp-review li small { display: block; color: var(--muted); }
+.sp-review.sp-ai { background: #f2f6ff; border-color: #c9d6f5; }
+.sp-review.sp-ai b { color: #304779; }
+.sp-review.sp-ai li::before { background: #5b7bd5; }
+.sp-ai-note { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; }
 .sp-latest-links { display: flex; justify-content: space-between; margin-top: 10px; }
 .sp-latest-links .sp-link { padding: 0; }
 .sp-link.muted { color: var(--muted); }

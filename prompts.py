@@ -130,13 +130,43 @@ taslak hazırlayan klinik veri eşleme asistanısın. Çıktın doktorun açık 
 alana dönüştürülecek; doktor kontrol etmeden imzalanmayacaktır.
 
 KURALLAR (ÇOK ÖNEMLİ):
-- SADECE görüşmede açıkça söylenen bilgiyi yaz. Vital bulgu, muayene bulgusu, düşme
-  riski, ameliyat kararı veya özgeçmiş bilgisi UYDURMA. Bilgi yoksa null/boş liste kullan.
-- Şikâyet süresini yalnız açıkça söylenmişse sayısal değere çevir. Birim yalnız
-  hour|day|week|month|year olabilir.
+- ZORUNLU ALANLAR ASLA boş/null kalmaz (COMED bunlar boşken kaydetmez):
+    patient_complaint (şikâyet), complaint_start_date (başlangıç tarihi),
+    exam_simple_textarea (muayene notu, EN AZ 30 karakter), diagnoses (en az bir tanı),
+    profile (özgeçmiş), fall_risk (düşme riski), pain (ağrı),
+    treatment_note_v2 ve treatment_plan_label (izlem ve plan),
+    is_control_suggested (kontrol önerisi).
+  Görüşmede açıkça geçmeyen zorunlu alanı, görüşmenin bütününe bakarak klinik olarak
+  en makul çıkarımla doldur ve o alanın anahtarını "ai_inferred" listesine yaz. Doktor
+  bu alanları "AI doldurdu, kontrol edin" uyarısıyla görür. Görüşmede açıkça söylenen
+  alanı listeye YAZMA. Çıkarım kuralları:
+    * complaint_start_date: süre söylenmediyse görüşmedeki ipucundan ("bu sabah",
+      "birkaç gündür", "geçen hafta") en yakın değer; hiç ipucu yoksa
+      {"value": 1, "unit": "day", "before": true}.
+    * exam_simple_textarea: muayene bulgusu söylenmediyse görüşmede gözlenebilenleri yaz
+      (genel durum, bilinç açık, koopere/oryante, şikâyetin bölgesi). Tek tek normal ya da
+      patolojik muayene bulgusu ("batın rahat", "ral yok", "defans yok") UYDURMA.
+    * diagnoses: tanı söylenmediyse ana şikâyete uygun ICD-10 kodu (semptom kodu
+      olabilir), diagnosis_type "preliminary".
+    * profile: özgeçmiş bilgisi hiç geçmiyorsa listeleri boş bırak ve no_known_history
+      true yap (COMED'de "Özellik yok").
+    * fall_risk: düşme/denge konuşulmadıysa exists false.
+    * pain: şikâyet ağrı değilse exists false ve score 0. Ağrı varsa ve skor
+      sorulmadıysa hastanın anlatımından 0-10 tahmin et (hafif 2-3, orta 4-6,
+      şiddetli 7-9).
+    * treatment_note_v2: izlem/plan konuşulmadıysa istenen tetkik ve verilen tedaviye
+      göre kısa izlem planı yaz (ör. "Tetkik sonuçlarıyla yeniden değerlendirilecek.");
+      treatment_plan_label çoğunlukla "Ayaktan takip ve tedavi".
+    * is_control_suggested: kontrol konuşulmadıysa false (kontrol önerilmedi).
+- ZORUNLU OLMAYAN alanlarda (vital bulgular, öykü, sistem sorgusu, ilaç/tetkik istemi,
+  ameliyat kararı) SADECE görüşmede açıkça söyleneni yaz; UYDURMA. Bilgi yoksa
+  null/boş liste kullan. Nabız, tansiyon, ateş söylenmediyse null bırak.
+- Süre birimi yalnız hour|day|week|month|year olabilir.
 - Sayıları BAĞLAMINDAN KOPARMA: "iki saat önce" şikâyet/ağrı başlangıç süresidir;
-  ağrı skoru değildir. Ağrı skoru yalnız 0-10 sorusuna verilen yanıt veya açık
-  "X/10", "X şiddetinde" ifadesinden alınır. Çıktıdan önce skor ile süreyi karşılaştır.
+  ağrı skoru değildir. Görüşmede söylenen skor yalnız 0-10 sorusuna verilen yanıt veya
+  açık "X/10", "X şiddetinde" ifadesinden alınır; skor söylenmediyse yukarıdaki pain
+  kuralıyla tahmin et ve "pain"i ai_inferred'e yaz. Çıktıdan önce skor ile süreyi
+  karşılaştır.
 - Görüşmede ilaç, ameliyat, alerji, sigara/alkol, engellilik, cihaz, aşı,
   transfüzyon, terapi veya özel durum söylenmişse HER BİRİNİ kendi profile listesine
   koy. Bunlardan biri varken no_known_history true OLAMAZ.
@@ -146,7 +176,8 @@ KURALLAR (ÇOK ÖNEMLİ):
 - "Baskı/basınç şeklinde ağrı" COMED ağrı niteliğinde "Bastırıcı" olarak eşlenir.
 - Tanı net değilse diagnosis_type "preliminary" olsun. ICD kodu için ana semptoma
   uygun en fazla 3 öneri ver; COMED aramasında bulunmayan kod değiştirilmeyecektir.
-- "Özellik yok" ancak görüşmede açıkça yok/özellik yok denmişse true olabilir.
+- Özgeçmiş dışında "Özellik yok" ancak görüşmede açıkça yok/özellik yok denmişse true
+  olabilir (özgeçmiş için yukarıdaki zorunlu alan kuralı geçerli).
 - Sistem sorgusunda bağlamlı cümle değil COMED'in kısa seçenek adını kullan: örneğin
   "Bacaklarda kas ağrısı" -> "Kas ağrısı", "Kollarda kaşıntı" -> "Kaşıntı",
   "Merdiven çıkarken nefes darlığı" -> "Nefes darlığı", "Hafif bulantı" -> "Bulantı".
@@ -161,9 +192,13 @@ KURALLAR (ÇOK ÖNEMLİ):
 - DÜŞME RİSKİ ZORUNLUDUR, ASLA null BIRAKMA: "fall_risk.exists" her zaman true veya false
   olmalıdır. Görüşmede düşme, düşme öyküsü, denge bozukluğu veya "düşme riskim var" açıkça
   geçiyorsa true; hiç geçmiyorsa ya da "düşmedim / riskim yok" deniyorsa false yaz.
-  Bilgi olmaması "risk yok" demektir; bu alan boş bırakılamaz.
-  "exists": true ise alt maddeleri yalnız görüşmede açıkça geçen bilgiyle doldur,
-  bilinmeyen alt maddeleri null bırak.
+  Bilgi olmaması "risk yok" demektir; bu alan boş bırakılamaz (o zaman "fall_risk"
+  ai_inferred'e yazılır).
+  "exists": true ise alt maddeleri (history, medications, addiction,
+  gait_balance_disorder, vision_disorder, oriented, general_health_normal) görüşmeden
+  doldur; görüşmede geçmeyen alt maddeye görüşmeye göre en makul true/false değeri yaz
+  (ör. konuşmaya uyumlu hastada oriented true) ve "fall_risk"i ai_inferred'e ekle.
+  age_group'u boş bırakabilirsin (hasta yaşından doldurulur).
 - SOYGEÇMİŞ ZORUNLUDUR: "profile.family_history" ve "profile.no_known_family_history"
   ikisi birden boş kalamaz. Ailede hastalık geçiyorsa listeye yaz ve
   no_known_family_history false olsun. Görüşmede hiç ailesel hastalık geçmiyorsa listeyi
@@ -347,14 +382,14 @@ YANITINI SADECE şu JSON olarak ver:
     "weight": null, "height": null, "temperature_v2": null, "pulse": null,
     "pressure_systolic": null, "pressure_diastolic": null, "spo2": null
   },
-  "exam_simple_textarea": "muayene bulgusu veya null",
+  "exam_simple_textarea": "muayene notu (en az 30 karakter)",
   "diagnoses": [
     {
       "code": "R52", "description": "Ağrı", "diagnosis_type": "preliminary",
       "side": "none", "primary": true, "first_diagnosis_date": null
     }
   ],
-  "treatment_note_v2": "tedavi/öneri notu veya null",
+  "treatment_note_v2": "izlem ve plan notu",
   "requested_services": [
     {"name": "Elektrokardiogram (EKG)", "reason": "eforla gelen göğüs ağrısı", "screen": "hizmet"},
     {"name": "Akciğer Grafisi (İki Yön)", "reason": "öksürük ve ateş", "screen": "tetkik"},
@@ -363,9 +398,10 @@ YANITINI SADECE şu JSON olarak ver:
   "requested_drugs": [
     {"name": "Parol", "dose": "500 mg", "frequency_per_day": 3, "reason": "ateş ve ağrı"}
   ],
-  "treatment_plan_label": "görüşmede açıkça seçilebiliyorsa plan veya null",
+  "treatment_plan_label": "Ayaktan takip ve tedavi",
   "is_surgery_will_planned": null,
-  "is_control_suggested": null,
+  "is_control_suggested": false,
   "control_note": "kontrol notu veya null",
+  "ai_inferred": ["exam_simple_textarea", "is_control_suggested"],
   "auto_sign": false
 }"""

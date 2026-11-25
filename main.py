@@ -1259,12 +1259,13 @@ def _panel_transfer(transfer: dict) -> dict:
     report = ((transfer.get("debug") or {}).get("report") or {})
     review = [
         {"section": str(item.get("section") or ""), "item": str(item.get("item") or ""),
-         "detail": str(item.get("detail") or "")[:200], "status": item.get("status")}
+         "detail": comed_view.kisa_hata(item.get("detail")), "status": item.get("status")}
         for item in report.get("items") or []
         if isinstance(item, dict) and item.get("status") in {"atlandı", "hata"}
     ]
-    # Eksik zorunlu alanlar (ağrı skoru) ve yer tutucular (nabız 100) da: doktor
-    # bunları görmeden Kaydet'e basarsa görüşmede olmayan değer karta kalır.
+    # Eksik zorunlu alanlar (ağrı var, skor yok) ve AI'nin doldurdukları da
+    # (status "ai"): doktor bunları görmeden Kaydet'e basarsa görüşmede açıkça
+    # geçmeyen değer karta kalır. Yan panel "ai" olanları ayrı kutuda gösterir.
     if transfer.get("status") in {"ready_for_review", "completed"}:
         review += transfer.get("followups") or []
     review = review[:20]

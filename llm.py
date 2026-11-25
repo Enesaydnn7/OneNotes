@@ -204,6 +204,11 @@ def _reconcile_comed_with_epicrisis(transcript: str, doctor: dict, comed: dict) 
     """
     result = deepcopy(comed) if isinstance(comed, dict) else {}
     profile_was_present = isinstance(result.get("profile"), dict)
+
+    def heard(key: str) -> None:
+        """Alan görüşmeden geldi: modelin "AI doldurdu" işaretini kaldır."""
+        if isinstance(result.get("ai_inferred"), list):
+            result["ai_inferred"] = [item for item in result["ai_inferred"] if item != key]
     epicrisis = doctor.get("epikriz") if isinstance(doctor, dict) else {}
     epicrisis = epicrisis if isinstance(epicrisis, dict) else {}
 
@@ -250,6 +255,7 @@ def _reconcile_comed_with_epicrisis(transcript: str, doctor: dict, comed: dict) 
             result["pain"] = pain
         pain["exists"] = True
         pain["score"] = int(score_match.group(1))
+        heard("pain")
         if not _meaningful(pain.get("start_date")) and _meaningful(result.get("complaint_start_date")):
             pain["start_date"] = deepcopy(result["complaint_start_date"])
         folded = transcript.casefold()
@@ -259,6 +265,7 @@ def _reconcile_comed_with_epicrisis(transcript: str, doctor: dict, comed: dict) 
     physical_exam = epicrisis.get("fizikMuayene")
     if _meaningful(physical_exam):
         result["exam_simple_textarea"] = str(physical_exam).strip()
+        heard("exam_simple_textarea")
 
     if not result.get("diagnoses"):
         diagnoses = []
@@ -285,6 +292,8 @@ def _reconcile_comed_with_epicrisis(transcript: str, doctor: dict, comed: dict) 
         r"\b(düştüm|düştü|düşme (?:öyküm|öyküsü|hikayem|hikâyesi|riskim) var|düşme riskim var)\b",
         folded,
     )
+    if explicit_no_fall or explicit_fall:
+        heard("fall_risk")
     if explicit_no_fall:
         result["fall_risk"] = {"exists": False}
     elif explicit_fall:

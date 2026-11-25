@@ -39,6 +39,14 @@ COMED = {
     "requested_drugs": [{"name": "Parol", "frequency_per_day": 3, "reason": "Ateş ve ağrı"}],
 }
 PATIENT = {"visit_id": "22207363", "clinical_card_id": "1", "patient_name": "Test"}
+# 25 Kasım: COMED hizmet isteminde veritabanı hatası; yanıt gövdesinde yığın izi,
+# iç sunucu adresi ve istek gövdesi vardı, panel hepsini olduğu gibi gösterdi.
+COMED_DB_ERROR = (
+    '{\n  "description": "Veritabanı Hatası: An error occurred while updating the entries. '
+    "Invalid column name 'OkuyanDoktorId'.   at Pusula.EF.PusulaEntities.SaveChanges() in "
+    'C:\\\\PusulaTfs-Release\\\\HBYS\\\\x.cs:line 747",\n'
+    '  "endpoint": "http://localhost:9902/api/order/procedureOrder",\n'
+    '  "request": {"procedureModels": [{"executerDepartmentId": 19}]}\n}')
 
 
 @pytest.mark.real_accounts
@@ -78,8 +86,15 @@ class ComedPanelEsitlemeTests(unittest.TestCase):
         self.assertEqual([i["kod"] for i in e["icd"]], ["R07.4"])
         self.assertNotIn("Taşikardi", json.dumps(e, ensure_ascii=False))
         self.assertIn("Tansiyon 120/80 mmHg", e["fizikMuayene"])
-        self.assertIn(f"Nabız {fields['vitals']['pulse']}/dk ({comed_view.VARSAYILAN})", e["fizikMuayene"])
-        self.assertIn(comed_view.VARSAYILAN, e["baslangic"])
+        # 25 Kasım: nabız zorunlu değil; görüşmede yoksa yazılmaz (eskiden 100).
+        self.assertIsNone(fields["vitals"].get("pulse"))
+        self.assertNotIn("Nabız", e["fizikMuayene"])
+        # Görüşmede geçmeyen zorunlu alanlar "AI doldurdu" diye işaretli.
+        self.assertIn(comed_view.AI_DOLDURDU, e["baslangic"])
+        self.assertIn(comed_view.AI_DOLDURDU, e["fizikMuayene"])
+        self.assertEqual(e["agriSkoru"], f"yok ({comed_view.AI_DOLDURDU})")
+        self.assertEqual(e["kontrol"]["not"], f"önerilmedi ({comed_view.AI_DOLDURDU})")
+        self.assertNotIn(comed_view.AI_DOLDURDU, e["sikayet"])
         services = [s["name"] for s in fields["requested_services"]]
         self.assertEqual(e["lab"], [f"istendi: {name}" for name in services])
         self.assertEqual(e["soygecmis"], ["Annesi: Guatr"])
@@ -97,6 +112,8 @@ class ComedPanelEsitlemeTests(unittest.TestCase):
                 {"section": "Tetkik", "item": "Ayak Bileği Grafisi (Sağ)", "status": "atlandı",
                  "detail": "katalogda bulunamadı"},
                 {"section": "Tanı", "item": "R07.4", "status": "eklendi"},
+                {"section": "Hizmet", "item": "Transözofageal ekokardiografi", "status": "hata",
+                 "detail": COMED_DB_ERROR},
             ],
             "notes": ["Sistem Sorgulama 'Dolaşım Sistemi: Sızlama' COMED seçeneklerinde yok"],
         }})
@@ -109,8 +126,16 @@ class ComedPanelEsitlemeTests(unittest.TestCase):
         self.assertIn("COMED'e yazılamadı: COMED güvenlik kontrolü", e["tedavi"][0])
         grafi = [x for x in e["lab"] if "Ayak Bileği" in x][0]
         self.assertIn("COMED'e yazılamadı: katalogda bulunamadı", grafi)
-        self.assertEqual({x["kalem"] for x in sync["yazilamayan"]}, {"Parol", "Ayak Bileği Grafisi (Sağ)"})
-        self.assertTrue(any("Nabız" in x for x in sync["varsayilan"]))
+        self.assertEqual({x["kalem"] for x in sync["yazilamayan"]},
+                         {"Parol", "Ayak Bileği Grafisi (Sağ)", "Transözofageal ekokardiografi"})
+        # COMED'in iç hata ayrıntısı (adres, yığın izi, istek) doktora gösterilmez.
+        eko = [x for x in e["lab"] if "ekokardiografi" in x][0]
+        self.assertIn("COMED kaydetmedi (veritabanı hatası, COMED tarafında)", eko)
+        shown = json.dumps([e, sync, body["comed_rows"]], ensure_ascii=False)
+        for leak in ("localhost", "PusulaTfs", "OkuyanDoktorId", "procedureModels", "endpoint"):
+            self.assertNotIn(leak, shown)
+        self.assertIn("Kontrol önerisi: Önerilmedi", sync["ai"])
+        self.assertFalse(any("Nabız" in x for x in sync["ai"]))
         self.assertEqual(sync["notlar"], ["Sistem Sorgulama 'Dolaşım Sistemi: Sızlama' COMED seçeneklerinde yok"])
 
     def test_stored_record_and_transfer_bundle_unchanged(self):
@@ -160,8 +185,10 @@ class ComedAlanTablosuTests(ComedPanelEsitlemeTests):
     def test_rows_before_transfer(self):
         rows = self.record()["comed_rows"]
         pulse = self.row(rows, "vitals.pulse")
-        self.assertEqual((pulse["kaynak"], pulse["zorunlu"], pulse["durum"]), ("varsayılan", True, "aktarılmadı"))
+        self.assertEqual((pulse["kaynak"], pulse["zorunlu"], pulse["deger"]), ("boş", False, ""))
         self.assertEqual(pulse["uc"], "forms/document/saveDocumentProcesses")
+        exam = self.row(rows, "exam_simple_textarea")
+        self.assertEqual((exam["kaynak"], exam["zorunlu"]), ("AI çıkarımı", True))
         complaint = self.row(rows, "patient_complaint")
         self.assertEqual((complaint["kaynak"], complaint["deger"]), ("görüşme", COMED["patient_complaint"]))
         self.assertEqual(self.row(rows, "vitals.pressure")["deger"], "120/80 mmHg")

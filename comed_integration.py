@@ -10,15 +10,36 @@ from typing import Any
 import config
 
 
+# Zorunlu alanlar (25 Kasım 2026, doktorun verdiği liste = COMED'deki kırmızı
+# noktalı alanlar): şikâyet + başlangıç tarihi, muayene notu (en az 30
+# karakter), tanı, özgeçmiş (bilgi yoksa "Özellik yok"), düşme riski, ağrı,
+# izlem ve plan, kontrol önerisi (genelde "önerilmedi"). Görüşmede geçmeyeni
+# AI çıkarır ve doktor panelde/eklentide "AI doldurdu, kontrol edin" görür.
+# Nabız ve öykü artık zorunlu değil: görüşmede yoksa boş kalır (eskiden
+# nabız 100 ve "öykü belirtilmedi" yer tutucusu yazılıyordu).
 REQUIRED_FIELDS = (
     "patient_complaint",
     "complaint_start_date",
-    "patient_story",
     "exam_simple_textarea",
     "treatment_note_v2",
     "treatment_plan_label",
-    "is_surgery_will_planned",
+    "is_control_suggested",
 )
+EXAM_NOTE_MIN = 30
+
+# Zorunlu alan -> doktora gösterilen ad. "AI doldurdu" listesi bu sırayla çıkar.
+AI_FIELD_LABELS = {
+    "patient_complaint": "Şikâyet",
+    "complaint_start_date": "Başlangıç tarihi",
+    "exam_simple_textarea": "Muayene notu",
+    "diagnoses": "Tanı",
+    "profile": "Özgeçmiş",
+    "fall_risk": "Düşme riski",
+    "pain": "Ağrı",
+    "treatment_note_v2": "İzlem ve plan",
+    "treatment_plan_label": "Tedavi planı",
+    "is_control_suggested": "Kontrol önerisi",
+}
 
 SYSTEM_REVIEW_GROUPS = {
     "Genel Sistem Sorgusu": "Özellik Yok",
@@ -476,18 +497,6 @@ def _family_items(value: Any) -> list[dict[str, str | None]]:
     return items
 
 
-def _profile_present(profile: dict[str, Any]) -> bool:
-    return profile.get("reviewed") is True or profile.get("no_known_history") is True or any(
-        _present(profile.get(field))
-        for field in (
-            "diseases", "operations", "pharmacy_products", "allergies",
-            "addictions", "special_conditions", "vaccines", "devices",
-            "disabilities", "transfusions", "therapies", "occupation", "education",
-            "marital_status",
-        )
-    )
-
-
 def _family_history_present(profile: dict[str, Any]) -> bool:
     return profile.get("family_reviewed") is True or profile.get("no_known_family_history") is True or _present(
         profile.get("family_history")
@@ -523,6 +532,11 @@ def normalize_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
     """Model çıktısını güvenli, eksikleri açıkça işaretli COMED taslağına çevir."""
     data = deepcopy(draft or {})
     fallback_fields: list[str] = []
+    # Model, görüşmede açıkça geçmeyen zorunlu alanı çıkarımla doldurduğunda
+    # anahtarını buraya yazar (prompts.SYSTEM_COMED).
+    inferred = data.pop("ai_inferred", None)
+    ai_inferred = [str(key) for key in inferred if str(key) in AI_FIELD_LABELS] \
+        if isinstance(inferred, list) else []
     data["auto_sign"] = False
     if not isinstance(data.get("profile"), dict):
         data["profile"] = {}
@@ -556,6 +570,11 @@ def normalize_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
     )
     if any(data["profile"].get(field) for field in PROFILE_LIST_FIELDS):
         data["profile"]["no_known_history"] = False
+    elif data["profile"].get("no_known_history") is not True:
+        # Özgeçmiş zorunlu: görüşmede hiçbir özgeçmiş bilgisi yoksa "Özellik yok"
+        # (COMED'de kayıtlı özgeçmişi olan hastada köprü bunu yazmaz).
+        data["profile"]["no_known_history"] = True
+        fallback_fields.append("profile")
     if data["profile"]["family_history"]:
         data["profile"]["no_known_family_history"] = False
     elif data["profile"].get("no_known_family_history") is not True:
@@ -575,32 +594,31 @@ def normalize_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
         data["fall_risk"] = fall_risk_value
     if not isinstance(fall_risk_value.get("exists"), bool):
         fall_risk_value["exists"] = False
+        fallback_fields.append("fall_risk")
+    # Ağrı da zorunlu: model hiç karar vermediyse "yok". Ağrı var ama skor yoksa
+    # aşağıda eksik sayılır (skoru doktor girer; sayı uydurulmaz).
+    if not isinstance(data["pain"].get("exists"), bool):
+        data["pain"].update({"exists": False, "score": 0})
+        fallback_fields.append("pain")
 
     data["vitals"]["height"] = _height_cm(data["vitals"].get("height"))
 
-    # The doctor explicitly asked for a fully reviewable MVP draft.  These are
-    # operational placeholders, not inferred findings: the admin debug surface
-    # marks every one and the doctor still performs the final COMED review/sign.
+    # Model zorunlu alanı yine de boş bıraktıysa son çare: COMED formu boş
+    # zorunlu alanla kaydedilmiyor. Hepsi "AI doldurdu, kontrol edin" diye
+    # doktora gösterilir (doctor_followups); imza her zaman doktorda.
     fallback("patient_complaint", OPERATIONAL_DEFAULTS["patient_complaint"])
-    fallback("patient_story", OPERATIONAL_DEFAULTS["patient_story"])
     fallback("exam_simple_textarea", OPERATIONAL_DEFAULTS["exam_simple_textarea"])
     fallback("treatment_note_v2", OPERATIONAL_DEFAULTS["treatment_note_v2"])
     fallback("complaint_start_date", {"value": 1, "unit": "hour", "before": True})
     fallback("treatment_plan_label", "Ayaktan takip ve tedavi")
     fallback("is_surgery_will_planned", False)
     fallback("is_control_suggested", False)
-    fallback("fall_risk", {"exists": False})
-    fallback("pain", {"exists": False, "score": 0})
-    fallback("vitals.pulse", 100)
     exam_note = str(data.get("exam_simple_textarea") or "").strip()
-    if len(exam_note) < 35:
+    if len(exam_note) < EXAM_NOTE_MIN:
         data["exam_simple_textarea"] = (
             f"{exam_note} Doktor kontrolünde ayrıntılı muayene bulguları tamamlanacaktır."
         ).strip()
         fallback_fields.append("exam_simple_textarea")
-    if not _profile_present(data["profile"]):
-        data["profile"]["reviewed"] = True
-        fallback_fields.append("profile.reviewed")
     if not _family_history_present(data["profile"]):
         data["profile"]["family_reviewed"] = True
         fallback_fields.append("profile.family_reviewed")
@@ -762,18 +780,10 @@ def normalize_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
         fall_risk["age_group"] = None
 
     missing = [field for field in REQUIRED_FIELDS if not _present(data.get(field))]
-    if not _profile_present(data["profile"]):
-        missing.append("profile")
-    if not _family_history_present(data["profile"]):
-        missing.append("family_history")
     if not _fall_risk_present(data.get("fall_risk")):
         missing.append("fall_risk")
     if not _pain_present(data["pain"]):
         missing.append("pain")
-    vitals = data.get("vitals") or {}
-    for vital in ("pulse",):
-        if not _present(vitals.get(vital)):
-            missing.append(vital)
     if not diagnoses:
         missing.append("diagnosis")
 
@@ -781,51 +791,79 @@ def normalize_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
         "fields": data,
         "missing_required": missing,
         "fallback_fields": sorted(set(fallback_fields)),
+        "ai_fields": ai_keys(ai_inferred, fallback_fields, missing),
     }
 
 
 
 # Doktorun COMED'de tamamlaması gerekenler (doktor paneli + eklenti yan paneli).
-# missing_required: görüşmede geçmeyen zorunlu alanlar. fallback_fields: COMED
-# formu boş zorunlu alanla kaydedilemediği için yazılan yer tutucular; doktor
-# bunları görmeden imzalarsa görüşmede olmayan bir değer (nabız 100) karta kalır.
+# missing_required: doldurulamayan zorunlu alanlar (ağrı var ama skor yok, tanı
+# yok). ai_fields: görüşmede açıkça geçmediği için AI'nin çıkarımla (ya da son
+# çare varsayılanla) doldurduğu zorunlu alanlar; doktor değeri kartta kontrol eder.
 MISSING_LABELS = {
-    "pain": ("Ağrı", "Skor (0–10)", "Görüşmede ağrı skoru geçmiyor; COMED'de Skor kutusunu doldurun."),
-    "pulse": ("Vital bulgular", "Nabız", "Görüşmede ölçüm yok."),
+    "pain": ("Ağrı", "Skor (0–10)", "Ağrı var ama skor geçmedi; COMED'de Skor kutusunu doldurun."),
     "diagnosis": ("Tanı", "Tanı yok", "Görüşmeden tanı çıkarılamadı."),
-    "profile": ("Özgeçmiş", "Özgeçmiş", "Görüşmede özgeçmiş geçmiyor."),
-    "family_history": ("Soygeçmiş", "Soygeçmiş", "Görüşmede soygeçmiş geçmiyor."),
-    "fall_risk": ("Düşme riski", "Düşme riski", "Görüşmede düşme riski geçmiyor."),
+    "fall_risk": ("Düşme riski", "Alt sorular", "Risk var ama alt sorular eksik; COMED'de tamamlayın."),
 }
-FALLBACK_LABELS = {
-    "vitals.pulse": ("Vital bulgular", "Nabız {pulse} (yer tutucu)"),
-    "complaint_start_date": ("Yakınma", "Başlangıç: 1 saat önce (yer tutucu)"),
-    "patient_complaint": ("Yakınma", "Yakınma metni (yer tutucu)"),
-    "patient_story": ("Öykü", "Öykü metni (yer tutucu)"),
-    "exam_simple_textarea": ("Fizik muayene", "Muayene bulguları (yer tutucu)"),
-    "treatment_note_v2": ("Tedavi", "Tedavi notu (yer tutucu)"),
-    "review_of_system_simple": ("Sistem sorgusu", "Özellik yok (varsayılan)"),
-    "treatment_plan_label": ("Tedavi", "Plan: Ayaktan takip ve tedavi (varsayılan)"),
-}
+AI_DETAIL = "Görüşmede açıkça geçmedi; AI doldurdu. Kartta kontrol edin."
+_ONSET_UNITS = {"hour": "saat", "day": "gün", "week": "hafta", "month": "ay", "year": "yıl"}
+
+
+def ai_keys(ai_fields: Any, fallback_fields: Any, missing: Any = ()) -> list[str]:
+    """AI'nin doldurduğu zorunlu alanlar (AI_FIELD_LABELS sırasıyla).
+
+    Modelin bildirdikleri + son çare varsayılan yazılanlar; eksik sayılanlar
+    ("ağrı var, skor yok") ayrıca "eksik" olarak gösterildiği için çıkar.
+    """
+    keys = {str(key) for key in [*(ai_fields or []), *(fallback_fields or [])]}
+    skip = {"diagnoses" if key == "diagnosis" else str(key) for key in missing or ()}
+    return [key for key in AI_FIELD_LABELS if key in keys and key not in skip]
+
+
+def ai_value(key: str, fields: dict[str, Any]) -> str:
+    """Zorunlu alanın karta yazılan değeri, doktorun bir bakışta kontrol edeceği kadar."""
+    value = fields.get(key)
+    if key == "complaint_start_date":
+        if isinstance(value, dict) and value.get("value") and value.get("unit") in _ONSET_UNITS:
+            return f"{value['value']} {_ONSET_UNITS[value['unit']]} önce"
+        return ""
+    if key == "diagnoses":
+        return ", ".join(f"{d.get('code')} {d.get('description') or ''}".strip()
+                         for d in value or [] if isinstance(d, dict) and d.get("code"))
+    if key == "profile":
+        profile = value if isinstance(value, dict) else {}
+        names = [str(item.get("name")) for field in PROFILE_LIST_FIELDS
+                 for item in profile.get(field) or [] if isinstance(item, dict) and item.get("name")]
+        return ", ".join(names) or "Özellik yok"
+    if key == "fall_risk":
+        return "Var" if isinstance(value, dict) and value.get("exists") else "Yok"
+    if key == "pain":
+        pain = value if isinstance(value, dict) else {}
+        if not pain.get("exists"):
+            return "Yok"
+        return f"Var, skor {pain['score']}/10" if pain.get("score") is not None else "Var"
+    if key == "is_control_suggested":
+        return "Önerildi" if value else "Önerilmedi"
+    text = " ".join(str(value or "").split())
+    return text if len(text) <= 90 else text[:88].rstrip() + "…"
 
 
 def doctor_followups(bundle: dict[str, Any] | None) -> list[dict[str, str]]:
-    """Aktarım paketinden doktorun bakması gerekenler: eksikler ve yer tutucular."""
+    """Aktarım paketinden doktorun bakması gerekenler: eksik zorunlu alanlar ve
+    AI'nin doldurduğu zorunlu alanlar (karttaki değeriyle)."""
     bundle = bundle if isinstance(bundle, dict) else {}
     requests = bundle.get("requests") or [{}]
     fields = (requests[0] if isinstance(requests[0], dict) else {}).get("fields") or {}
-    pulse = (fields.get("vitals") or {}).get("pulse")
+    missing = bundle.get("missing_required") or []
     items: list[dict[str, str]] = []
-    for key in bundle.get("missing_required") or []:
-        section, item, detail = MISSING_LABELS.get(key, ("Eksik alan", str(key), ""))
-        items.append({"section": section, "item": item, "detail": detail, "status": "eksik"})
-    for key in bundle.get("fallback_fields") or []:
-        if key not in FALLBACK_LABELS:
+    for key in missing:
+        if key not in MISSING_LABELS:
             continue
-        section, item = FALLBACK_LABELS[key]
-        items.append({"section": section, "item": item.format(pulse=pulse if pulse is not None else ""),
-                      "detail": "Görüşmede yok; kayıt yapılabilsin diye yazıldı. Gerçek değeri girin.",
-                      "status": "yer tutucu"})
+        section, item, detail = MISSING_LABELS[key]
+        items.append({"section": section, "item": item, "detail": detail, "status": "eksik"})
+    for key in ai_keys(bundle.get("ai_fields"), bundle.get("fallback_fields"), missing):
+        items.append({"section": AI_FIELD_LABELS[key], "item": ai_value(key, fields) or "—",
+                      "detail": AI_DETAIL, "status": "ai"})
     return items
 
 
@@ -905,6 +943,7 @@ def build_transfer_bundle(record: dict[str, Any], patient: dict[str, Any],
         ],
         "missing_required": normalized["missing_required"],
         "fallback_fields": normalized["fallback_fields"],
+        "ai_fields": normalized["ai_fields"],
         "manual_review_notes": [
             "ICD kodu COMED arama sonucuyla eşleştirilmeden imzalanmamalıdır.",
             "Ağrı skoru kurum şemasına göre ayrı Ağrı Değerlendirme dokümanında olabilir.",

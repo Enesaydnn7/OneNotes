@@ -3,12 +3,15 @@
    render katmanini kullanir. Saf fonksiyonlar: veri alir, HTML dondurur. */
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const MISS = "belirtilmedi";
+// API uçları ve teknik aktarım ayrıntısı yalnız yönetici panelinde; doktor görmez.
+const TECH = typeof location !== "undefined" && !location.pathname.startsWith("/doctor");
 const isMiss = (v) => !v || String(v).trim().toLowerCase() === MISS;
 // COMED'e yazılamayan kalem ve varsayılan değer işaretleri (sunucu: comed_view.py).
 // Satır satır: çok satırlı alanda (fizik muayene + vital bulgular) yalnız ilgili satır boyanır.
 const mark = (v) => String(v ?? "").split(/\n/).map(line => {
   const h = esc(line);
   if (line.includes("COMED'e yazılamadı")) return `<span class="comed-fail">${h}</span>`;
+  if (line.includes("AI doldurdu")) return `<span class="comed-ai">${h}</span>`;
   if (line.includes("varsayılan değer")) return `<span class="comed-default">${h}</span>`;
   return h;
 }).join("<br>");
@@ -253,7 +256,7 @@ function bodyHTML(k, sekme) {
 }
 
 /* Epikriz COMED'e giden veriden kurulduğunda üstte gösterilen özet: neyin
-   yazılamadığı, neyin görüşmede olmadığı için varsayılanla doldurulduğu. */
+   yazılamadığı, hangi zorunlu alanı görüşmede geçmediği için AI'nin doldurduğu. */
 function comedSyncHTML(s) {
   if (!s) return "";
   const kaynak = s.kaynak === "aktarım" ? "COMED'e aktarılan" : "COMED'e aktarılacak";
@@ -263,7 +266,7 @@ function comedSyncHTML(s) {
   return `<div class="sec comed-sync">
     <div class="comed-sync-head"><i class="bi bi-link-45deg"></i> Bu rapor ${kaynak} bilgilerle aynıdır.</div>
     ${box("fail", "COMED'e yazılamayanlar", fail)}
-    ${box("default", "Görüşmede geçmediği için varsayılan yazılanlar", s.varsayilan || [])}
+    ${box("ai", "Görüşmede geçmedi, AI doldurdu · kontrol edin", s.ai || [])}
     ${box("missing", "COMED'de doktorun tamamlaması gerekenler", s.eksik || [])}
     ${box("note", "COMED notları", s.notlar || [])}
   </div>`;
@@ -277,7 +280,7 @@ function comedHTML(k) {
   const debug = transfer.debug || {};
   const followups = transfer.followups || [];
   const required = followups.filter((f) => f.status === "eksik");
-  const placeholders = followups.filter((f) => f.status === "yer tutucu");
+  const inferred = followups.filter((f) => f.status === "ai");
   const diagnoses = d.diagnoses || [];
   const line = (label, value) => `<div class="comed-field"><span>${label}</span><b>${val(value)}</b></div>`;
   return `<div class="panel-body comed-draft">
@@ -287,9 +290,9 @@ function comedHTML(k) {
       ${comedStatusHTML(transfer.status)}
     </div>
     ${!hasDraft ? `<div class="comed-warning"><i class="bi bi-info-circle"></i><div><b>COMED taslağı bulunmuyor</b><p>Bu kayıt COMED entegrasyonundan önce hazırlanmış. Yeni görüşmelerde alan taslağı analizle birlikte oluşturulur.</p></div></div>` : required.length ? `<div class="comed-warning"><i class="bi bi-exclamation-triangle"></i><div><b>${required.length} zorunlu alan eksik</b><p>Bu alanlar doktor tarafından COMED'de tamamlanmalıdır: ${required.map((f) => esc(`${f.section}: ${f.item}`)).join(", ")}</p></div></div>` : `<div class="comed-ok"><i class="bi bi-check-circle"></i> Zorunlu taslak alanları hazır.</div>`}
-    ${placeholders.length ? `<div class="comed-warning"><i class="bi bi-pencil-square"></i><div><b>Görüşmede olmadığı için yer tutucu yazıldı (${placeholders.length})</b><p>COMED formu boş zorunlu alanla kaydedilemiyor. İmzalamadan önce gerçek değerleri girin: ${placeholders.map((f) => esc(`${f.section}: ${f.item}`)).join(", ")}</p></div></div>` : ""}
+    ${inferred.length ? `<div class="comed-warning ai"><i class="bi bi-stars"></i><div><b>AI doldurdu, kontrol edin (${inferred.length})</b><p>Bu zorunlu alanlar görüşmede açıkça geçmedi; AI görüşmeden çıkardı. İmzalamadan önce kartta bakın: ${inferred.map((f) => esc(`${f.section}: ${f.item}`)).join(" · ")}</p></div></div>` : ""}
     ${comedTableHTML(k.comed_rows || [])}
-    ${Object.keys(debug).length ? `<details class="comed-debug-wrap"><summary>Teknik aktarım ayrıntısı</summary>${comedDebugHTML(debug)}</details>` : ""}
+    ${TECH && Object.keys(debug).length ? `<details class="comed-debug-wrap"><summary>Teknik aktarım ayrıntısı</summary>${comedDebugHTML(debug)}</details>` : ""}
     <div class="comed-review-note"><i class="bi bi-shield-check"></i><span>Otomatik imza kapalıdır. Alanlar COMED'e taşındıktan sonra doktor kontrol edip kaydeder.</span></div>
   </div>`;
 }
@@ -301,19 +304,20 @@ function comedTableHTML(rows) {
   const count = (fn) => rows.filter(fn).length;
   const filled = rows.filter(r => r.deger);
   const chip = (cls, text) => `<span class="ct-chip ${cls}">${text}</span>`;
-  const kaynak = {"görüşme": "ok", "varsayılan": "default", "eksik": "fail", "boş": "muted"};
+  const kaynak = {"görüşme": "ok", "AI çıkarımı": "ai", "varsayılan": "default", "eksik": "fail", "boş": "muted"};
   const durum = {"yazıldı": "ok", "zaten vardı": "info", "yazılamadı": "fail", "doktor girmeli": "fail",
                  "boş bırakıldı": "muted", "aktarılmadı": "muted", "rapor yok": "default"};
   const body = rows.map(r => `<tr class="${r.deger || r.kaynak === "eksik" ? "" : "ct-empty"}">
       <td><b>${esc(r.alan)}</b>${r.zorunlu ? ' <span class="ct-req" title="COMED zorunlu alan">zorunlu</span>' : ""}</td>
       <td>${r.deger ? esc(r.deger) : '<span class="val-missing">—</span>'}</td>
       <td>${chip(kaynak[r.kaynak] || "muted", esc(r.kaynak))}</td>
-      <td>${esc(r.bolum)}<code>${esc(r.uc)}</code></td>
+      <td>${esc(r.bolum)}${TECH ? `<code>${esc(r.uc)}</code>` : ""}</td>
       <td>${chip(durum[r.durum] || "muted", esc(r.durum))}${r.neden ? `<small>${esc(r.neden)}</small>` : ""}</td>
     </tr>`).join("");
   return `<div class="sec"><div class="sec-title"><i class="bi bi-table"></i> Alan alan COMED aktarımı</div>
     <div class="ct-summary">
       ${chip("ok", `${count(r => r.kaynak === "görüşme" && r.deger)} alan görüşmeden`)}
+      ${chip("ai", `${count(r => r.kaynak === "AI çıkarımı")} AI doldurdu`)}
       ${chip("default", `${count(r => r.kaynak === "varsayılan")} varsayılan`)}
       ${chip("fail", `${count(r => r.kaynak === "eksik" || r.durum === "yazılamadı")} eksik / yazılamadı`)}
       ${chip("muted", `${count(r => r.zorunlu)} zorunlu satır · ${filled.length} dolu`)}

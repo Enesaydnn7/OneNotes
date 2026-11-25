@@ -116,7 +116,7 @@ input,button,select,textarea{font-family:inherit}
 .ct-chip{display:inline-block;font-size:11px;font-weight:650;border-radius:999px;padding:3px 9px;white-space:nowrap}
 .ct-chip.ok{background:#e8f5e3;color:#2f6b12}.ct-chip.default{background:#fff2d6;color:#8a5a00}
 .ct-chip.fail{background:#fdecea;color:#912018}.ct-chip.info{background:#eef3ff;color:#304779}
-.ct-chip.muted{background:#f1f2ef;color:#6b6f68}
+.ct-chip.muted{background:#f1f2ef;color:#6b6f68}.ct-chip.ai{background:#eaf0ff;color:#304779}
 .comed-debug-wrap{margin:10px 0}.comed-debug-wrap summary{cursor:pointer;font-size:12px;color:#6b6f68;padding:6px 0}
 
 /* ---- Ses oynatıcı (report_view.js createAudioPlayer): tek satır, YouTube benzeri ---- */

@@ -510,14 +510,20 @@ function renderReview(t) {
       Kaydet'e basılmadan kapatılmış).${t.card_state.plan ? " İstemler kartta duruyor." : ""}
       Gerekirse yeniden aktarın.</p>`;
   }
-  const review = t.review || [];
+  const review = (t.review || []).filter((r) => r.status !== "ai");
+  const ai = (t.review || []).filter((r) => r.status === "ai");
   const written = t.written ? `<p class="sp-ok-line">✓ ${t.written} alan karta yazıldı. Kontrol edip Kaydet'e siz basın.</p>` : "";
-  if (!review.length) return written;
-  return `${written}<div class="sp-review">
+  const todo = review.length ? `<div class="sp-review">
     <b>Sizin tamamlamanız gerekenler (${review.length})</b>
     <ul>${review.map((r) => `<li><span>${esc(r.section)}: ${esc(r.item)}</span>
       ${r.detail ? `<small>${esc(r.detail)}</small>` : ""}</li>`).join("")}</ul>
-  </div>`;
+  </div>` : "";
+  const checks = ai.length ? `<div class="sp-review sp-ai">
+    <b>AI doldurdu, kontrol edin (${ai.length})</b>
+    <small class="sp-ai-note">Zorunlu alanlar görüşmede açıkça geçmedi; AI görüşmeden çıkardı.</small>
+    <ul>${ai.map((r) => `<li><span>${esc(r.section)}:</span> ${esc(r.item)}</li>`).join("")}</ul>
+  </div>` : "";
+  return `${written}${todo}${checks}`;
 }
 
 function renderLatest(r) {

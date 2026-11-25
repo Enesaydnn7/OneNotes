@@ -19,18 +19,23 @@ BUNDLE_19 = {
     "fallback_fields": ["complaint_start_date", "exam_simple_textarea", "is_control_suggested",
                         "patient_story", "profile.reviewed", "review_of_system_simple",
                         "treatment_note_v2", "treatment_plan_label", "vitals.pulse"],
-    "requests": [{"fields": {"vitals": {"pulse": 100}}}],
+    "requests": [{"fields": {"vitals": {"pulse": 100}, "is_control_suggested": False,
+                             "complaint_start_date": {"value": 1, "unit": "hour", "before": True}}}],
 }
 
 
 class DoctorFollowupTests(unittest.TestCase):
-    def test_missing_pain_score_and_placeholders_are_named_in_turkish(self):
+    def test_missing_pain_score_and_ai_filled_fields_are_named_in_turkish(self):
         items = {(f["status"], f["section"], f["item"]) for f in comed_integration.doctor_followups(BUNDLE_19)}
         self.assertIn(("eksik", "Ağrı", "Skor (0–10)"), items)
-        self.assertIn(("yer tutucu", "Vital bulgular", "Nabız 100 (yer tutucu)"), items)
-        self.assertIn(("yer tutucu", "Yakınma", "Başlangıç: 1 saat önce (yer tutucu)"), items)
+        # 25 Kasım: görüşmede geçmeyen zorunlu alanlar değeriyle "AI doldurdu".
+        self.assertIn(("ai", "Başlangıç tarihi", "1 saat önce"), items)
+        self.assertIn(("ai", "Kontrol önerisi", "Önerilmedi"), items)
         self.assertNotIn("pain", {f["item"] for f in comed_integration.doctor_followups(BUNDLE_19)})
-        # Doktoru ilgilendirmeyen iç işaretler listede yok.
+        # Nabız, öykü, sistem sorgusu artık zorunlu değil: eski paketteki yer
+        # tutucuları doktora iş olarak gösterilmez; iç işaretler de yok.
+        sections = {section for _, section, _ in items}
+        self.assertFalse(sections & {"Vital bulgular", "Öykü", "Sistem sorgusu", "Ağrı skoru"})
         self.assertFalse([i for i in items if "reviewed" in i[2] or "control" in i[2]])
 
     def test_side_panel_review_lists_them_after_the_transfer(self):
@@ -44,14 +49,18 @@ class DoctorFollowupTests(unittest.TestCase):
         sections = [(r["section"], r["item"]) for r in panel["review"]]
         self.assertEqual(sections[0], ("İlaç", "Parol"))
         self.assertIn(("Ağrı", "Skor (0–10)"), sections)
-        self.assertIn(("Vital bulgular", "Nabız 100 (yer tutucu)"), sections)
+        self.assertIn(("Kontrol önerisi", "Önerilmedi"), sections)
+        self.assertNotIn("Vital bulgular", {section for section, _ in sections})
         # Aktarım bitmeden liste boş: henüz karta bir şey yazılmadı.
         self.assertEqual(main._panel_transfer({**transfer, "status": "queued", "debug": {}})["review"], [])
 
     def test_doctor_panel_uses_the_labels(self):
         js = (ROOT / "static" / "report_view.js").read_text(encoding="utf-8")
         self.assertIn("transfer.followups", js)
-        self.assertIn("yer tutucu yazıldı", js)
+        self.assertIn("AI doldurdu, kontrol edin", js)
+        side = (ROOT / "comed_bridge_extension" / "sidepanel.js").read_text(encoding="utf-8")
+        self.assertIn('r.status === "ai"', side)
+        self.assertIn("AI doldurdu, kontrol edin", side)
 
 
 if __name__ == "__main__":

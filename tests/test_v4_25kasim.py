@@ -1,0 +1,106 @@
+"""25 Kasım 2026 canlı deneme (Polat Niyazi Özeken, dev COMED) sonrası.
+
+1. Gölge imleç "Kaydet ve İmzala sizde" balonunu doktor Hizmet İstem penceresini
+   açtığında da boş yerde gösteriyordu: herhangi bir tıklamada kaybolmalı.
+2. COMED hizmet isteminde veritabanı hatası döndü; yan panel ve epikriz yanıt
+   gövdesini (yığın izi, iç sunucu adresi, istek gövdesi) olduğu gibi gösterdi.
+3. Zorunlu alan listesi değişti; görüşmede geçmeyen zorunluyu AI doldurur ve
+   doktor "AI doldurdu, kontrol edin" diye görür. Nabız artık zorunlu değil.
+"""
+import re
+import unittest
+from pathlib import Path
+
+import comed_integration
+import comed_view
+import main
+import prompts
+
+ROOT = Path(__file__).resolve().parents[1]
+EXT = ROOT / "comed_bridge_extension"
+RAW = ('{"description": "Veritabanı Hatası: An error occurred while updating the entries. '
+       "Invalid column name 'OkuyanDoktorId'.   at Pusula.EF.PusulaEntities.SaveChanges() in "
+       'C:\\\\PusulaTfs-Release\\\\HBYS\\\\x.cs:line 747", "endpoint": '
+       '"http://localhost:9902/api/order/procedureOrder", "request": {"procedureModels": []}}')
+
+
+class GhostCursorTests(unittest.TestCase):
+    def setUp(self):
+        self.js = (EXT / "content_ui.js").read_text(encoding="utf-8")
+
+    def test_any_click_or_key_removes_the_ghost(self):
+        self.assertRegex(self.js, r'for \(const name of \["pointerdown", "keydown"\]\)')
+        self.assertIn("addEventListener(name, cleanup, {capture: true, signal: listeners.signal})", self.js)
+        # Eskiden yalnız "Kaydet ve İmzala"ya basınca kayboluyordu.
+        self.assertNotIn('save.addEventListener("pointerdown"', self.js)
+
+    def test_leaving_the_screen_removes_the_ghost(self):
+        self.assertIn("location.href !== href", self.js)
+
+
+class ComedErrorTextTests(unittest.TestCase):
+    def test_internal_error_body_is_reduced_to_a_short_reason(self):
+        self.assertEqual(comed_view.kisa_hata(RAW), "COMED kaydetmedi (veritabanı hatası, COMED tarafında)")
+        # Kesilmiş gövde (eski kayıtlar 200 karakterde kesiliyordu) de aynı.
+        self.assertEqual(comed_view.kisa_hata(RAW[:120]), "COMED kaydetmedi (veritabanı hatası, COMED tarafında)")
+        self.assertEqual(comed_view.kisa_hata("An error occurred while updating the entries"),
+                         "COMED kaydetmedi (COMED tarafında hata)")
+        self.assertEqual(comed_view.kisa_hata("HTTP 500"), "COMED kaydetmedi (HTTP 500)")
+
+    def test_readable_reasons_are_kept(self):
+        for text in ("COMED güvenlik kontrolü: etkileşim kontrolü yanıt vermedi",
+                     "katalogda bulunamadı", "doz bilinmiyor; doz doktor tarafından girilmeli"):
+            self.assertEqual(comed_view.kisa_hata(text), text)
+        self.assertEqual(comed_view.kisa_hata(None), "")
+
+    def test_side_panel_review_never_shows_the_raw_body(self):
+        transfer = {"id": 1, "status": "ready_for_review", "stale": False, "error": None, "followups": [],
+                    "debug": {"report": {"items": [
+                        {"section": "Hizmet", "item": "Elektrokardiogram (EKG)", "status": "hata", "detail": RAW}]}}}
+        review = main._panel_transfer(transfer)["review"]
+        self.assertEqual(review[0]["detail"], "COMED kaydetmedi (veritabanı hatası, COMED tarafında)")
+
+    def test_doctor_panel_hides_api_endpoints(self):
+        js = (ROOT / "static" / "report_view.js").read_text(encoding="utf-8")
+        self.assertIn('!location.pathname.startsWith("/doctor")', js)
+        self.assertIn('${TECH ? `<code>${esc(r.uc)}</code>` : ""}', js)
+        self.assertIn("${TECH && Object.keys(debug).length", js)
+
+
+class RequiredFieldTests(unittest.TestCase):
+    def test_required_list_matches_the_doctors_list(self):
+        self.assertEqual(list(comed_integration.AI_FIELD_LABELS), [
+            "patient_complaint", "complaint_start_date", "exam_simple_textarea", "diagnoses", "profile",
+            "fall_risk", "pain", "treatment_note_v2", "treatment_plan_label", "is_control_suggested"])
+        self.assertNotIn("patient_story", comed_integration.REQUIRED_FIELDS)
+        self.assertEqual(comed_integration.EXAM_NOTE_MIN, 30)
+
+    def test_prompt_asks_the_model_to_infer_and_flag_required_fields(self):
+        text = prompts.SYSTEM_COMED
+        self.assertIn('"ai_inferred"', text)
+        self.assertIn("EN AZ 30 karakter", text)
+        self.assertIn("Nabız, tansiyon, ateş söylenmediyse null bırak", text)
+        for key in comed_integration.AI_FIELD_LABELS:
+            self.assertIn(key, text)
+
+    def test_empty_conversation_fills_every_required_field_without_a_pulse(self):
+        normalized = comed_integration.normalize_draft({})
+        fields = normalized["fields"]
+        self.assertIsNone(fields["vitals"].get("pulse"))
+        self.assertFalse(fields.get("patient_story"))
+        self.assertEqual(normalized["missing_required"], ["diagnosis"])
+        self.assertEqual(set(normalized["ai_fields"]),
+                         set(comed_integration.AI_FIELD_LABELS) - {"diagnoses"})
+
+    def test_explicit_fall_statement_is_not_flagged_as_ai(self):
+        import llm
+        comed = {"fall_risk": {"exists": None}, "ai_inferred": ["fall_risk", "pain"]}
+        result = llm._reconcile_comed_with_epicrisis("Hasta: Hiç düşmedim.", {}, comed)
+        self.assertEqual(result["ai_inferred"], ["pain"])
+        result = llm._reconcile_comed_with_epicrisis(
+            "Hasta: ağrı", {"epikriz": {"agriSkoru": "6/10"}}, {"ai_inferred": ["pain"]})
+        self.assertEqual(result["ai_inferred"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

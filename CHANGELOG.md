@@ -1,3 +1,26 @@
+## v4.2.1 düzeltmesi 2 — 25 Kasım 2026 · Zorunlu alanlar AI ile, COMED hataları kısa, gölge imleç
+
+Dev COMED'de canlı deneme (Polat Niyazi Özeken) sonrası doktorun üç isteği:
+
+- **Yeni zorunlu alan listesi** (COMED'deki kırmızı noktalı alanlar): şikâyet + başlangıç tarihi,
+  muayene notu (en az 30 karakter), tanı, özgeçmiş (bilgi yoksa "Özellik yok"), düşme riski, ağrı,
+  izlem ve plan, kontrol önerisi (genelde "önerilmedi"). Görüşmede açıkça geçmeyen zorunlu alanı AI
+  görüşmeden çıkarıp doldurur ve anahtarını `ai_inferred` listesinde bildirir
+  (`prompts.SYSTEM_COMED`); model yine boş bırakırsa son çare varsayılan yazılır. İkisi de doktora
+  **"AI doldurdu, kontrol edin"** diye, karttaki değeriyle gösterilir: eklenti yan panelinde ayrı mavi
+  kutu, doktor panelinde COMED sekmesi ve epikriz özeti, epikriz satırlarında işaret
+  (`comed_integration.ai_keys/ai_value/doctor_followups`, `comed_view`).
+- **Nabız artık zorunlu değil:** görüşmede yoksa boş kalır (eskiden "100" yazılıyordu). Öyküye de
+  "öykü belirtilmedi" yer tutucusu yazılmaz. Ağrı var ama skor yoksa model skoru anlatımdan tahmin
+  eder; yine yoksa "Ağrı: Skor" doktorun işi olarak kalır.
+- **COMED hata metni kısaldı:** COMED bazı hatalarda yanıt gövdesine yığın izi, iç sunucu adresi
+  (`localhost:9902`) ve istek gövdesi koyuyor; yan panel ve epikriz bunu olduğu gibi gösteriyordu.
+  Artık "COMED kaydetmedi (veritabanı hatası, COMED tarafında)" gibi kısa neden görünür
+  (`comed_view.kisa_hata`); ham metin yalnız yönetici panelindeki teknik ayrıntıda. Doktor panelinin
+  COMED sekmesi API uçlarını ve teknik aktarım ayrıntısını da artık göstermez (yalnız yönetici).
+- **Gölge imleç:** "Kaydet ve İmzala sizde" balonu sayfada herhangi bir yere basınca, yazınca ya da
+  başka ekrana (Hizmet İstem) geçince kaybolur; eskiden yalnız düğmeye basınca kayboluyordu.
+
 ## v4.2.1 sunucu düzeltmesi 1 — 25 Kasım 2026 · Kişisel e-posta Microsoft'a gidiyordu
 
 - Canlı testte bulundu: sistemde olmayan `x@gmail.com` için giriş ekranı "Microsoft" diyordu. Microsoft
