@@ -101,8 +101,10 @@ def kiraci_bul(value: str) -> str:
     return match.group(1).lower()
 
 
-# Kişisel Microsoft hesaplarının (hotmail, outlook.com) ortak kiracısı: kurum değil.
+# Kişisel Microsoft hesaplarının ortak kiracıları: kurum değil. Microsoft gmail.com,
+# hotmail.com, yahoo.com gibi kişisel alanlar için 9cd80435-… döndürüyor (25 Kasım 2026 ölçüldü).
 CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad"
+CONSUMER_TENANTS = {CONSUMER_TENANT, "9cd80435-793b-4f48-844b-6b3f37d1c1f3"}
 _DOMAIN_TTL = 86400
 _domain_cache: dict[str, tuple[float, bool]] = {}
 _domain_lock = threading.Lock()
@@ -131,7 +133,7 @@ def kurumsal_alan_mi(domain: str) -> bool:
         tenant = ""
     except Exception:  # noqa: BLE001 - Microsoft yanıtı beklenmedik
         return False
-    found = bool(tenant) and tenant != CONSUMER_TENANT
+    found = bool(tenant) and tenant not in CONSUMER_TENANTS
     with _domain_lock:
         if len(_domain_cache) > 5000:
             _domain_cache.clear()

@@ -1,3 +1,9 @@
+## v4.2.1 sunucu düzeltmesi 1 — 25 Kasım 2026 · Kişisel e-posta Microsoft'a gidiyordu
+
+- Canlı testte bulundu: sistemde olmayan `x@gmail.com` için giriş ekranı "Microsoft" diyordu. Microsoft
+  gmail/hotmail/yahoo gibi kişisel alan adlarını `9cd80435-…` kiracısıyla döndürüyor; yalnız `9188040d-…`
+  kişisel sayılıyordu. İkisi de kurum dışı sayılır (`sso.CONSUMER_TENANTS`). Var olan hesaplar etkilenmemişti.
+
 ## v4.2.0 düzeltmesi 6 — 25 Kasım 2026 · PoC öncesi istekler (güvenlik, lisans, eklenti)
 
 **Sunucu**

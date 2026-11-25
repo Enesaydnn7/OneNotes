@@ -117,6 +117,10 @@ class LoginMethodHidesCustomersTests(unittest.TestCase):
              patch.object(sso, "kiraci_bul", return_value=sso.CONSUMER_TENANT):
             sso._domain_cache.clear()
             self.assertFalse(sso.kurumsal_alan_mi("hotmail.com"))
+        # gmail/yahoo/hotmail için Microsoft'un döndürdüğü kişisel kiracı (canlıda ölçüldü).
+        with patch.object(config, "SSO_DOMAIN_PROBE", True),              patch.object(sso, "kiraci_bul", return_value="9cd80435-793b-4f48-844b-6b3f37d1c1f3"):
+            sso._domain_cache.clear()
+            self.assertFalse(sso.kurumsal_alan_mi("gmail.com"))
         with patch.object(config, "SSO_DOMAIN_PROBE", True), patch.object(sso, "kiraci_bul", return_value=TENANT):
             sso._domain_cache.clear()
             self.assertTrue(sso.kurumsal_alan_mi("kurum.com.tr"))
