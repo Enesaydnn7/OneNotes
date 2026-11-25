@@ -28,14 +28,11 @@ class GhostCursorTests(unittest.TestCase):
     def setUp(self):
         self.js = (EXT / "content_ui.js").read_text(encoding="utf-8")
 
-    def test_any_click_or_key_removes_the_ghost(self):
-        self.assertRegex(self.js, r'for \(const name of \["pointerdown", "keydown"\]\)')
-        self.assertIn("addEventListener(name, cleanup, {capture: true, signal: listeners.signal})", self.js)
-        # Eskiden yalnız "Kaydet ve İmzala"ya basınca kayboluyordu.
+    def test_any_click_removes_the_ghost(self):
+        # Tur eskisi gibi tek tek gezer; yalnız son balon herhangi bir tıklamada gider.
+        self.assertIn('addEventListener("pointerdown", cleanup, {once: true, capture: true})', self.js)
         self.assertNotIn('save.addEventListener("pointerdown"', self.js)
-
-    def test_leaving_the_screen_removes_the_ghost(self):
-        self.assertIn("location.href !== href", self.js)
+        self.assertIn('for (const name of ["pointerdown", "keydown", "wheel"]) addEventListener(name, stop', self.js)
 
 
 class ComedErrorTextTests(unittest.TestCase):
