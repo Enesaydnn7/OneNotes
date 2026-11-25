@@ -126,8 +126,13 @@ class ComedExtensionTests(unittest.TestCase):
         self.assertIn("@keyframes onenotes-pulse", source)
         self.assertIn('data-onenotes-busy="1"', source)
         self.assertIn('[data-onenotes-log-orb]:hover', source)
-        self.assertIn("saveBridgeWidgetState({top})", source)
-        self.assertNotIn("saveBridgeWidgetState({left, top})", source)
+        # 25 Kasım 2026: balon her yöne sürüklenir, bırakınca sağ ya da sol kenara
+        # yapışır; konum bütün sekmelerde ortak (content_ui.js, bubblePos).
+        ui = (EXTENSION / "content_ui.js").read_text(encoding="utf-8")
+        self.assertIn("function draggable(box, handle)", ui)
+        self.assertIn('side: centerX < innerWidth / 2 ? "left" : "right"', ui)
+        self.assertIn('const BUBBLE_POS_KEY = "bubblePos";', ui)
+        self.assertIn('#onenotes-comed-bridge[data-side="left"]', source)
         self.assertIn("onenotes_comed_bridge_log_v1", source)
         self.assertIn("İşlem günlüğü", source)
         self.assertIn("data-onenotes-log-panel", source)

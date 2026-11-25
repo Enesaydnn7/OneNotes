@@ -16,31 +16,135 @@
   const TOKEN = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   globalThis.__onenotesUiToken = TOKEN;
   const current = () => globalThis.__onenotesUiToken === TOKEN;
+  // İki balon aynı davranır: COMED sayfasındaki işlem balonu (content.js çizer)
+  // ve doktor panelindeki bağlantı balonu (doctor_bridge.js çizer).
   const BOX_ID = "onenotes-comed-bridge";
+  const PANEL_BOX_ID = "onenotes-panel-bridge";
   const BUBBLE_MODE_KEY = "bubbleMode";
+  const BUBBLE_POS_KEY = "bubblePos";
   const BUBBLE_TAB_HIDDEN_KEY = "onenotes-bubble-hidden-tab";
   const MODES = ["full", "mini", "hidden"];
+  const EDGE = 20;
   let bubbleMode = "full";
+  // Konum bütün sekmelerde ortak: hangi kenar ve yükseklik (ekran yüksekliğine oran).
+  let bubblePos = {side: "right", y: 0.62};
 
   // ------------------------------------------------------------ balon
   function tabHidden() {
     try { return sessionStorage.getItem(BUBBLE_TAB_HIDDEN_KEY) === "1"; } catch (_) { return false; }
   }
 
-  function applyBubbleMode() {
-    const box = document.getElementById(BOX_ID);
-    if (box) box.dataset.mode = tabHidden() ? "hidden" : bubbleMode;
+  function boxes() {
+    return [BOX_ID, PANEL_BOX_ID].map((id) => document.getElementById(id)).filter(Boolean);
+  }
+
+  function place(box) {
+    const mode = tabHidden() ? "hidden" : bubbleMode;
+    box.dataset.mode = mode;
+    box.dataset.side = bubblePos.side;
+    if (box.dataset.dragging === "1" || mode === "hidden") return;
+    const height = box.getBoundingClientRect().height || 52;
+    const top = Math.max(64, Math.min(innerHeight - height - 12, bubblePos.y * innerHeight - height / 2));
+    const edge = mode === "mini" ? "0px" : `${EDGE}px`;
+    Object.assign(box.style, {top: `${Math.round(top)}px`, bottom: "auto",
+      left: bubblePos.side === "left" ? edge : "auto", right: bubblePos.side === "left" ? "auto" : edge});
+  }
+
+  function applyAll() {
+    boxes().forEach(place);
+  }
+
+  function save(values) {
+    try { chrome.storage.local.set(values); } catch (_) { /* sahipsiz kopya */ }
   }
 
   function setBubbleMode(mode) {
     bubbleMode = MODES.includes(mode) ? mode : "full";
-    applyBubbleMode();
-    try { chrome.storage.local.set({[BUBBLE_MODE_KEY]: bubbleMode}); } catch (_) { /* sahipsiz kopya */ }
+    applyAll();
+    save({[BUBBLE_MODE_KEY]: bubbleMode});
   }
+
+  /* Balon her yöne sürüklenir; bırakınca yakın kenara (sağ ya da sol) yapışır,
+     yüksekliği kalır. Sürüklemeden sonraki tıklama yutulur (günlük açılmasın). */
+  function draggable(box, handle) {
+    let drag = null;
+    let swallowClick = false;
+    handle.addEventListener("pointerdown", (event) => {
+      if (!current() || (event.button != null && event.button !== 0)) return;
+      const rect = box.getBoundingClientRect();
+      drag = {x: event.clientX, y: event.clientY, dx: event.clientX - rect.left, dy: event.clientY - rect.top, moved: false};
+      handle.setPointerCapture?.(event.pointerId);
+    });
+    handle.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+      drag.moved = true;
+      box.dataset.dragging = "1";
+      const rect = box.getBoundingClientRect();
+      Object.assign(box.style, {right: "auto", bottom: "auto",
+        left: `${Math.max(0, Math.min(innerWidth - rect.width, event.clientX - drag.dx))}px`,
+        top: `${Math.max(0, Math.min(innerHeight - rect.height, event.clientY - drag.dy))}px`});
+    });
+    const finish = (event) => {
+      if (!drag) return;
+      const start = drag;
+      drag = null;
+      box.dataset.dragging = "0";
+      // Hızlı sürüklemede son hareket olayı gelmeyebilir: bırakılan noktaya göre karar ver.
+      const moved = start.moved || (event && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 6);
+      if (!moved) return;
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 50);
+      const rect = box.getBoundingClientRect();
+      const centerX = event ? event.clientX - start.dx + rect.width / 2 : rect.left + rect.width / 2;
+      const centerY = event ? event.clientY - start.dy + rect.height / 2 : rect.top + rect.height / 2;
+      bubblePos = {side: centerX < innerWidth / 2 ? "left" : "right",
+        y: Math.max(0.08, Math.min(0.95, centerY / innerHeight))};
+      applyAll();
+      save({[BUBBLE_POS_KEY]: bubblePos});
+    };
+    handle.addEventListener("pointerup", finish);
+    handle.addEventListener("pointercancel", () => finish(null));
+    box.addEventListener("click", (event) => {
+      if (!swallowClick) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }, true);
+  }
+
+  // Doktor panelindeki balonda da küçült / gizle düğmeleri ve kenar görünümü.
+  const PANEL_STYLE = `
+    #onenotes-panel-bridge [data-onenotes-ctl]{position:absolute;right:4px;bottom:100%;padding-bottom:7px;display:flex;gap:6px;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s;pointer-events:none}
+    #onenotes-panel-bridge:hover [data-onenotes-ctl],#onenotes-panel-bridge [data-onenotes-ctl]:focus-within,#onenotes-panel-bridge[data-menu="1"] [data-onenotes-ctl]{opacity:1;transform:none;pointer-events:auto}
+    #onenotes-panel-bridge [data-onenotes-ctl] button{width:24px;height:24px;min-width:24px;max-width:24px;padding:0;border-radius:50%;border:1px solid #e3e3df;background:#fff;color:#0d0d0d;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 10px #0d0d0d26}
+    #onenotes-panel-bridge [data-onenotes-ctl] button:hover{background:#0d0d0d;color:#fff}
+    #onenotes-panel-bridge [data-onenotes-hide-menu]{position:absolute;right:0;bottom:calc(100% + 36px);width:236px;background:#fff;color:#0d0d0d;border:1px solid #e6e6e2;border-radius:14px;box-shadow:0 18px 44px #0d0d0d33;padding:6px;display:none}
+    #onenotes-panel-bridge[data-menu="1"] [data-onenotes-hide-menu]{display:block}
+    #onenotes-panel-bridge [data-onenotes-hide-menu] button{display:block;width:100%;max-width:none;height:auto;text-align:left;border:0;background:none;border-radius:9px;padding:9px 10px;font:600 13px system-ui;color:#0d0d0d;cursor:pointer;box-shadow:none}
+    #onenotes-panel-bridge [data-onenotes-hide-menu] button:hover{background:#f2f2ef}
+    #onenotes-panel-bridge [data-onenotes-hide-menu] small{display:block;padding:6px 10px 4px;color:#6b6b66;font:500 11.5px system-ui}
+    #onenotes-panel-bridge > button{cursor:grab;touch-action:none}
+    #onenotes-panel-bridge[data-dragging="1"] > button{cursor:grabbing;transition:none}
+    #onenotes-panel-bridge[data-mode="hidden"]{display:none !important}
+    #onenotes-panel-bridge[data-mode="mini"] > button{min-width:34px;max-width:34px !important;height:44px;border-radius:22px 0 0 22px}
+    #onenotes-panel-bridge[data-mode="mini"] > button [data-mark]{width:34px;min-width:34px}
+    #onenotes-panel-bridge[data-mode="mini"] > button [data-label],#onenotes-panel-bridge[data-mode="mini"] [data-onenotes-min]{display:none}
+    #onenotes-panel-bridge[data-side="left"][data-mode="mini"] > button{border-radius:0 22px 22px 0}
+    #onenotes-panel-bridge[data-side="left"] [data-onenotes-ctl]{right:auto;left:4px}
+    #onenotes-panel-bridge[data-side="left"] [data-onenotes-hide-menu]{right:auto;left:0}`;
+  const CONTROLS = '<div data-onenotes-ctl><button data-onenotes-min type="button" title="Küçült" aria-label="Balonu küçült"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M6 12h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button data-onenotes-hide type="button" title="Gizle" aria-label="Balonu gizle"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div data-onenotes-hide-menu role="menu"><button data-onenotes-hide-tab type="button" role="menuitem">Bu sekmede gizle</button><button data-onenotes-hide-all type="button" role="menuitem">Her yerde gizle</button><button data-onenotes-hide-cancel type="button" role="menuitem" style="color:#6b6b66">Vazgeç</button><small>Geri açmak için: eklenti simgesi › ayarlar (⚙) › Balon.</small></div>';
 
   function bind(box) {
     if (box.dataset.uiBound === TOKEN) return;
     box.dataset.uiBound = TOKEN;
+    const panel = box.id === PANEL_BOX_ID;
+    if (panel && !box.querySelector("[data-onenotes-ctl]")) {
+      const style = document.createElement("style");
+      style.textContent = PANEL_STYLE;
+      box.append(style);
+      box.insertAdjacentHTML("beforeend", CONTROLS);
+    }
+    const handle = panel ? box.querySelector(":scope > button") : box.querySelector("[data-onenotes-log-orb]");
     const on = (selector, handler) => box.querySelector(selector)?.addEventListener("click", (event) => {
       if (current()) handler(event);
     });
@@ -49,42 +153,48 @@
       box.querySelector("[data-onenotes-log-orb]")?.setAttribute("aria-expanded", "false");
     };
     // Küçük balona tıklamak onu yeniden açar (content.js bu tıklamada günlüğü açmaz).
-    on("[data-onenotes-log-orb]", () => { if (box.dataset.mode === "mini") setBubbleMode("full"); });
+    handle?.addEventListener("click", () => { if (current() && box.dataset.mode === "mini") setBubbleMode("full"); });
     on("[data-onenotes-min]", () => { closeLog(); setBubbleMode("mini"); });
     on("[data-onenotes-hide]", () => { box.dataset.menu = box.dataset.menu === "1" ? "0" : "1"; });
     on("[data-onenotes-hide-cancel]", () => { box.dataset.menu = "0"; });
     on("[data-onenotes-hide-tab]", () => {
       try { sessionStorage.setItem(BUBBLE_TAB_HIDDEN_KEY, "1"); } catch (_) { /* yoksay */ }
       box.dataset.menu = "0";
-      applyBubbleMode();
+      applyAll();
     });
     on("[data-onenotes-hide-all]", () => { box.dataset.menu = "0"; setBubbleMode("hidden"); });
-    applyBubbleMode();
+    if (handle) draggable(box, handle);
+    place(box);
   }
 
-  // content.js balonu sayfa açılınca ve COMED sayfayı yeniden çizdiğinde yeniden kurar.
+  // Balonlar sayfa açılınca ve COMED sayfayı yeniden çizdiğinde yeniden kurulur.
   const watch = () => {
     if (!current()) return;
-    const box = document.getElementById(BOX_ID);
-    if (box) bind(box);
+    boxes().forEach(bind);
   };
   setInterval(watch, 700);
   watch();
+  addEventListener("resize", () => { if (current()) applyAll(); });
 
   try {
-    chrome.storage.local.get([BUBBLE_MODE_KEY], (value) => {
+    chrome.storage.local.get([BUBBLE_MODE_KEY, BUBBLE_POS_KEY], (value) => {
       if (chrome.runtime.lastError || !current()) return;
       bubbleMode = MODES.includes(value?.[BUBBLE_MODE_KEY]) ? value[BUBBLE_MODE_KEY] : "full";
-      applyBubbleMode();
+      if (value?.[BUBBLE_POS_KEY]?.side) bubblePos = value[BUBBLE_POS_KEY];
+      applyAll();
     });
+    // Ayarlar sayfasında ya da başka sekmede değişince bu sekmedeki balon da anında değişir.
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes[BUBBLE_MODE_KEY] || !current()) return;
-      bubbleMode = MODES.includes(changes[BUBBLE_MODE_KEY].newValue) ? changes[BUBBLE_MODE_KEY].newValue : "full";
-      // Ayarlardan "göster" denince bu sekmedeki gizleme de kalkar.
-      if (bubbleMode !== "hidden") {
-        try { sessionStorage.removeItem(BUBBLE_TAB_HIDDEN_KEY); } catch (_) { /* yoksay */ }
+      if (area !== "local" || !current()) return;
+      if (changes[BUBBLE_POS_KEY]) bubblePos = changes[BUBBLE_POS_KEY].newValue || {side: "right", y: 0.62};
+      if (changes[BUBBLE_MODE_KEY]) {
+        bubbleMode = MODES.includes(changes[BUBBLE_MODE_KEY].newValue) ? changes[BUBBLE_MODE_KEY].newValue : "full";
+        // Ayarlardan "göster" denince bu sekmedeki gizleme de kalkar.
+        if (bubbleMode !== "hidden") {
+          try { sessionStorage.removeItem(BUBBLE_TAB_HIDDEN_KEY); } catch (_) { /* yoksay */ }
+        }
       }
-      applyBubbleMode();
+      if (changes[BUBBLE_POS_KEY] || changes[BUBBLE_MODE_KEY]) applyAll();
     });
   } catch (_) {
     // Eklenti yenilendiyse bu kopya sahipsizdir.

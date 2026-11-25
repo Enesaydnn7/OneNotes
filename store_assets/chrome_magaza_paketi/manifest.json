@@ -45,7 +45,8 @@
         "https://comed.onenotes.ai/*"
       ],
       "js": [
-        "doctor_bridge.js"
+        "doctor_bridge.js",
+        "content_ui.js"
       ],
       "run_at": "document_start"
     }

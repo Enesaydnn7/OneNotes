@@ -61,7 +61,7 @@
 
       <section id="balon" class="st-section">
         <h1>COMED balonu</h1>
-        <p class="st-lead">COMED sayfasının sağındaki OneNotes balonu aktarımın adımlarını gösterir. Balonun üstüne gelince çıkan <b>–</b> ile küçültebilir, <b>×</b> ile gizleyebilirsiniz.</p>
+        <p class="st-lead">COMED sayfasındaki ve doktor panelindeki OneNotes balonu. Balonu fareyle tutup istediğiniz yere sürükleyebilirsiniz; bırakınca en yakın kenara (sağ ya da sol) yapışır. Üstüne gelince çıkan <b>–</b> küçültür, <b>×</b> gizler. Seçim bütün sekmelerde hemen uygulanır.</p>
         <div class="st-card">
           <div class="st-row">
             <div class="st-copy"><b>Balon</b><small>Gizli olsa da aktarım çalışır; durumu yan panelde görürsünüz.</small></div>
@@ -71,8 +71,19 @@
               <label><input type="radio" name="bubbleMode" value="hidden"><span>Gizli</span></label>
             </div>
           </div>
+          <div class="st-row">
+            <div class="st-copy"><b>Konum</b><small>Sürükleyerek de değiştirebilirsiniz.</small></div>
+            <div class="st-pos-wrap">
+              <div class="st-seg" role="radiogroup" aria-label="Balon konumu">
+                <label><input type="radio" name="bubbleSide" value="left"><span>Solda</span></label>
+                <label><input type="radio" name="bubbleSide" value="right"><span>Sağda</span></label>
+              </div>
+              <button id="pos-reset" class="st-btn ghost" type="button">Konumu sıfırla</button>
+            </div>
+          </div>
           <div class="st-preview" aria-hidden="true">
             <div class="st-prev-page"><i></i><i></i><i class="short"></i></div>
+            <div class="st-prev-hidden" id="orb-hidden">Balon gizli · COMED'de görünmez</div>
             <div class="st-prev-orb" id="orb-preview"><svg viewBox="0 0 32 32"><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg><span>OneNotes bağlı</span></div>
           </div>
         </div>

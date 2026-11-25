@@ -182,20 +182,10 @@
   });
 
   const BRIDGE_LOG_KEY = "onenotes_comed_bridge_log_v1";
-  const BRIDGE_WIDGET_KEY = "onenotes_comed_bridge_widget_v2";
 
   function bridgeLogs() {
     try { return JSON.parse(sessionStorage.getItem(BRIDGE_LOG_KEY) || "[]"); }
     catch (_) { return []; }
-  }
-
-  function bridgeWidgetState() {
-    try { return JSON.parse(localStorage.getItem(BRIDGE_WIDGET_KEY) || "{}"); }
-    catch (_) { return {}; }
-  }
-
-  function saveBridgeWidgetState(patch) {
-    localStorage.setItem(BRIDGE_WIDGET_KEY, JSON.stringify({...bridgeWidgetState(), ...patch}));
   }
 
   function bridgeContext() {
@@ -217,9 +207,8 @@
     if (box) return box;
     box = document.createElement("div");
     box.id = "onenotes-comed-bridge";
-    const widgetState = bridgeWidgetState();
     Object.assign(box.style, {
-      position: "fixed", right: "20px", top: `${Math.max(72, Number(widgetState.top) || Math.round(innerHeight * .56))}px`,
+      position: "fixed", right: "20px", top: `${Math.round(innerHeight * .56)}px`,
       zIndex: "2147483647", color: "#fff", font: "600 12px system-ui",
       pointerEvents: "none",
     });
@@ -270,6 +259,14 @@
       #onenotes-comed-bridge[data-mode="mini"] [data-onenotes-log-mark] svg{width:22px;height:22px}
       #onenotes-comed-bridge[data-mode="mini"] [data-onenotes-log-label],#onenotes-comed-bridge[data-mode="mini"] [data-onenotes-log-count],#onenotes-comed-bridge[data-mode="mini"] [data-onenotes-min]{display:none}
       #onenotes-comed-bridge[data-mode="hidden"]{display:none !important}
+      #onenotes-comed-bridge[data-side="left"] [data-onenotes-log-shell]{justify-content:flex-start}
+      #onenotes-comed-bridge[data-side="left"] [data-onenotes-log-panel]{right:auto;left:72px;transform:translate(-26px,-50%) scale(.94);transform-origin:left center}
+      #onenotes-comed-bridge[data-side="left"] [data-onenotes-log-panel][aria-hidden="false"]{transform:translate(0,-50%) scale(1)}
+      #onenotes-comed-bridge[data-side="left"] [data-onenotes-ctl]{right:auto;left:4px}
+      #onenotes-comed-bridge[data-side="left"] [data-onenotes-hide-menu]{right:auto;left:0}
+      #onenotes-comed-bridge[data-side="left"][data-mode="mini"]{left:0 !important;right:auto !important}
+      #onenotes-comed-bridge[data-side="left"][data-mode="mini"] [data-onenotes-log-orb]{border-radius:0 22px 22px 0}
+      #onenotes-comed-bridge[data-dragging="1"] [data-onenotes-log-orb]{cursor:grabbing;transition:none}
     </style><div data-onenotes-log-shell><section data-onenotes-log-panel aria-hidden="true"><div data-onenotes-log-header><span><strong style="display:block;font-size:13px">İşlem günlüğü</strong><small data-onenotes-log-panel-count style="color:#5c5c57;font-weight:600"></small></span><button data-onenotes-log-close type="button" aria-label="İşlem günlüğünü aşağı indir" title="Aşağı indir"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div data-onenotes-log-summary><strong data-onenotes-log-title>OneNotes hazır</strong><small data-onenotes-log-context style="display:block;margin-top:3px;opacity:.82;font-weight:500;overflow-wrap:anywhere"></small></div><div data-onenotes-log-list></div></section><button data-onenotes-log-orb type="button" data-live="0" aria-expanded="false" aria-label="OneNotes işlem günlüğünü aç"><span data-onenotes-log-mark aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg></span><span data-onenotes-log-label aria-live="polite"><b data-onenotes-caption-text>OneNotes</b><i data-onenotes-caption-sub>İşlem günlüğü</i></span></button><span data-onenotes-log-count>0</span><div data-onenotes-ctl><button data-onenotes-min type="button" title="Küçült" aria-label="Balonu küçült"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M6 12h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button data-onenotes-hide type="button" title="Gizle" aria-label="Balonu gizle"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div data-onenotes-hide-menu role="menu"><button data-onenotes-hide-tab type="button" role="menuitem">Bu sekmede gizle</button><button data-onenotes-hide-all type="button" role="menuitem">Her yerde gizle</button><button data-onenotes-hide-cancel type="button" role="menuitem" style="color:#6b6b66">Vazgeç</button><small>Geri açmak için: eklenti simgesi › ayarlar (⚙) › Balon.</small></div></div>`;
     const shell = box.querySelector("[data-onenotes-log-shell]");
     const orb = box.querySelector("[data-onenotes-log-orb]");
@@ -280,36 +277,7 @@
       orb.setAttribute("aria-label", open ? "OneNotes işlem günlüğünü kapat" : "OneNotes işlem günlüğünü aç");
       if (open) orb.dataset.live = "0";
     };
-    let drag = null;
-    let suppressClick = false;
-    const finishDrag = () => {
-      if (!drag) return;
-      const moved = drag.moved;
-      drag = null;
-      const rect = box.getBoundingClientRect();
-      const top = Math.max(72, Math.min(innerHeight - 72, rect.top));
-      box.style.top = `${top}px`;
-      saveBridgeWidgetState({top});
-      if (moved) {
-        suppressClick = true;
-        setTimeout(() => { suppressClick = false; }, 0);
-      }
-    };
-    orb.addEventListener("pointerdown", (event) => {
-      if (event.button != null && event.button !== 0) return;
-      drag = {y: event.clientY, top: box.getBoundingClientRect().top, moved: false};
-      orb.setPointerCapture?.(event.pointerId);
-    });
-    orb.addEventListener("pointermove", (event) => {
-      if (!drag) return;
-      const dy = event.clientY - drag.y;
-      if (Math.abs(dy) > 5) drag.moved = true;
-      box.style.top = `${Math.max(72, Math.min(innerHeight - 72, drag.top + dy))}px`;
-    });
-    orb.addEventListener("pointerup", finishDrag);
-    orb.addEventListener("pointercancel", finishDrag);
     orb.addEventListener("click", () => {
-      if (suppressClick) return;
       if (box.dataset.mode === "mini") return;
       setOpen(orb.getAttribute("aria-expanded") !== "true");
     });

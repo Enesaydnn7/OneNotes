@@ -86,3 +86,15 @@ label.st-row { cursor: pointer; }
   .st-nav { flex-direction: row; flex-wrap: wrap; }
   .st-row { flex-direction: column; align-items: flex-start; }
 }
+
+/* Konum seçimi ve önizlemede sol/sağ, gizli hâl */
+.st-pos-wrap { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.st-prev-orb { transform: translateY(-50%); }
+.st-prev-orb[data-side="left"] { right: auto; left: 16px; }
+.st-prev-orb[data-side="left"][data-mode="mini"] { left: 0; border-radius: 0 18px 18px 0; }
+.st-prev-orb[data-mode="hidden"] { opacity: 0; transform: translate(30px, -50%); }
+.st-prev-orb[data-side="left"][data-mode="hidden"] { transform: translate(-30px, -50%); }
+.st-prev-page { right: 140px; left: 140px; }
+.st-prev-hidden { position: absolute; top: 50%; right: 16px; transform: translateY(-50%); padding: 8px 12px; border: 1.5px dashed #b9b8b2;
+  border-radius: 23px; color: var(--muted); font-size: 12px; font-weight: 600; background: #fff; }
+.st-prev-hidden[data-side="left"] { right: auto; left: 16px; }

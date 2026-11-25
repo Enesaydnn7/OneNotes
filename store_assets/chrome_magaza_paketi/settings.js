@@ -5,7 +5,8 @@ const DEFAULTS = {
   language: "tr", autoLogin: true, logoutWithComed: true, bubbleMode: "full",
   ghostCursor: true, ghostSpeed: "normal", traceEnabled: false,
 };
-const ACCOUNT_KEYS = ["token", "displayName", "hospitalName", "username"];
+const ACCOUNT_KEYS = ["token", "displayName", "hospitalName", "username", "bubblePos"];
+const DEFAULT_POS = {side: "right", y: 0.62};
 let toastTimer = null;
 
 function toast(text) {
@@ -40,9 +41,13 @@ function sendMessage(message) {
   });
 }
 
-function paintOrb(mode) {
+function paintOrb(mode, pos = DEFAULT_POS) {
   const orb = $("orb-preview");
   orb.dataset.mode = mode;
+  orb.dataset.side = pos.side || "right";
+  orb.style.top = `${Math.round(Math.max(0.15, Math.min(0.85, pos.y ?? 0.62)) * 100)}%`;
+  $("orb-hidden").classList.toggle("hidden", mode !== "hidden");
+  $("orb-hidden").dataset.side = pos.side || "right";
 }
 
 async function load() {
@@ -56,7 +61,9 @@ async function load() {
   for (const radio of document.querySelectorAll("input[type=radio]")) {
     radio.checked = settings[radio.name] === radio.value;
   }
-  paintOrb(settings.bubbleMode);
+  const pos = value.bubblePos?.side ? value.bubblePos : DEFAULT_POS;
+  for (const radio of document.querySelectorAll('input[name="bubbleSide"]')) radio.checked = radio.value === pos.side;
+  paintOrb(settings.bubbleMode, pos);
   renderAccount(value);
 }
 
@@ -87,10 +94,14 @@ document.addEventListener("change", (event) => {
   if (target.matches("input[type=checkbox][data-key]")) {
     store(target.dataset.key, target.checked);
     if (target.dataset.key === "traceEnabled" && target.checked) toast("Sorun kaydı açık. İş bitince kapatmayı unutmayın.");
+  } else if (target.name === "bubbleSide") {
+    chrome.storage.local.get(["bubblePos"]).then(({bubblePos}) => {
+      store("bubblePos", {...DEFAULT_POS, ...(bubblePos || {}), side: target.value});
+      toast(target.value === "left" ? "Balon solda" : "Balon sağda");
+    });
   } else if (target.matches("input[type=radio]")) {
     store(target.name, target.value);
     if (target.name === "bubbleMode") {
-      paintOrb(target.value);
       toast({full: "Balon normal görünecek", mini: "Balon kenarda küçük duracak", hidden: "Balon gizlendi"}[target.value]);
     }
   } else if (target.id === "language") {
@@ -111,11 +122,15 @@ $("account-action").addEventListener("click", async () => {
   toast(result.ok ? "Bağlandı" : (result.error || "Giriş tamamlanamadı"));
 });
 
+$("pos-reset").addEventListener("click", async () => {
+  await store("bubblePos", DEFAULT_POS);
+  toast("Balon sağ kenarda, varsayılan yükseklikte");
+});
 $("mic-test").addEventListener("click", () => chrome.tabs.create({url: chrome.runtime.getURL("mic.html")}));
 $("open-appearance").addEventListener("click", () => chrome.tabs.create({url: "chrome://settings/appearance"}));
 $("reset").addEventListener("click", async () => {
   if (!confirm("Ayarlar ilk hâline dönsün mü?")) return;
-  await chrome.storage.local.set({...DEFAULTS});
+  await chrome.storage.local.set({...DEFAULTS, bubblePos: DEFAULT_POS});
   await load();
   toast("Ayarlar sıfırlandı");
 });

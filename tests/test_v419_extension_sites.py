@@ -165,7 +165,10 @@ class ExtensionSitesClientTests(unittest.TestCase):
             with self.subTest(folder=folder.name):
                 manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
                 scripts = [js for block in manifest["content_scripts"] for js in block["js"]]
-                self.assertEqual(scripts, ["doctor_bridge.js"])
+                # Yalnız OneNotes panelinin kendi adresinde: köprü + balon görünümü (content_ui.js).
+                self.assertEqual(scripts, ["doctor_bridge.js", "content_ui.js"])
+                matches = [m for block in manifest["content_scripts"] for m in block["matches"]]
+                self.assertFalse([m for m in matches if "comed.mlpcare" in m], matches)
                 self.assertEqual(manifest["optional_host_permissions"], ["https://*/*"])
 
     def test_background_registers_scripts_from_the_server_list(self):
