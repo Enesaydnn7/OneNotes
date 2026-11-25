@@ -241,6 +241,10 @@
     const factor = GHOST_SPEED[settings.ghostSpeed] || 1;
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms * factor));
     for (let i = 0; i < 24 && !findSaveButton(); i += 1) await sleep(500);
+    const labels = [...new Set(sections.flatMap((section) => GHOST_TARGETS[section] || []))];
+    for (let i = 0; i < 24 && labels.length && !labels.some((label) => findLabel(label)); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     const layer = ghostLayer();
     const cursor = layer.querySelector("[data-g-cursor]");
     const halo = layer.querySelector("[data-g-halo]");
@@ -278,7 +282,7 @@
     tip.style.transform = start;
     await sleep(60);
     requestAnimationFrame(track);
-    const stops = [...new Set(sections.flatMap((section) => GHOST_TARGETS[section] || []))]
+    const stops = labels
       .map((label) => ({label, el: findLabel(label)}))
       .filter((item) => item.el)
       .sort((a, b) => (a.el.getBoundingClientRect().top - b.el.getBoundingClientRect().top));

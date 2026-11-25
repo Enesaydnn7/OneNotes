@@ -272,6 +272,13 @@
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms * factor));
     // Kart yenilendikten sonra COMED formu birkaç saniyede çizilir.
     for (let i = 0; i < 24 && !findSaveButton(); i += 1) await sleep(500);
+    // COMED "Kaydet ve İmzala"yı form bölümlerinden önce çiziyor; bölüm başlıkları
+    // gelmeden tur başlarsa hiçbir durak bulunmaz ve gölge doğrudan düğmeye gider
+    // (25 Kasım canlı). Başlıklar görünene kadar (en çok ~12 sn) bekle.
+    const labels = [...new Set(sections.flatMap((section) => GHOST_TARGETS[section] || []))];
+    for (let i = 0; i < 24 && labels.length && !labels.some((label) => findLabel(label)); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     const layer = ghostLayer();
     const cursor = layer.querySelector("[data-g-cursor]");
     const halo = layer.querySelector("[data-g-halo]");
@@ -315,7 +322,7 @@
     await sleep(60);
     requestAnimationFrame(track);
     // Bölümler sayfadaki sırasıyla (yukarıdan aşağı) gezilir.
-    const stops = [...new Set(sections.flatMap((section) => GHOST_TARGETS[section] || []))]
+    const stops = labels
       .map((label) => ({label, el: findLabel(label)}))
       .filter((item) => item.el)
       .sort((a, b) => (a.el.getBoundingClientRect().top - b.el.getBoundingClientRect().top));
