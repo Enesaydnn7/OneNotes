@@ -5,6 +5,7 @@ RSA anahtarı testte üretilir, kimlik belgesi (id_token) RS256 ile imzalanır.
 """
 import base64
 import hashlib
+import re
 import json
 import random
 import tempfile
@@ -397,34 +398,39 @@ class SsoLoginTests(unittest.TestCase):
         callback = client.get(f"/auth/microsoft/callback?code=k&state={query['state'][0]}", follow_redirects=False)
         self.assertEqual(callback.headers["location"], "/doctor")
 
-    def test_mobile_app_collects_the_login_once_with_its_verifier(self):
+    def test_mobile_app_gets_the_code_only_through_its_own_link(self):
+        """Güvenlik incelemesi 25 Kasım: eskiden uygulama girişi sunucudan istek
+        kimliğiyle çekiyordu; girişi başlatıp bağlantıyı doktora gönderen saldırgan
+        da çekebiliyordu. Artık kod yalnız onenotes:// bağlantısıyla telefona gider."""
         hid = self.hospital()
         self.doctor(hid)
-        request_id = b64(b"mobil-istek-kimligi-0123456789-abcdef")
         verifier = b64(b"uygulamanin-gizli-dogrulayicisi-0123456789")
         challenge = b64(hashlib.sha256(verifier.encode()).digest())
         browser = self.client()
-        # Uygulama isteği olmadan mobil giriş başlamaz.
+        # Doğrulayıcı özeti olmadan mobil giriş başlamaz.
         self.assertEqual(browser.get("/auth/microsoft/start?next=/mobile", follow_redirects=False).status_code, 400)
-        start = browser.get(f"/auth/microsoft/start?next=/mobile&app_request={request_id}&app_challenge={challenge}",
-                            follow_redirects=False)
+        start = browser.get(f"/auth/microsoft/start?next=/mobile&app_challenge={challenge}", follow_redirects=False)
         query = parse_qs(urlsplit(start.headers["location"]).query)
-        app = self.client()
-        collect = lambda v=verifier: app.post("/api/v1/mobile/auth/sso/collect",  # noqa: E731
-                                              json={"request_id": request_id, "verifier": v})
-        self.assertEqual(collect().status_code, 202)  # henüz girmedi
         self.ms.claims = self.claims(query["nonce"][0])
         done = browser.get(f"/auth/microsoft/callback?code=k&state={query['state'][0]}", follow_redirects=False)
         self.assertEqual(done.status_code, 200)
-        self.assertIn("onenotes://giris-tamam", done.text)  # uygulamaya dönüş
         self.assertIsNone(self.session_user(done))  # tarayıcıda oturum açılmaz
-        self.assertEqual(collect("baska-dogrulayici-0123456789-0123456789").status_code, 403)
-        ok = collect()
+        code = re.search(r'onenotes://giris-tamam\?code=([A-Za-z0-9_-]+)', done.text).group(1)
+        app = self.client()
+        exchange = lambda v=verifier, c=code: app.post("/api/v1/mobile/auth/sso/mobile",  # noqa: E731
+                                                       json={"code": c, "verifier": v})
+        self.assertEqual(exchange("baska-dogrulayici-0123456789-0123456789").status_code, 403)
+        ok = exchange()
         self.assertEqual(ok.status_code, 200, ok.text)
-        self.assertEqual(ok.json()["user"]["username"], "enes.aydin1@mlpcare.com")
         info = auth.api_token_bilgisi(ok.json()["access_token"])
         self.assertEqual((info["user"], info["role"]), ("enes.aydin1@mlpcare.com", "doctor"))
-        self.assertEqual(collect().status_code, 202)  # tek kullanımlık
+        self.assertEqual(exchange().status_code, 401)  # tek kullanımlık
+        # Eklenti kodu mobil uçta, mobil kodu eklenti ucunda geçmez.
+        self.assertEqual(app.post("/api/v1/mobile/auth/sso/extension",
+                                  json={"code": code, "verifier": verifier}).status_code, 401)
+        # Eski çekme yolu kapalı.
+        self.assertEqual(app.post("/api/v1/mobile/auth/sso/collect",
+                                  json={"request_id": "x" * 40, "verifier": verifier}).status_code, 410)
 
     def test_corporate_email_goes_to_microsoft_without_a_password(self):
         self.hospital()

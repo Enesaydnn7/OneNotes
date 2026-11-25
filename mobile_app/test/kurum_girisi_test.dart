@@ -7,19 +7,18 @@ import 'package:http/testing.dart';
 import 'package:onenotes/api_client.dart';
 
 void main() {
-  test('kurum girişi doğrulayıcının özetini gönderir, sonucu bir kez alır', () async {
-    var collected = 0;
+  test('kurum girişi doğrulayıcının özetini gönderir, bağlantıdaki kodu oturuma çevirir', () async {
+    final sent = <Map>[];
     final client = MockClient((request) async {
       if (request.url.path == '/api/v1/mobile/health') {
         return http.Response(jsonEncode({'sso': ['microsoft']}), 200);
       }
-      final body = jsonDecode(request.body) as Map;
-      collected++;
-      if (collected == 1) return http.Response(jsonEncode({'status': 'pending'}), 202);
+      expect(request.url.path, '/api/v1/mobile/auth/sso/mobile');
+      sent.add(jsonDecode(request.body) as Map);
       return http.Response(
         jsonEncode({
           'access_token': 'tok',
-          'user': {'username': body['request_id'] == null ? '' : 'enes.aydin1@mlpcare.com', 'role': 'doctor'},
+          'user': {'username': 'enes.aydin1@mlpcare.com', 'role': 'doctor'},
         }),
         200,
       );
@@ -30,23 +29,25 @@ void main() {
     final url = kurum.girisAdresi();
     expect(url.path, '/auth/microsoft/start');
     expect(url.queryParameters['next'], '/mobile');
-    expect(url.queryParameters['app_request'], kurum.requestId);
+    // Sunucudan sonuç çekmek için istek kimliği artık yok.
+    expect(url.queryParameters.containsKey('app_request'), isFalse);
     final challenge = base64Url
         .encode(sha256.convert(utf8.encode(kurum.verifier)).bytes)
         .replaceAll('=', '');
     expect(url.queryParameters['app_challenge'], challenge);
     expect(url.toString(), isNot(contains(kurum.verifier)));
 
-    expect(await kurum.sonucuAl(), isNull);
-    final session = await kurum.sonucuAl();
-    expect(session!.username, 'enes.aydin1@mlpcare.com');
+    final session = await kurum.koduTakasEt('onenotes://giris-tamam?code=tek-kullanimlik-kod');
+    expect(session.username, 'enes.aydin1@mlpcare.com');
     expect(session.token, 'tok');
+    expect(sent.single, {'code': 'tek-kullanimlik-kod', 'verifier': kurum.verifier});
   });
 
-  test('sunucu hata verirse mesajı gösterir', () async {
+  test('kodsuz bağlantı ve sunucu hatası mesaj olarak döner', () async {
     final client = MockClient((_) async => http.Response.bytes(utf8.encode(jsonEncode({'detail': 'Hesabınız kullanılamıyor.'})), 401));
     final kurum = KurumGirisi('https://comed.onenotes.ai', client: client);
     expect(await kurum.acik(), isFalse);
-    await expectLater(kurum.sonucuAl(), throwsA(isA<ApiException>()));
+    await expectLater(kurum.koduTakasEt('onenotes://giris-tamam'), throwsA(isA<ApiException>()));
+    await expectLater(kurum.koduTakasEt('onenotes://giris-tamam?code=x'), throwsA(isA<ApiException>()));
   });
 }

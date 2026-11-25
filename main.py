@@ -1867,14 +1867,17 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
         db.sso_mobile_put(EXTENSION_CODE_PREFIX + one_time, app_request["challenge"], account["username"])
         response = _extension_return(app_request["redirect"], code=one_time)
     elif login_state.get("next") == "/mobile" and app_request:
-        # Mobil: tarayıcıda oturum açılmaz; giriş, doğrulayıcıyı bilen uygulamaya
-        # /api/v1/mobile/auth/sso/collect ile bir kez teslim edilir.
-        db.sso_mobile_put(app_request["id"], app_request["challenge"], account["username"])
+        # Mobil: tarayıcıda oturum açılmaz. Tek kullanımlık kod yalnız bu telefondaki
+        # uygulamaya (onenotes://giris-tamam) gider; uygulama onu doğrulayıcısıyla
+        # /api/v1/mobile/auth/sso/mobile'da oturuma çevirir. Girişi başlatan başka
+        # biri kodu göremez, kendi doğrulayıcısı da bu kodla eşleşmez.
+        one_time = secrets.token_urlsafe(32)
+        db.sso_mobile_put(MOBILE_CODE_PREFIX + one_time, app_request["challenge"], account["username"])
         response = templates.TemplateResponse(
             request, "doctor_login.html",
             {"hata": None, "bilgi": "Giriş tamamlandı. OneNotes uygulamasına dönülüyor…",
              "version": config.APP_VERSION, "sso": False, "yalniz_bilgi": True,
-             "uygulamaya_don": "onenotes://giris-tamam"})
+             "uygulamaya_don": f"onenotes://giris-tamam?code={one_time}"})
     else:
         _note_login(account["username"], "web-kurum")
         response = _doctor_session_response(account["username"], login_state.get("next") or "/doctor",
@@ -1890,6 +1893,7 @@ async def mobile_login_method(username: str = Query(default="", max_length=200))
 
 
 EXTENSION_CODE_PREFIX = "ext:"
+MOBILE_CODE_PREFIX = "mob:"
 
 
 def _extension_return(redirect: str, **params: str) -> Response:
@@ -1903,56 +1907,47 @@ class ExtensionSsoIn(BaseModel):
     verifier: str
 
 
-@app.post("/api/v1/mobile/auth/sso/extension")
-async def mobile_sso_extension(body: ExtensionSsoIn):
-    """Eklenti, Microsoft girişinden dönen tek kullanımlık kodu oturuma çevirir.
+def _sso_code_login(prefix: str, body: ExtensionSsoIn, client: str, owner: str) -> dict:
+    """Tek kullanımlık kurum girişi kodunu oturuma çevir (eklenti ve mobil).
 
-    Kodu sunucu üretip yalnız eklentinin chromiumapp.org adresine yönlendirerek
-    verdi; doğrulayıcının SHA-256 özeti girişi başlatırken verilenle tutmalı.
-    Kod bir kez kullanılır ve 5 dakikada düşer."""
+    Kodu sunucu üretip yalnız istemcinin kendi dönüş adresine verdi
+    (chromiumapp.org ya da onenotes://); doğrulayıcının SHA-256 özeti girişi
+    başlatırken verilenle tutmalı. Kod bir kez kullanılır ve 5 dakikada düşer."""
     code = body.code.strip()
     if not sso.APP_REQUEST_RE.match(code):
         raise HTTPException(status_code=400, detail="Geçersiz giriş kodu")
-    pending = db.sso_mobile_get(EXTENSION_CODE_PREFIX + code)
+    pending = db.sso_mobile_get(prefix + code)
     if not pending:
         raise HTTPException(status_code=401, detail="Giriş kodu geçersiz ya da süresi doldu. Yeniden deneyin.")
     digest = base64.urlsafe_b64encode(hashlib.sha256(body.verifier.encode()).digest()).decode().rstrip("=")
     if not hmac.compare_digest(digest, pending["challenge"]):
-        raise HTTPException(status_code=403, detail="Giriş isteği bu eklentiye ait değil")
+        raise HTTPException(status_code=403, detail=f"Giriş isteği bu {owner} ait değil")
     if not db.sso_mobile_take(pending["id"]):
         raise HTTPException(status_code=401, detail="Giriş kodu zaten kullanıldı. Yeniden deneyin.")
     username = pending["username"]
     if not auth.doktor_bilgisi(username):
         raise HTTPException(status_code=401, detail="Hesabınız kullanılamıyor. Hastane yöneticinize başvurun.")
-    _note_login(username, "extension-kurum")
+    _note_login(username, client)
     return _mobile_login_payload(username, "doctor")
 
 
-class MobileSsoCollectIn(BaseModel):
-    request_id: str
-    verifier: str
+@app.post("/api/v1/mobile/auth/sso/extension")
+async def mobile_sso_extension(body: ExtensionSsoIn):
+    """Eklenti, Microsoft girişinden dönen tek kullanımlık kodu oturuma çevirir."""
+    return _sso_code_login(EXTENSION_CODE_PREFIX, body, "extension-kurum", "eklentiye")
+
+
+@app.post("/api/v1/mobile/auth/sso/mobile")
+async def mobile_sso_mobile(body: ExtensionSsoIn):
+    """Mobil uygulama, onenotes://giris-tamam ile aldığı kodu oturuma çevirir."""
+    return _sso_code_login(MOBILE_CODE_PREFIX, body, "mobile-kurum", "uygulamaya")
 
 
 @app.post("/api/v1/mobile/auth/sso/collect")
-async def mobile_sso_collect(body: MobileSsoCollectIn):
-    """Mobil uygulama, tarayıcıda biten kurum girişini alır (tek kullanımlık).
-
-    Henüz bitmediyse 202 "pending". Doğrulayıcının SHA-256 özeti girişi
-    başlatırken verilen özetle tutmazsa reddedilir; kayıt yalnız bir kez alınır.
-    """
-    pending = db.sso_mobile_get(body.request_id.strip())
-    if not pending:
-        return JSONResponse({"status": "pending"}, status_code=202)
-    digest = base64.urlsafe_b64encode(hashlib.sha256(body.verifier.encode()).digest()).decode().rstrip("=")
-    if not hmac.compare_digest(digest, pending["challenge"]):
-        raise HTTPException(status_code=403, detail="Giriş isteği bu uygulamaya ait değil")
-    if not db.sso_mobile_take(pending["id"]):
-        return JSONResponse({"status": "pending"}, status_code=202)
-    username = pending["username"]
-    if not auth.doktor_bilgisi(username):
-        raise HTTPException(status_code=401, detail="Hesabınız kullanılamıyor. Hastane yöneticinize başvurun.")
-    _note_login(username, "mobile-kurum")
-    return _mobile_login_payload(username, "doctor")
+async def mobile_sso_collect():
+    """Eski yol (uygulama sonucu sunucudan çekiyordu): girişi başlatan başka biri de
+    çekebildiği için kapatıldı. Eski uygulama güncellenmeli."""
+    raise HTTPException(status_code=410, detail="OneNotes uygulamasını güncelleyin; bu giriş yolu kapatıldı.")
 
 
 @app.get(sso.CONSENT_PATH, response_class=HTMLResponse)

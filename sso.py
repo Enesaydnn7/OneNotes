@@ -160,9 +160,11 @@ def baslat(next_path: str = "/doctor", login_hint: str = "",
     """(Microsoft giriş adresi, imzalı durum çerezi). Durum, nonce ve PKCE
     doğrulayıcısı çerezde imzalı durur; sunucuda oturum tutmaya gerek yok.
 
-    Mobil uygulama (next="/mobile") kendi istek kimliğini ve doğrulayıcısının
-    özetini verir; giriş bitince sonuç ancak doğrulayıcıyı bilen uygulamaya
-    teslim edilir.
+    Mobil uygulama (next="/mobile") doğrulayıcısının özetini verir. Giriş
+    bitince sunucu tek kullanımlık kodu yalnız onenotes://giris-tamam bağlantısıyla
+    telefondaki uygulamaya verir; uygulama kodu doğrulayıcıyla oturuma çevirir.
+    (Eskiden uygulama sonucu sunucudan istek kimliğiyle çekiyordu; girişi
+    başlatan saldırgan da çekebildiği için kaldırıldı, güvenlik incelemesi 25 Kasım.)
 
     Eklenti (next="/extension") dönüş adresini (kendi chromiumapp.org adresi) ve
     doğrulayıcısının özetini verir. Tek kullanımlık kodu sunucu üretir ve yalnız
@@ -176,9 +178,9 @@ def baslat(next_path: str = "/doctor", login_hint: str = "",
     verifier = secrets.token_urlsafe(48)
     if next_path == "/mobile":
         app = app or {}
-        if not (APP_REQUEST_RE.match(app.get("id") or "") and APP_REQUEST_RE.match(app.get("challenge") or "")):
+        if not APP_REQUEST_RE.match(app.get("challenge") or ""):
             raise GirisHatasi("Uygulama giriş isteği eksik. Uygulamadan yeniden deneyin.")
-        app = {"id": app["id"], "challenge": app["challenge"]}
+        app = {"challenge": app["challenge"]}
     elif next_path == "/extension":
         app = app or {}
         if not (extension_redirect_ok(app.get("redirect") or "")

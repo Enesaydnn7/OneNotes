@@ -450,20 +450,20 @@ class ApiClient implements OneNotesApi {
 }
 
 
-/// Kurum hesabıyla giriş (Microsoft). Giriş telefonun tarayıcısında yapılır;
-/// uygulama sonucu sunucudan bir kez alır. Uygulamaya geri dönüş bağlantısı
-/// gerekmez. İstek kimliği ve doğrulayıcı yalnız bu uygulamada durur; sunucu
-/// sonucu ancak doğrulayıcıyı bilene verir.
+/// Kurum hesabıyla giriş (Microsoft). Giriş telefonun tarayıcı görünümünde
+/// yapılır; bitince sayfa onenotes://giris-tamam?code=... bağlantısıyla
+/// uygulamaya döner. Tek kullanımlık kod yalnız bu telefona gelir; doğrulayıcı
+/// yalnız bu uygulamada durur ve kod ancak onunla oturuma çevrilir.
+/// (Eskiden uygulama sonucu sunucudan çekiyordu; girişi başlatan başka biri de
+/// çekebildiği için kaldırıldı — güvenlik incelemesi 25 Kasım 2026.)
 class KurumGirisi {
   KurumGirisi(String baseUrl, {http.Client? client})
     : baseUrl = baseUrl.replaceFirst(RegExp(r'/$'), ''),
       _client = client ?? http.Client(),
-      requestId = _rastgele(),
       verifier = _rastgele();
 
   final String baseUrl;
   final http.Client _client;
-  final String requestId;
   final String verifier;
 
   static String _rastgele() {
@@ -507,22 +507,24 @@ class KurumGirisi {
   Uri girisAdresi([String hint = '']) => Uri.parse('$baseUrl/auth/microsoft/start').replace(
     queryParameters: {
       'next': '/mobile',
-      'app_request': requestId,
       'app_challenge': _challenge,
       if (hint.contains('@')) 'hint': hint,
     },
   );
 
-  /// Giriş bittiyse oturumu döndürür, henüz bitmediyse null.
-  Future<UserSession?> sonucuAl() async {
+  /// onenotes://giris-tamam?code=... bağlantısındaki kodu oturuma çevirir.
+  Future<UserSession> koduTakasEt(String link) async {
+    final code = Uri.tryParse(link)?.queryParameters['code'] ?? '';
+    if (code.isEmpty) {
+      throw ApiException('Kurum hesabıyla giriş tamamlanamadı.', 400);
+    }
     final response = await _client
         .post(
-          Uri.parse('$baseUrl/api/v1/mobile/auth/sso/collect'),
+          Uri.parse('$baseUrl/api/v1/mobile/auth/sso/mobile'),
           headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'request_id': requestId, 'verifier': verifier}),
+          body: jsonEncode({'code': code, 'verifier': verifier}),
         )
         .timeout(const Duration(seconds: 15));
-    if (response.statusCode == 202) return null;
     Map<String, dynamic> data = const {};
     try {
       data = Map<String, dynamic>.from(jsonDecode(utf8.decode(response.bodyBytes)));

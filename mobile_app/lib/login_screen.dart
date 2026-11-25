@@ -89,13 +89,31 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _girisKanali.setMethodCallHandler((call) async {
+      if (call.method == 'baglanti' && call.arguments is String) {
+        await _kurumBaglantisi(call.arguments as String);
+      }
+    });
     _parolaGerekli = _baseUrl == null;
   }
 
+  // Microsoft girişi bitince sayfa onenotes://giris-tamam?code=... açar; Android
+  // (MainActivity) bağlantıyı bu kanaldan verir.
+  static const _girisKanali = MethodChannel('onenotes/giris');
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Tarayıcıdan uygulamaya dönülünce hemen bak.
-    if (state == AppLifecycleState.resumed && _kurum != null) _kurumKontrol();
+    // Bağlantı uygulama arka plandayken geldiyse dönüşte bekleyeni al.
+    if (state == AppLifecycleState.resumed && _kurum != null) _bekleyeniAl();
+  }
+
+  Future<void> _bekleyeniAl() async {
+    try {
+      final link = await _girisKanali.invokeMethod<String>('bekleyenBaglanti');
+      if (link != null) await _kurumBaglantisi(link);
+    } catch (_) {
+      // Kanal yoksa (iOS/test) bağlantı yalnız "baglanti" çağrısıyla gelir.
+    }
   }
 
   Future<void> _kurumGirisi(String hint) async {
@@ -114,19 +132,22 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       return;
     }
     _kurumTimer?.cancel();
-    _kurumTimer = Timer.periodic(const Duration(seconds: 2), (_) => _kurumKontrol());
+    _kurumTimer = Timer(const Duration(minutes: 5), () {
+      if (_kurum == kurum) _kurumBirak('Giriş süresi doldu. Yeniden deneyin.');
+    });
   }
 
-  Future<void> _kurumKontrol() async {
+  Future<void> _kurumBaglantisi(String link) async {
     final kurum = _kurum;
+    // Uygulamanın başlatmadığı girişin bağlantısı yok sayılır.
     if (kurum == null) return;
     if (_kurumBitis != null && DateTime.now().isAfter(_kurumBitis!)) {
       _kurumBirak('Giriş süresi doldu. Yeniden deneyin.');
       return;
     }
     try {
-      final session = await kurum.sonucuAl();
-      if (session == null || _kurum != kurum) return;
+      final session = await kurum.koduTakasEt(link);
+      if (_kurum != kurum) return;
       _kurumBirak(null);
       try {
         await closeInAppWebView();
@@ -137,7 +158,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     } on ApiException catch (error) {
       _kurumBirak(error.message);
     } catch (_) {
-      // Ağ kesintisi: bir sonraki denemede yeniden bakılır.
+      _kurumBirak('Bağlantı kurulamadı. Yeniden deneyin.');
     }
   }
 
@@ -154,6 +175,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _girisKanali.setMethodCallHandler(null);
     _kurumTimer?.cancel();
     _username.dispose();
     _password.dispose();
