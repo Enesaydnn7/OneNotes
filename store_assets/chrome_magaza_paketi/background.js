@@ -305,6 +305,44 @@ async function storeLogin(payload, fallbackName = "") {
   });
 }
 
+async function latestComedUser() {
+  try {
+    const value = await chrome.storage.local.get(["comedSessionUsers"]);
+    const [host, user] = Object.entries(value.comedSessionUsers || {})
+      .sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0))[0] || [];
+    return {host: host || "", id: String(user?.id || "")};
+  } catch (_) {
+    return {host: "", id: ""};
+  }
+}
+
+async function linkFromPanelSession() {
+  try {
+    const response = await fetch(`${DEFAULT_API.replace(/\/$/, "")}/doctor/api/extension-token`, {
+      credentials: "include", headers: {Accept: "application/json"},
+    });
+    if (!response.ok) return {ok: false};
+    const payload = await response.json();
+    if (!payload?.access_token) return {ok: false};
+    const comed = await latestComedUser();
+    if (comed.host && comed.id) {
+      const check = await fetch(`${DEFAULT_API.replace(/\/$/, "")}/api/v1/mobile/comed/bridge/config`, {
+        headers: {Accept: "application/json", Authorization: `Bearer ${payload.access_token}`,
+          "X-OneNotes-Comed-Host": comed.host, "X-OneNotes-Comed-User": comed.id},
+      }).then((r) => r.json()).catch(() => ({}));
+      if (check.comed_user_state === "mismatch") {
+        devLog(`panel oturumu (${payload.username}) COMED'deki doktor değil; bağlanmadı`);
+        return {ok: false, mismatch: true};
+      }
+    }
+    await storeLogin({access_token: payload.access_token,
+      user: {role: "doctor", username: payload.username, display_name: payload.display_name, hospital: payload.hospital}});
+    return {ok: true, username: payload.username};
+  } catch (_) {
+    return {ok: false};
+  }
+}
+
 async function autoLogin({interactive = false, reason = ""} = {}) {
   if (autoLoginRunning) return autoLoginRunning;
   autoLoginRunning = (async () => {
@@ -314,6 +352,12 @@ async function autoLogin({interactive = false, reason = ""} = {}) {
     const state = (await sessionGet(AUTO_LOGIN_KEY)) || {};
     if (!interactive && state.until && Date.now() < state.until) {
       return {ok: false, error: state.error || "", code: state.code || "", throttled: true};
+    }
+    const panel = await linkFromPanelSession();
+    if (panel.ok) {
+      await sessionRemove(AUTO_LOGIN_KEY);
+      devLog(`panel oturumuyla bağlandı (${reason || "?"}): ${panel.username}`);
+      return {ok: true, via: "panel"};
     }
     if (!chrome.identity?.launchWebAuthFlow) return {ok: false, error: "Chrome kimlik penceresi yok", code: "unsupported"};
     const {verifier, challenge} = await pkcePair();
