@@ -1,6 +1,7 @@
 "use strict";
 
-const SAVED_KEYS = ["apiBase", "username", "displayName", "hospitalName", "comedWebBase", "token", "comedSites"];
+const SAVED_KEYS = ["apiBase", "username", "displayName", "hospitalName", "comedWebBase", "token", "comedSites",
+  "comedSessionUsers"];
 const CARD_PATH_RE = /\/hasta-tibbi-karti\/(\d+)\/patient-clinical-card/;
 const SIGNAL_THRESHOLD = 0.006;      // doktor panelindeki sessizlik eşiği
 const JOB_POLL_MS = 2500;
@@ -277,7 +278,13 @@ async function readPage() {
   }
   const match = comed ? url.pathname.match(CARD_PATH_RE) : null;
   const tabs = await comedTabs();
-  const ready = tabs.find((t) => !isAuthPath(parsedUrl(t.url)));
+  let comedUsers = {};
+  try { comedUsers = (await chrome.storage.local.get(["comedSessionUsers"])).comedSessionUsers || {}; } catch (_) { comedUsers = {}; }
+  const loggedIn = (t) => {
+    const u = parsedUrl(t.url);
+    return u && !isAuthPath(u) && Boolean(comedUsers[u.hostname]?.id);
+  };
+  const ready = site && isAuthPath(url) ? null : tabs.find(loggedIn);
   const next = {
     kind: match ? "card" : comed ? (isAuthPath(url) ? "auth" : "comed") : "none",
     tabId: tab ? tab.id : null,
@@ -985,7 +992,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   chrome.storage.local.get(SAVED_KEYS, (value) => {
     const wasLinked = Boolean(saved.token);
     saved = value || {};
-    if (changes.comedSites) readPage();
+    if (changes.comedSites || changes.comedSessionUsers) readPage();
     if (wasLinked && !saved.token) {
       recDiscard();
       recSet("idle", {patient: null, blob: null, transcription: null, error: ""});

@@ -11,7 +11,8 @@
 
 // comedSites: eklentinin çalıştığı COMED adresleri (Yönetim Merkezi > Eklenti
 // ayarları); arka plan sunucudan alıp depoya yazar.
-const SAVED_KEYS = ["apiBase", "username", "displayName", "hospitalName", "comedWebBase", "token", "comedSites"];
+const SAVED_KEYS = ["apiBase", "username", "displayName", "hospitalName", "comedWebBase", "token", "comedSites",
+  "comedSessionUsers"];
 const CARD_PATH_RE = /\/hasta-tibbi-karti\/(\d+)\/patient-clinical-card/;
 const SIGNAL_THRESHOLD = 0.006;      // doktor panelindeki sessizlik eşiği
 const JOB_POLL_MS = 2500;
@@ -307,7 +308,18 @@ async function readPage() {
   }
   const match = comed ? url.pathname.match(CARD_PATH_RE) : null;
   const tabs = await comedTabs();
-  const ready = tabs.find((t) => !isAuthPath(parsedUrl(t.url)));
+  /* COMED'de oturum gerçekten açık mı: giriş ekranı dışındaki bir sekme YETMEZ
+     (eski, oturumu düşmüş sekme olabilir). İçerik betiği COMED'in kendi iş
+     listesi isteğinden oturumdaki doktoru okumuş olmalı; giriş ekranına
+     dönülünce bu silinir. Açık sekme COMED giriş ekranıysa liste hiç gösterilmez
+     (25 Kasım 2026: COMED'e girmeden eski iş listesi görünüyordu). */
+  let comedUsers = {};
+  try { comedUsers = (await chrome.storage.local.get(["comedSessionUsers"])).comedSessionUsers || {}; } catch (_) { comedUsers = {}; }
+  const loggedIn = (t) => {
+    const u = parsedUrl(t.url);
+    return u && !isAuthPath(u) && Boolean(comedUsers[u.hostname]?.id);
+  };
+  const ready = site && isAuthPath(url) ? null : tabs.find(loggedIn);
   const next = {
     kind: match ? "card" : comed ? (isAuthPath(url) ? "auth" : "comed") : "none",
     tabId: tab ? tab.id : null,
@@ -1041,7 +1053,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   chrome.storage.local.get(SAVED_KEYS, (value) => {
     const wasLinked = Boolean(saved.token);
     saved = value || {};
-    if (changes.comedSites) readPage();
+    if (changes.comedSites || changes.comedSessionUsers) readPage();
     if (wasLinked && !saved.token) {
       recDiscard();
       recSet("idle", {patient: null, blob: null, transcription: null, error: ""});
