@@ -41,12 +41,13 @@ class DoctorAccountTests(unittest.TestCase):
             "/api/v1/mobile/auth/login",
             json={"username": "admin", "password": "admin", "client_type": "mobile"},
         )
-        self.assertEqual(rejected.status_code, 403)
+        # Yönetici mobil uygulamaya giremez; yanıt yanlış şifreyle aynı 401 (şifre doğru mu ele vermez).
+        self.assertEqual(rejected.status_code, 401)
         rejected_without_client_hint = self.client.post(
             "/api/v1/mobile/auth/login",
             json={"username": "admin", "password": "admin"},
         )
-        self.assertEqual(rejected_without_client_hint.status_code, 403)
+        self.assertEqual(rejected_without_client_hint.status_code, 401)
 
     def test_test_environment_tckn_is_accepted_but_malformed_is_not(self):
         """COMED test hastalari uydurma TCKN tasir; bicim kontrolu yine de surer."""

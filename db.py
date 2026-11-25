@@ -887,8 +887,8 @@ def comed_worklist_sync(items: list[dict], synced_by: str = "",
             if url:
                 c.execute(
                     """UPDATE comed_transfers SET clinical_card_url=?
-                       WHERE visit_id=? AND COALESCE(clinical_card_url,'')=''""",
-                    (url, visit_id),
+                       WHERE visit_id=? AND requested_by=? AND COALESCE(clinical_card_url,'')=''""",
+                    (url, visit_id, synced_by),
                 )
         if replace:
             # A card opened from outside the current work-list can carry the
@@ -1004,6 +1004,28 @@ def comed_patient_by_number(number_hash: str) -> dict | None:
             (number_hash,),
         ).fetchone()
     return dict(row) if row else None
+
+
+def comed_patient_hospitals(identity_hash: str = "", number_hash: str = "") -> set:
+    """Bu kimlik/numara özetini eşitleyen doktorların hastaneleri.
+
+    Hasta girişi hastane seçmiyor; aynı özet iki hastanede görünürse (başka
+    hastanenin doktoru aynı numara + doğum tarihiyle sahte satır eşitlerse)
+    en yeni satırı seçmek hastanın oturumunu o hastaneye kaptırıyordu.
+    """
+    hospitals = set()
+    with _lock, _conn() as c:
+        for column, value in (("patient_identity_hash", identity_hash), ("patient_number_hash", number_hash)):
+            if not value:
+                continue
+            rows = c.execute(
+                f"""SELECT DISTINCT a.hospital_id FROM comed_worklist w
+                    LEFT JOIN doctor_accounts a ON a.username = w.synced_by
+                    WHERE w.{column}=?""",
+                (value,),
+            ).fetchall()
+            hospitals.update(row[0] for row in rows)
+    return hospitals
 
 
 def comed_assigned_doctor(patient_no: str, visit_id: str,
@@ -2033,10 +2055,10 @@ def doctor_account_create(username: str, display_name: str, hospital_id: int | N
         return _insert_id(
             c,
             """INSERT INTO doctor_accounts (username, display_name, hospital_id,
-                   password_hash, active, pending, name_source, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                   password_hash, active, pending, name_source, created_at, tokens_valid_after)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (username, display_name, hospital_id, password_hash,
-             1 if active else 0, 1 if pending else 0, name_source, _now()),
+             1 if active else 0, 1 if pending else 0, name_source, _now(), int(time.time())),
         )
 
 
@@ -2065,6 +2087,10 @@ def doctor_account_delete(username: str) -> bool:
     with _lock, _conn() as c:
         cur = c.execute("DELETE FROM doctor_accounts WHERE username=?", (username,))
         c.execute("DELETE FROM comed_worklist WHERE synced_by=?", (username,))
+        gone = f"silindi:{username}"
+        c.execute("UPDATE comed_transfers SET requested_by=? WHERE requested_by=?", (gone, username))
+        c.execute("UPDATE comed_trace_events SET captured_by=? WHERE captured_by=?", (gone, username))
+        c.execute("UPDATE transcription_jobs SET requested_by=? WHERE requested_by=?", (gone, username))
         return cur.rowcount > 0
 
 
@@ -2163,9 +2189,9 @@ def manager_create(username: str, display_name: str, hospital_id: int, password_
         return _insert_id(
             c,
             """INSERT INTO hospital_managers (username, display_name, hospital_id,
-                   password_hash, active, created_at)
-               VALUES (?, ?, ?, ?, 1, ?)""",
-            (username, display_name, hospital_id, password_hash, _now()),
+                   password_hash, active, created_at, tokens_valid_after)
+               VALUES (?, ?, ?, ?, 1, ?, ?)""",
+            (username, display_name, hospital_id, password_hash, _now(), int(time.time())),
         )
 
 

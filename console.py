@@ -230,6 +230,8 @@ async def _sso_values(body: HospitalIn) -> dict:
         tenant_id = await asyncio.to_thread(sso.kiraci_bul, value)
     except sso.GirisHatasi as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if str(tenant_id).lower() in sso.CONSUMER_TENANTS:
+        raise HTTPException(status_code=400, detail="Kişisel Microsoft hesabı alan adı (gmail, outlook…) kurum olarak eklenemez")
     return {"sso_domain": value[:120], "sso_tenant_id": tenant_id}
 
 
@@ -323,6 +325,8 @@ def _new_identity(display_name: str, username: str | None, what: str) -> tuple[s
     username = (username or "").strip() or suggest_username(display_name)
     if not re.match(r"^[A-Za-z0-9._@|;-]{3,80}$", username):
         raise HTTPException(status_code=400, detail="Kullanıcı adı 3-80 karakter; harf, rakam, . _ - olabilir")
+    if username.isdigit() or re.fullmatch(r"[^@]+@h\d+", username):
+        raise HTTPException(status_code=400, detail="Bu kullanıcı adı biçimi hastalara ayrılmış")
     if db.doctor_username_taken(username):
         raise HTTPException(status_code=409, detail=f"'{username}' kullanıcı adı alınmış")
     return display_name, username
@@ -623,7 +627,7 @@ def _set_doctor_active(session: dict, account: dict, active: bool) -> dict:
             raise HTTPException(status_code=409, detail="Hastanenin doktor kotası dolu")
     # Onay bekleyen hesap açılınca onaylanmış, kapatılınca reddedilmiş olur.
     values = {"active": active, "pending": False}
-    if not active:
+    if not active or account.get("pending"):
         # Kapatılan hesabın açık oturumları (panel, eklenti, mobil) hemen düşer.
         values["tokens_valid_after"] = int(time.time()) + 1
     db.doctor_account_update(username, **values)

@@ -90,6 +90,23 @@ _SECURITY_HEADERS = {
 }
 
 
+_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@app.middleware("http")
+async def same_origin_writes(request: Request, call_next):
+    origin = request.headers.get("origin")
+    # Yalnız tarayıcı oturum çerezi taşıyan istekler: eklentinin (chrome-extension://)
+    # ve mobilin çerezsiz istekleri bu kuraldan etkilenmez.
+    has_session_cookie = bool(request.cookies.get(auth.COOKIE) or request.cookies.get(console.MANAGER_COOKIE))
+    if (request.method in _UNSAFE_METHODS and origin and origin != "null" and has_session_cookie
+            and not request.headers.get("authorization")):
+        allowed = {urlsplit(config.PUBLIC_BASE_URL).netloc.lower(), request.headers.get("host", "").lower()}
+        if urlsplit(origin).netloc.lower() not in allowed:
+            return JSONResponse({"detail": "Başka siteden gelen istek reddedildi"}, status_code=403)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -931,18 +948,24 @@ async def mobile_patient_otp_start(body: PatientOtpStartIn):
         raise HTTPException(status_code=422, detail="Doğum tarihi geçersiz") from None
 
     patient = None
-    if auth.valid_tckn(numara):
-        patient = db.comed_patient_by_identity(
-            auth.patient_identity_hash(numara, birth_date)
-        )
+    identity_hash = auth.patient_identity_hash(numara, birth_date) if auth.valid_tckn(numara) else ""
+    number_hash = auth.patient_number_hash(numara, birth_date)
+    if identity_hash:
+        patient = db.comed_patient_by_identity(identity_hash)
     if not patient:
-        patient = db.comed_patient_by_number(
-            auth.patient_number_hash(numara, birth_date)
-        )
+        patient = db.comed_patient_by_number(number_hash)
     if not patient:
         raise HTTPException(
             status_code=404,
             detail="Kimlik bilgileriyle eşleşen aktif COMED randevusu bulunamadı",
+        )
+    # Aynı bilgiler birden çok hastanede görünüyorsa oturum hiçbirine bağlanmaz
+    # (güvenlik incelemesi 25 Kasım: başka hastanenin doktoru sahte satırla hastanın
+    # girişini ve sonraki kaydını kendi hastanesine çekebiliyordu).
+    if len(db.comed_patient_hospitals(identity_hash, number_hash)) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Bilgileriniz birden fazla hastanede kayıtlı; lütfen hastanenize başvurun",
         )
 
     # Oturum, randevuyu eşitleyen doktorun hastanesine bağlanır.

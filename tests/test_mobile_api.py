@@ -27,9 +27,15 @@ class MobileApiTests(unittest.TestCase):
                 "/api/v1/mobile/auth/login",
                 json={"username": "yonetici", "password": "guvenli-sifre"},
             )
+            wrong = self.client.post(
+                "/api/v1/mobile/auth/login",
+                json={"username": "yonetici", "password": "yanlis-sifre"},
+            )
 
-        self.assertEqual(response.status_code, 403)
-        self.assertIn("/admin", response.json()["detail"])
+        # Güvenlik incelemesi 25 Kasım: doğru yönetici şifresi 403 dönünce şifrenin
+        # doğru olduğu anlaşılıyordu; artık doğru da yanlış da aynı 401.
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json(), wrong.json())
 
     def test_mobile_session_endpoint_validates_saved_token(self):
         token = auth.api_token_uret("dr-enes", "doctor")

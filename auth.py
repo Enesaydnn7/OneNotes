@@ -400,6 +400,15 @@ def kurum_hesabi_girisi(claims: dict) -> tuple[dict | None, str | None]:
     return account, None
 
 
+_SAHTE_OZET: list[str] = []
+
+
+def _sahte_ozet() -> str:
+    if not _SAHTE_OZET:
+        _SAHTE_OZET.append(sifre_hashle(secrets.token_hex(16)))
+    return _SAHTE_OZET[0]
+
+
 def doktor_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
     """Doktoru doğrula (OneNotes şifresi ya da hastanenin dizini). (hesap, hata)."""
     user = giris_adi(user)
@@ -419,6 +428,8 @@ def doktor_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
         if problem:
             return None, problem
     if not account or not sifre_dogrula(sifre, account.get("password_hash", "")):
+        if not account:
+            sifre_dogrula(sifre, _sahte_ozet())
         giris_hatali(user)
         return None, "Kullanıcı adı veya şifre hatalı."
     account.pop("password_hash", None)
@@ -677,8 +688,16 @@ def yonetici_sifresi_zayif() -> bool:
 def dogrula_giris(user: str, password: str) -> bool:
     if yonetici_sifresi_zayif():
         return False
-    return (secrets.compare_digest(user or "", ADMIN_USER)
-            and secrets.compare_digest(password or "", ADMIN_PASS))
+    key = f"admin:{(user or '').strip().lower()}"
+    if giris_kilitli(key):
+        return False
+    ok = (secrets.compare_digest(user or "", ADMIN_USER)
+          and secrets.compare_digest(password or "", ADMIN_PASS))
+    if ok:
+        giris_basarili(key)
+    else:
+        giris_hatali(key)
+    return ok
 
 
 def _b64_encode(value: str) -> str:
@@ -744,8 +763,8 @@ def token_gecerli(token: str) -> bool:
 
 def api_girisi(user: str, password: str) -> tuple[str | None, str | None]:
     """Kullanıcıyı doğrula: (rol, hata mesajı). Hatalı şifre sayacı bir kez artar."""
-    if dogrula_giris(user, password):
-        return "admin", None
+    if secrets.compare_digest(user or "", ADMIN_USER):
+        return None, "Kullanıcı adı veya şifre hatalı."
     account, problem = doktor_girisi(user, password)
     if account:
         return "doctor", None
