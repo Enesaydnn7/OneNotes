@@ -1,7 +1,8 @@
 (() => {
   const TOKEN = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  globalThis.__onenotesUiToken = TOKEN;
-  const current = () => globalThis.__onenotesUiToken === TOKEN;
+  document.documentElement.dataset.onenotesUi = TOKEN;
+  const alive = () => { try { return Boolean(chrome.runtime?.id); } catch (_) { return false; } };
+  const current = () => document.documentElement.dataset.onenotesUi === TOKEN && alive();
   const BOX_ID = "onenotes-comed-bridge";
   const PANEL_BOX_ID = "onenotes-panel-bridge";
   const BUBBLE_MODE_KEY = "bubbleMode";

@@ -112,3 +112,14 @@ class UnloadPromptTests(unittest.TestCase):
         self.assertIn('world: "MAIN"', body)
         self.assertIn('{capture: true, once: true}', body)
         self.assertIn("event.stopImmediatePropagation()", body)
+
+
+class OrphanCopyTests(unittest.TestCase):
+    def test_reloaded_extension_stops_the_old_copy_through_the_page(self):
+        # 26 Kasım: eklenti yenilenip sekme yenilenmeyince iki kopya balonu sırayla kurdu.
+        ui = (EXT / "content_ui.js").read_text(encoding="utf-8")
+        self.assertIn("document.documentElement.dataset.onenotesUi = TOKEN", ui)
+        self.assertIn("chrome.runtime?.id", ui[:2000])
+        content = (EXT / "content.js").read_text(encoding="utf-8")
+        self.assertIn("document.documentElement.dataset.onenotesBridge = INSTANCE_TOKEN", content)
+        self.assertNotIn("globalThis.__onenotesUiToken", ui)

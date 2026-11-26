@@ -5,8 +5,9 @@
   // oluyordu ve hiçbir kopya aktarım yoklamıyordu. Artık her kopya kendi
   // jetonunu yazar; en son gelen çalışır, eskiler bunu görünce kendini durdurur.
   const INSTANCE_TOKEN = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  globalThis.__onenotesContentToken = INSTANCE_TOKEN;
-  const isCurrentInstance = () => globalThis.__onenotesContentToken === INSTANCE_TOKEN;
+  // Jeton sayfaya yazılır: yenilenen eklentinin kopyası ayrı JS dünyasında çalışır.
+  document.documentElement.dataset.onenotesBridge = INSTANCE_TOKEN;
+  const isCurrentInstance = () => document.documentElement.dataset.onenotesBridge === INSTANCE_TOKEN;
   const HEARTBEAT_ATTR = "data-onenotes-content-beat";
   // Some COMED cards are opened before a clinical-card id is assigned. Both
   // /patient-clinical-card/ and /patient-clinical-card/<id>/ are valid cards.

@@ -12,10 +12,13 @@
       yok. Kaydetmek ve imzalamak her zaman doktordadır. Doktor fareyi ya da
       klavyeyi kullanınca tur durur. Ayarlardan kapatılabilir. */
 (() => {
-  // Eklenti yenilenince eski kopya sahipsiz kalır; yalnız son kopya çalışır.
+  // Eklenti yenilenince eski kopya sahipsiz kalır; yalnız son kopya çalışır. Jeton
+  // sayfaya yazılır: yenilenen eklentinin kopyası ayrı bir JS dünyasında çalışır,
+  // globalThis'i paylaşmaz (26 Kasım: iki kopya balonu sırayla kurdu, gidip geldi).
   const TOKEN = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  globalThis.__onenotesUiToken = TOKEN;
-  const current = () => globalThis.__onenotesUiToken === TOKEN;
+  document.documentElement.dataset.onenotesUi = TOKEN;
+  const alive = () => { try { return Boolean(chrome.runtime?.id); } catch (_) { return false; } };
+  const current = () => document.documentElement.dataset.onenotesUi === TOKEN && alive();
   // İki balon aynı davranır: COMED sayfasındaki işlem balonu (content.js çizer)
   // ve doktor panelindeki bağlantı balonu (doctor_bridge.js çizer).
   const BOX_ID = "onenotes-comed-bridge";

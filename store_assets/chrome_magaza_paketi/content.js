@@ -1,7 +1,7 @@
 (() => {
   const INSTANCE_TOKEN = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  globalThis.__onenotesContentToken = INSTANCE_TOKEN;
-  const isCurrentInstance = () => globalThis.__onenotesContentToken === INSTANCE_TOKEN;
+  document.documentElement.dataset.onenotesBridge = INSTANCE_TOKEN;
+  const isCurrentInstance = () => document.documentElement.dataset.onenotesBridge === INSTANCE_TOKEN;
   const HEARTBEAT_ATTR = "data-onenotes-content-beat";
   const CARD_RE = /\/hasta-tibbi-karti\/(\d+)\/patient-clinical-card(?:\/(\d+))?\/?/;
   const WORKLIST_RE = /\/medical(?:\/hasta-tibbi-karti)?\/?$/;
