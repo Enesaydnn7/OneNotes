@@ -2042,6 +2042,13 @@ async def doctor_overview(request: Request):
     }
 
 
+@app.get("/doctor/api/whoami")
+async def doctor_whoami(request: Request):
+    """Eklenti, bağlı kaldığı sürece doktor paneli oturumunu buradan yoklar: oturum
+    yoksa (401) eklenti de çıkar; panelde başka doktor açıksa ona geçer."""
+    return {"username": doctor_auth(request)["user"]}
+
+
 @app.get("/doctor/api/extension-token")
 async def doctor_extension_token(request: Request):
     """Doktor paneli açıkken eklentiyi aynı doktora bağla.

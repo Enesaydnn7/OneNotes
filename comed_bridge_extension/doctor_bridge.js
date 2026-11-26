@@ -12,9 +12,9 @@
    2) Manifest V3 arka plan betiği uykuya dalar; ilk mesaj bazen düşer.
       Bu yüzden bir kez daha deneniyor. */
 (() => {
-  // Doktor panelinden çıkış yapıldı (/doctor/logout → /doctor/login?cikis=1):
-  // eklenti de bu doktordan çıkar; panelde ad asılı kalmaz.
-  if (location.pathname === "/doctor/login" && new URLSearchParams(location.search).get("cikis") === "1") {
+  // Doktor giriş sayfası açıldıysa OneNotes oturumu yok (oturum varken sunucu
+  // panele yönlendirir; çıkışta /doctor/login?cikis=1): eklenti de çıkar.
+  if (location.pathname === "/doctor/login") {
     try {
       chrome.runtime.sendMessage({type: "onenotes-logout", reason: "doktor paneli çıkışı"}, () => void chrome.runtime.lastError);
     } catch (_) {

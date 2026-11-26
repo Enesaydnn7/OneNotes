@@ -224,6 +224,11 @@ function maybeAutoLogin() {
   }, 4000);
 }
 
+sendMessage({type: "onenotes-verify-session", force: true});
+setInterval(() => {
+  if (saved.token && !document.hidden) sendMessage({type: "onenotes-verify-session"});
+}, 10000);
+
 $("ms-login").addEventListener("click", () => {
   chrome.tabs.create({url: `${apiBase()}/doctor/login`});
   loginStatus("Açılan sekmede giriş yapın; bu panel kendiliğinden bağlanır.");

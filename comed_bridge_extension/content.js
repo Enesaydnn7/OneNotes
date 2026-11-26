@@ -1266,6 +1266,8 @@
     ensureBridgeVisible();
     try {
       chrome.runtime.sendMessage({type: "onenotes-dev-tick"}, () => void chrome.runtime.lastError);
+      // Eklenti yalnız OneNotes oturumu açıkken bağlı kalır (arka plan 15 sn'de bir bakar).
+      chrome.runtime.sendMessage({type: "onenotes-verify-session"}, () => void chrome.runtime.lastError);
     } catch (_) {
       // Arka plan uykudaysa bir sonraki turda yeniden denenir.
     }

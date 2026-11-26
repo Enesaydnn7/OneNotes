@@ -1,5 +1,5 @@
 (() => {
-  if (location.pathname === "/doctor/login" && new URLSearchParams(location.search).get("cikis") === "1") {
+  if (location.pathname === "/doctor/login") {
     try {
       chrome.runtime.sendMessage({type: "onenotes-logout", reason: "doktor paneli çıkışı"}, () => void chrome.runtime.lastError);
     } catch (_) {

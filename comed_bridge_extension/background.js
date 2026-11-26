@@ -435,6 +435,9 @@ async function autoLogin({interactive = false, reason = ""} = {}) {
       devLog(`panel oturumuyla bağlandı (${reason || "?"}): ${panel.username}`);
       return {ok: true, via: "panel"};
     }
+    // Eklenti yalnız OneNotes oturumuyla bağlanır; oturum yoksa sessiz Microsoft
+    // girişi yapılmaz (doktor her yerden çıktıysa eklenti de çıkık kalmalı).
+    if (!interactive) return {ok: false, code: "login_required", error: ""};
     const state = (await sessionGet(AUTO_LOGIN_KEY)) || {};
     if (!interactive && state.until && Date.now() < state.until) {
       return {ok: false, error: state.error || "", code: state.code || "", throttled: true};
@@ -500,6 +503,38 @@ async function comedLoggedOut(host) {
     return {ok: true, deferred: true};
   }
   await logoutExtension(`COMED çıkışı (${host})`);
+  return {ok: true};
+}
+
+/* Bağlı eklenti, doktor paneli oturumunu yoklar (COMED sekmesinin kalp atışı ve açık
+   yan panel tetikler; en sık 15 sn'de bir). Oturum yoksa eklenti de çıkar; panelde
+   başka doktor açıksa o doktora geçer. Ağ hatası ya da sunucu kesintisi çıkış sebebi
+   değildir. Kayıt sürüyorsa çıkış kayıt bitene kadar bekler. */
+let lastSessionCheck = 0;
+async function verifyPanelSession(force = false) {
+  const {token, username} = await chrome.storage.local.get(["token", "username"]);
+  if (!token) return {ok: false};
+  if (!force && Date.now() - lastSessionCheck < 15000) return {ok: true, skipped: true};
+  lastSessionCheck = Date.now();
+  let response;
+  try {
+    response = await fetch(`${DEFAULT_API.replace(/\/$/, "")}/doctor/api/whoami`, {
+      credentials: "include", headers: {Accept: "application/json"},
+    });
+  } catch (_) {
+    return {ok: true, offline: true};
+  }
+  if (response.status === 401) {
+    if (await sessionGet("recordingActive")) return {ok: true, deferred: true};
+    await logoutExtension("OneNotes oturumu kapalı");
+    return {ok: false, loggedOut: true};
+  }
+  if (!response.ok) return {ok: true};
+  const me = await response.json().catch(() => ({}));
+  if (me.username && username && me.username !== username && !(await sessionGet("recordingActive"))) {
+    await logoutExtension(`panelde başka doktor (${me.username})`);
+    await linkFromPanelSession();
+  }
   return {ok: true};
 }
 
@@ -740,6 +775,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "onenotes-comed-logout") {
     const host = parsedUrl(_sender?.tab?.url || "")?.hostname || "";
     comedLoggedOut(host).then((result) => sendResponse(result));
+    return true;
+  }
+  if (message?.type === "onenotes-verify-session") {
+    verifyPanelSession(Boolean(message.force)).then((result) => sendResponse(result));
     return true;
   }
   if (message?.type === "onenotes-logout") {

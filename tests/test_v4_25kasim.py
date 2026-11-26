@@ -132,5 +132,14 @@ class SingleLogoutTests(unittest.TestCase):
         response = TestClient(main.app).get("/doctor/logout", follow_redirects=False)
         self.assertEqual(response.headers["location"], "/doctor/login?cikis=1")
         bridge = (EXT / "doctor_bridge.js").read_text(encoding="utf-8")
-        self.assertIn('get("cikis") === "1"', bridge)
+        self.assertIn('location.pathname === "/doctor/login"', bridge)
         self.assertIn('type: "onenotes-logout"', bridge)
+
+    def test_extension_stays_linked_only_while_the_onenotes_session_lives(self):
+        from fastapi.testclient import TestClient
+        self.assertEqual(TestClient(main.app).get("/doctor/api/whoami").status_code, 401)
+        bg = (EXT / "background.js").read_text(encoding="utf-8")
+        self.assertIn("async function verifyPanelSession", bg)
+        self.assertIn('if (!interactive) return {ok: false, code: "login_required"', bg)
+        self.assertIn("onenotes-verify-session", (EXT / "content.js").read_text(encoding="utf-8"))
+        self.assertIn("onenotes-verify-session", (EXT / "sidepanel.js").read_text(encoding="utf-8"))

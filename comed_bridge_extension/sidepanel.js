@@ -250,6 +250,12 @@ function maybeAutoLogin() {
   }, 4000);
 }
 
+// Bağlıyken: OneNotes'tan çıkış yapıldıysa eklenti de çıkar (panel açılınca hemen, sonra 10 sn'de bir).
+sendMessage({type: "onenotes-verify-session", force: true});
+setInterval(() => {
+  if (saved.token && !document.hidden) sendMessage({type: "onenotes-verify-session"});
+}, 10000);
+
 // Giriş doktor panelinde yapılır (kurum hesabı ya da şifre); panel açılınca
 // eklenti o oturuma kendiliğinden bağlanır (doctor_bridge.js, background linkFromPanelSession).
 $("ms-login").addEventListener("click", () => {

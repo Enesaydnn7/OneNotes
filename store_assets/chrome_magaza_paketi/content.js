@@ -1077,6 +1077,7 @@
     ensureBridgeVisible();
     try {
       chrome.runtime.sendMessage({type: "onenotes-dev-tick"}, () => void chrome.runtime.lastError);
+      chrome.runtime.sendMessage({type: "onenotes-verify-session"}, () => void chrome.runtime.lastError);
     } catch (_) {
     }
     monitorRoute();
