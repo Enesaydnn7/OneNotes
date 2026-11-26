@@ -829,7 +829,13 @@
     }));
     setTimeout(() => {
       sessionStorage.setItem(SUPPRESS_RELOAD_PROMPT_KEY, String(Date.now()));
-      location.reload();
+      try {
+        chrome.runtime.sendMessage({type: "onenotes-reload-tab"}, (reply) => {
+          if (chrome.runtime.lastError || !reply?.ok) location.reload();
+        });
+      } catch (_) {
+        location.reload();
+      }
     }, CARD_REFRESH_DELAY_MS);
   }
 

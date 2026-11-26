@@ -143,3 +143,15 @@ class SingleLogoutTests(unittest.TestCase):
         self.assertIn('if (!interactive) return {ok: false, code: "login_required"', bg)
         self.assertIn("onenotes-verify-session", (EXT / "content.js").read_text(encoding="utf-8"))
         self.assertIn("onenotes-verify-session", (EXT / "sidepanel.js").read_text(encoding="utf-8"))
+
+
+class ComedReloadPromptTests(unittest.TestCase):
+    def test_card_refresh_clears_comeds_own_onbeforeunload_in_the_page(self):
+        # 26 Kasım: COMED açılışta koşulsuz window.onbeforeunload kuruyor ("Sayfalar
+        # Kapatmak istiyor musunuz"); aktarım sonrası kart yenilenirken uyarı çıkıyordu.
+        content = (EXT / "content.js").read_text(encoding="utf-8")
+        self.assertIn('type: "onenotes-reload-tab"', content)
+        bg = (EXT / "background.js").read_text(encoding="utf-8")
+        block = bg[bg.index('message?.type === "onenotes-reload-tab"'):][:900]
+        self.assertIn('world: "MAIN"', block)
+        self.assertIn("window.onbeforeunload = null; location.reload();", block)

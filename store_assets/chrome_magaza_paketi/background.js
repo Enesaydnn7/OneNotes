@@ -664,6 +664,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     comedLoggedOut(host).then((result) => sendResponse(result));
     return true;
   }
+  if (message?.type === "onenotes-reload-tab" && _sender?.tab?.id && isComedUrl(_sender.tab.url)) {
+    chrome.scripting.executeScript({
+      target: {tabId: _sender.tab.id}, world: "MAIN", injectImmediately: true,
+      func: () => { window.onbeforeunload = null; location.reload(); },
+    }).then(() => sendResponse({ok: true}), () => sendResponse({ok: false}));
+    return true;
+  }
   if (message?.type === "onenotes-verify-session") {
     verifyPanelSession(Boolean(message.force)).then((result) => sendResponse(result));
     return true;
