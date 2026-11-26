@@ -67,7 +67,8 @@ class ComedErrorTextTests(unittest.TestCase):
 class RequiredFieldTests(unittest.TestCase):
     def test_required_list_matches_the_doctors_list(self):
         self.assertEqual(list(comed_integration.AI_FIELD_LABELS), [
-            "patient_complaint", "complaint_start_date", "exam_simple_textarea", "diagnoses", "profile",
+            "patient_complaint", "complaint_start_date", "patient_story", "exam_simple_textarea", "diagnoses",
+            "profile",
             "fall_risk", "pain", "treatment_note_v2", "treatment_plan_label", "is_control_suggested"])
         self.assertNotIn("patient_story", comed_integration.REQUIRED_FIELDS)
         self.assertEqual(comed_integration.EXAM_NOTE_MIN, 30)
@@ -86,8 +87,23 @@ class RequiredFieldTests(unittest.TestCase):
         self.assertIsNone(fields["vitals"].get("pulse"))
         self.assertFalse(fields.get("patient_story"))
         self.assertEqual(normalized["missing_required"], ["diagnosis"])
+        # Görüşmede şikâyet yoksa öykü uydurulmaz.
         self.assertEqual(set(normalized["ai_fields"]),
-                         set(comed_integration.AI_FIELD_LABELS) - {"diagnoses"})
+                         set(comed_integration.AI_FIELD_LABELS) - {"diagnoses", "patient_story"})
+
+    def test_story_is_filled_from_conversation_epikriz_or_complaint(self):
+        # 26 Kasım: öykü boş kalıyordu; doktor "doldurabileceğin yerleri doldur" dedi.
+        n = comed_integration.normalize_draft({"patient_complaint": "İshal",
+                                               "complaint_start_date": {"value": 2, "unit": "day"}})
+        self.assertEqual(n["fields"]["patient_story"], "Hasta ishal şikâyetiyle başvurdu; şikâyeti 2 gün önce başlamış.")
+        self.assertIn("patient_story", n["ai_fields"])
+        record = {"comed": {"patient_complaint": "Baş ağrısı"},
+                  "doktor": {"epikriz": {"oyku": "Üç gündür artan zonklayıcı baş ağrısı."}}}
+        f = comed_integration.transfer_fields(record)
+        self.assertEqual(f["fields"]["patient_story"], "Üç gündür artan zonklayıcı baş ağrısı.")
+        self.assertIn("patient_story", f["ai_fields"])
+        told = comed_integration.normalize_draft({"patient_complaint": "X", "patient_story": "Anlattı."})
+        self.assertNotIn("patient_story", told["ai_fields"])
 
     def test_explicit_fall_statement_is_not_flagged_as_ai(self):
         import llm

@@ -143,6 +143,10 @@ KURALLAR (ÇOK ÖNEMLİ):
     * complaint_start_date: süre söylenmediyse görüşmedeki ipucundan ("bu sabah",
       "birkaç gündür", "geçen hafta") en yakın değer; hiç ipucu yoksa
       {"value": 1, "unit": "day", "before": true}.
+    * patient_story (öykü): her zaman doldur. Şikâyetin seyrini görüşmeden kısa yaz
+      (ne zaman, nasıl başladı, eşlik eden yakınmalar, denenen tedavi). Ayrıntı
+      anlatılmadıysa şikâyet ve süreden bir-iki cümlelik öykü kur ve "patient_story"yi
+      ai_inferred'e yaz.
     * exam_simple_textarea: muayene bulgusu söylenmediyse görüşmede gözlenebilenleri yaz
       (genel durum, bilinç açık, koopere/oryante, şikâyetin bölgesi). Tek tek normal ya da
       patolojik muayene bulgusu ("batın rahat", "ral yok", "defans yok") UYDURMA.
@@ -158,7 +162,7 @@ KURALLAR (ÇOK ÖNEMLİ):
       göre kısa izlem planı yaz (ör. "Tetkik sonuçlarıyla yeniden değerlendirilecek.");
       treatment_plan_label çoğunlukla "Ayaktan takip ve tedavi".
     * is_control_suggested: kontrol konuşulmadıysa false (kontrol önerilmedi).
-- ZORUNLU OLMAYAN alanlarda (vital bulgular, öykü, sistem sorgusu, ilaç/tetkik istemi,
+- ZORUNLU OLMAYAN alanlarda (vital bulgular, sistem sorgusu, ilaç/tetkik istemi,
   ameliyat kararı) SADECE görüşmede açıkça söyleneni yaz; UYDURMA. Bilgi yoksa
   null/boş liste kullan. Nabız, tansiyon, ateş söylenmediyse null bırak.
 - Süre birimi yalnız hour|day|week|month|year olabilir.

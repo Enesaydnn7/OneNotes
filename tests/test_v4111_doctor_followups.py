@@ -35,7 +35,9 @@ class DoctorFollowupTests(unittest.TestCase):
         # Nabız, öykü, sistem sorgusu artık zorunlu değil: eski paketteki yer
         # tutucuları doktora iş olarak gösterilmez; iç işaretler de yok.
         sections = {section for _, section, _ in items}
-        self.assertFalse(sections & {"Vital bulgular", "Öykü", "Sistem sorgusu", "Ağrı skoru"})
+        self.assertFalse(sections & {"Vital bulgular", "Sistem sorgusu", "Ağrı skoru"})
+        # Öykü 26 Kasım'dan beri boş bırakılmaz; doldurulduysa "AI doldurdu" listesinde.
+        self.assertIn("Öykü", sections)
         self.assertFalse([i for i in items if "reviewed" in i[2] or "control" in i[2]])
 
     def test_side_panel_review_lists_them_after_the_transfer(self):

@@ -31,6 +31,9 @@ EXAM_NOTE_MIN = 30
 AI_FIELD_LABELS = {
     "patient_complaint": "Şikâyet",
     "complaint_start_date": "Başlangıç tarihi",
+    # Öykü COMED'de zorunlu değil ama boş bırakılmaz (doktor isteği, 26 Kasım):
+    # görüşmeden, yoksa epikrizden, o da yoksa şikâyet ve süreden kurulur.
+    "patient_story": "Öykü",
     "exam_simple_textarea": "Muayene notu",
     "diagnoses": "Tanı",
     "profile": "Özgeçmiş",
@@ -606,6 +609,8 @@ def normalize_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
     # Model zorunlu alanı yine de boş bıraktıysa son çare: COMED formu boş
     # zorunlu alanla kaydedilmiyor. Hepsi "AI doldurdu, kontrol edin" diye
     # doktora gösterilir (doctor_followups); imza her zaman doktorda.
+    complaint_heard = _present(data.get("patient_complaint"))
+    onset_heard = "complaint_start_date" not in fallback_fields and _present(data.get("complaint_start_date"))
     fallback("patient_complaint", OPERATIONAL_DEFAULTS["patient_complaint"])
     fallback("exam_simple_textarea", OPERATIONAL_DEFAULTS["exam_simple_textarea"])
     fallback("treatment_note_v2", OPERATIONAL_DEFAULTS["treatment_note_v2"])
@@ -613,6 +618,19 @@ def normalize_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
     fallback("treatment_plan_label", "Ayaktan takip ve tedavi")
     fallback("is_surgery_will_planned", False)
     fallback("is_control_suggested", False)
+    # Öykü boşsa görüşmede geçen şikâyet (ve söylendiyse süresi) ile kısa bir öykü
+    # kurulur; görüşmede şikâyet de yoksa uydurulmaz, boş kalır.
+    if not _present(data.get("patient_story")) and complaint_heard:
+        complaint = str(data["patient_complaint"]).strip().rstrip(".")
+        first = {"I": "ı", "İ": "i"}.get(complaint[:1], complaint[:1].lower())
+        complaint = f"{first}{complaint[1:]}"
+        story = f"Hasta {complaint} şikâyetiyle başvurdu."
+        onset = data.get("complaint_start_date") if onset_heard else None
+        if isinstance(onset, dict) and onset.get("value") and onset.get("unit") in _ONSET_UNITS:
+            story = (f"Hasta {complaint} şikâyetiyle başvurdu; "
+                     f"şikâyeti {onset['value']} {_ONSET_UNITS[onset['unit']]} önce başlamış.")
+        data["patient_story"] = story
+        fallback_fields.append("patient_story")
     exam_note = str(data.get("exam_simple_textarea") or "").strip()
     if len(exam_note) < EXAM_NOTE_MIN:
         data["exam_simple_textarea"] = (
@@ -875,6 +893,15 @@ def transfer_fields(record: dict[str, Any]) -> dict[str, Any]:
     """
     draft = deepcopy(record.get("comed") or {})
     _reconcile_fall_risk_from_transcript(draft, record.get("transkript"))
+    # COMED taslağında öykü yoksa aynı görüşmenin AI epikrizindeki öykü kullanılır
+    # (eski kayıtlarda model öyküyü yalnız epikrize yazmıştı); AI doldurdu sayılır.
+    if not _present(draft.get("patient_story")):
+        epikriz = ((record.get("doktor") or {}).get("epikriz") or {}) if isinstance(record.get("doktor"), dict) else {}
+        oyku = str(epikriz.get("oyku") or "").strip() if isinstance(epikriz, dict) else ""
+        if _present(oyku) and oyku.casefold() not in {"yok", "-", "—"}:
+            draft["patient_story"] = oyku
+            inferred = draft.get("ai_inferred") if isinstance(draft.get("ai_inferred"), list) else []
+            draft["ai_inferred"] = [*inferred, "patient_story"]
     return normalize_draft(draft)
 
 
