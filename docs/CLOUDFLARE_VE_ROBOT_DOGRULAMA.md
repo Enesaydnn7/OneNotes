@@ -1,8 +1,16 @@
 # Cloudflare arkasına alma ve giriş ekranlarında robot doğrulaması
 
-Durum (25 Kasım 2026): kod hazır, canlıda **kapalı**. `comed.onenotes.ai` şu an
-doğrudan sunucuya (213.250.146.158) çözülüyor; anahtarlar girilmedikçe giriş
-ekranları eskisi gibi çalışır.
+**Durum (26 Kasım 2026): canlıda açık.**
+- onenotes.ai zone'u Cloudflare'de (hesap enes.aydin1@mlpcare.com, zone ID da2aa45ab2cd8cd28cd7276b916c0e53);
+  GoDaddy ad sunucuları IT tarafından igor/magali.ns.cloudflare.com yapıldı, zone Active.
+- onenotes.ai, www ve comed.onenotes.ai proxy'li (turuncu); SSL Full (Strict), Always Use HTTPS, en düşük TLS 1.2.
+- Sunucu: nginx gerçek IP `/etc/nginx/conf.d/cloudflare-real-ip.conf`; ufw 80/443 yalnız Cloudflare
+  aralıklarına açık; çıplak IP/bilinmeyen ad istekleri kapanır (`deploy/nginx-default-reject.conf`).
+  Liste ayda bir yenilenir: `/usr/local/sbin/onenotes-cloudflare-ips` (= `deploy/cloudflare_ips_yenile.sh`),
+  `/etc/cron.d/onenotes-cloudflare`.
+- Turnstile anahtarları sunucu `.env`'inde; yönetici, hastane yöneticisi ve doktor şifre adımında açık.
+- Klinik yanıtlar önbelleğe alınmıyor (uygulama `Cache-Control: no-store`, Cloudflare `cf-cache-status: DYNAMIC`).
+- Uçtan uca doğrulama (Cloudflare üzerinden, geçici ZZ-TEST hastaneleriyle, sonra silindi): 53/53.
 
 ## 1. Robot doğrulaması (reCAPTCHA ya da Cloudflare Turnstile)
 
