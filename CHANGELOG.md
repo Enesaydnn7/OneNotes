@@ -1,3 +1,12 @@
+## v4.2.2 — 26 Kasım 2026 · Mağaza ve APK sürümü (25–26 Kasım düzeltmeleri)
+
+- Zorunlu alanlar AI ile; "AI doldurdu, kontrol edin" kutusu; nabız artık zorunlu değil.
+- COMED hata metinleri kısa (iç ayrıntı yok); doktor paneli API uçlarını göstermez.
+- Gölge imleç form başlıklarını bekler, tek tek gezer; son balon tıklayınca kaybolur.
+- Yönetim Merkezi: doktor/yönetici silme, Pasifleştir/Aktifleştir, yalnız Microsoft girişi, sabit menü.
+- Güvenlik incelemesi düzeltmeleri (kayıt sahipliği rolü, jeton, giriş kilidi, CSRF, mobil Microsoft girişi).
+- Cloudflare: onenotes.ai, www, comed proxy arkasında; sunucu yalnız Cloudflare'e açık; Turnstile.
+
 ## v4.2.1 düzeltmesi 2 — 25 Kasım 2026 · Zorunlu alanlar AI ile, COMED hataları kısa, gölge imleç
 
 Dev COMED'de canlı deneme (Polat Niyazi Özeken) sonrası doktorun üç isteği:
