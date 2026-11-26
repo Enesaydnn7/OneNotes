@@ -203,8 +203,11 @@ async function openComedTarget(rawUrl, sender) {
     throw new Error("Geçersiz COMED hasta kartı adresi");
   }
 
+  const visitOf = (url) => parsedUrl(url)?.pathname.match(/\/hasta-tibbi-karti\/(\d+)\//)?.[1] || "";
+  const targetVisit = visitOf(target.href);
   const allTabs = await chrome.tabs.query({});
-  const comedTabs = allTabs.filter((tab) => isComedUrl(tab.url));
+  const comedTabs = allTabs.filter((tab) => isComedUrl(tab.url)
+    && !(visitOf(tab.url) && visitOf(tab.url) !== targetVisit));
   const sameWindow = comedTabs.filter((tab) => tab.windowId === sender?.tab?.windowId);
   const candidates = sameWindow.length ? sameWindow : comedTabs;
   const tab = candidates.sort((a, b) => {
@@ -260,11 +263,11 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     return;
   }
   if (isComedAuthUrl(tab.url)) return;
-  if (!sameComedTarget(tab.url, pending.url)) {
-    await chrome.tabs.update(tabId, {url: pending.url, active: true});
-    return;
-  }
   await sessionRemove(PENDING_COMED_KEY);
+  if (!sameComedTarget(tab.url, pending.url)) {
+    await suppressUnloadPrompt(tabId);
+    await chrome.tabs.update(tabId, {url: pending.url, active: true});
+  }
 });
 
 const AUTO_LOGIN_KEY = "autoLoginState";
@@ -338,7 +341,7 @@ async function linkFromPanelSession() {
     if (comed.host && comed.id) {
       const check = await fetch(`${DEFAULT_API.replace(/\/$/, "")}/api/v1/mobile/comed/bridge/config`, {
         headers: {Accept: "application/json", Authorization: `Bearer ${payload.access_token}`,
-          "X-OneNotes-Comed-Host": comed.host, "X-OneNotes-Comed-User": comed.id},
+          "X-OneNotes-Comed-Host": comed.host, "X-OneNotes-Comed-User": comed.id, "X-OneNotes-Comed-Check": "1"},
       }).then((r) => r.json()).catch(() => ({}));
       if (check.comed_user_state === "mismatch") {
         devLog(`panel oturumu (${payload.username}) COMED'deki doktor değil; bağlanmadı`);
@@ -419,11 +422,15 @@ async function autoLogin({interactive = false, reason = ""} = {}) {
   return autoLoginRunning;
 }
 
+async function recordingNow() {
+  const value = await sessionGet("recordingActive");
+  return typeof value === "number" && Date.now() - value < 20000;
+}
+
 async function comedLoggedOut(host) {
   const {logoutWithComed} = await chrome.storage.local.get(["logoutWithComed"]);
   if (logoutWithComed === false) return {ok: true, skipped: "setting"};
-  const recording = await sessionGet("recordingActive");
-  if (recording) {
+  if (await recordingNow()) {
     await sessionSet("pendingComedLogout", {host, at: Date.now()});
     return {ok: true, deferred: true};
   }
@@ -446,13 +453,16 @@ async function verifyPanelSession(force = false) {
     return {ok: true, offline: true};
   }
   if (response.status === 401) {
-    if (await sessionGet("recordingActive")) return {ok: true, deferred: true};
+    if (await recordingNow()) {
+      await sessionSet("pendingComedLogout", {reason: "OneNotes oturumu kapalı", at: Date.now()});
+      return {ok: true, deferred: true};
+    }
     await logoutExtension("OneNotes oturumu kapalı");
     return {ok: false, loggedOut: true};
   }
   if (!response.ok) return {ok: true};
   const me = await response.json().catch(() => ({}));
-  if (me.username && username && me.username !== username && !(await sessionGet("recordingActive"))) {
+  if (me.username && username && me.username !== username && !(await recordingNow())) {
     await logoutExtension(`panelde başka doktor (${me.username})`);
     await linkFromPanelSession();
   }
@@ -644,14 +654,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ok: false, error: "Bu sayfadan bağlanılamaz"});
       return false;
     }
-    chrome.storage.local.set({
+    (async () => {
+      const current = await chrome.storage.local.get(["token", "username"]);
+      if (current.token && current.username && current.username !== message.username && await recordingNow()) {
+        return {ok: false, error: "Kayıt sürüyor; kayıt bitince bağlanılır"};
+      }
+      await chrome.storage.local.set({
       apiBase: origin,
       token: message.token,
       username: message.username || "",
       displayName: message.displayName || message.username || "",
       hospitalName: String(message.hospitalName || ""),
       comedWebBase: String(message.comedWebBase || ""),
-    }).then(() => sendResponse({ok: true}));
+      });
+      return {ok: true};
+    })().then(sendResponse);
     return true;
   }
   if (message?.type === "onenotes-auto-login") {
@@ -676,7 +693,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message?.type === "onenotes-logout") {
-    logoutExtension(message.reason || "doktor").then(() => sendResponse({ok: true}));
+    (async () => {
+      if (!message.force && await recordingNow()) {
+        await sessionSet("pendingComedLogout", {reason: message.reason || "doktor", at: Date.now()});
+        return {ok: true, deferred: true};
+      }
+      await logoutExtension(message.reason || "doktor");
+      return {ok: true};
+    })().then(sendResponse);
     return true;
   }
   if (message?.type === "onenotes-open-settings") {
@@ -707,7 +731,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   const options = {...(message.options || {})};
   sitesReady.then(async () => {
     if (senderUrl?.protocol === "https:" && _sender?.tab && !LINKABLE_ORIGINS.includes(senderUrl.origin)) {
-      const comedUser = await comedSessionUser(senderUrl.hostname);
+      const comedUser = String(message.comedUser || "").trim();
+      if (comedUser && _sender.tab?.id) {
+        const tabs = (await sessionGet("comedTabUsers")) || {};
+        if (tabs[_sender.tab.id] !== comedUser) await sessionSet("comedTabUsers", {...tabs, [_sender.tab.id]: comedUser});
+      }
       options.headers = {
         ...(options.headers || {}),
         "X-OneNotes-Comed-Host": senderUrl.hostname,

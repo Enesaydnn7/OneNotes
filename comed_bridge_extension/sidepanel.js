@@ -111,8 +111,10 @@ function apiBase() {
 }
 
 async function api(path, options = {}) {
-  if (!saved.token) throw new Error("Önce giriş yapın.");
-  const headers = {Accept: "application/json", Authorization: `Bearer ${saved.token}`, ...(options.headers || {})};
+  // Kayıt, başladığı hesabın anahtarıyla gönderilir (kayıt sürerken hesap değişse de).
+  const token = options.token || saved.token;
+  if (!token) throw new Error("Önce giriş yapın.");
+  const headers = {Accept: "application/json", Authorization: `Bearer ${token}`, ...(options.headers || {})};
   if (typeof options.body === "string") headers["Content-Type"] = "application/json";
   let response;
   try {
@@ -270,7 +272,7 @@ $("user").addEventListener("input", () => passwordStep(false));
 $("logout").addEventListener("click", async () => {
   if (recBusy() && !confirm("Kayıt sürüyor. Çıkış yapılırsa kayıt kaybolur. Devam edilsin mi?")) return;
   recDiscard();
-  await sendMessage({type: "onenotes-logout", reason: "doktor çıkış düğmesi"});
+  await sendMessage({type: "onenotes-logout", reason: "doktor çıkış düğmesi", force: true});
   loginStatus("Çıkış yapıldı. COMED'e yeniden girdiğinizde ya da aşağıdaki düğmeyle bağlanabilirsiniz.", "ok");
 });
 
@@ -279,17 +281,19 @@ $("logout").addEventListener("click", async () => {
 function syncRecordingFlag() {
   const busy = recBusy();
   try {
-    if (busy) chrome.storage.session.set({recordingActive: true});
+    if (busy) chrome.storage.session.set({recordingActive: Date.now()});
     else chrome.storage.session.remove("recordingActive");
   } catch (_) { /* eski Chrome */ }
   if (busy) return;
   chrome.storage.session.get(["pendingComedLogout"]).then(async (value) => {
     if (!value?.pendingComedLogout || recBusy()) return;
     await chrome.storage.session.remove("pendingComedLogout");
-    await sendMessage({type: "onenotes-logout", reason: "COMED çıkışı (kayıt bitince)"});
-    toast("COMED'den çıkış yapılmıştı; OneNotes'tan da çıkıldı.");
+    await sendMessage({type: "onenotes-logout", reason: "kayıt bitince bekleyen çıkış", force: true});
+    toast("Kayıt sürerken çıkış yapılmıştı; OneNotes'tan da çıkıldı.");
   }).catch(() => {});
 }
+// Kayıt sürerken bayrak 5 sn'de bir tazelenir: panel kapanır/çökerse 20 sn'de düşer.
+setInterval(() => { if (recBusy()) syncRecordingFlag(); }, 5000);
 
 // ------------------------------------------------------------ açık sekme
 /* COMED'in durumu: hiçbir sekmede açık değil ("none"), açık ama giriş
@@ -383,13 +387,14 @@ async function checkLock() {
   // COMED'de açık doktor (içerik betiği COMED'in kendi isteğinden okur).
   let comedUser = "";
   try {
+    const tabUsers = (await chrome.storage.session.get(["comedTabUsers"])).comedTabUsers || {};
     const stored = await chrome.storage.local.get(["comedSessionUsers"]);
-    comedUser = String(stored.comedSessionUsers?.[page.host]?.id || "");
+    comedUser = String((page.comedTabId && tabUsers[page.comedTabId]) || stored.comedSessionUsers?.[page.host]?.id || "");
   } catch (_) { comedUser = ""; }
   if (lock.host === page.host && lock.comedUser === comedUser
     && Date.now() - lock.checkedAt < LOCK_CHECK_MS) return;
   try {
-    const headers = {"X-OneNotes-Comed-Host": page.host};
+    const headers = {"X-OneNotes-Comed-Host": page.host, "X-OneNotes-Comed-Check": "1"};
     if (comedUser) headers["X-OneNotes-Comed-User"] = comedUser;
     const config = await api("/api/v1/mobile/comed/bridge/config", {headers});
     // Eklentideki hesap COMED'de açık doktordan farklıysa liste ve aktarım durur.
@@ -868,6 +873,7 @@ async function recStart() {
   rec.lost = false;
   rec.cancelled = false;
   rec.startedAt = Date.now();
+  rec.token = saved.token;
   rec.pausedAt = 0;
   rec.pausedTotal = 0;
   rec.media.start(1000);
@@ -906,14 +912,14 @@ async function recTranscribe() {
   recSet("uploading", {progress: "Ses sunucuya gönderiliyor…"});
   const form = new FormData();
   form.append("file", rec.blob, rec.filename);
-  let job = await api("/api/v1/mobile/transcriptions", {method: "POST", body: form});
+  let job = await api("/api/v1/mobile/transcriptions", {method: "POST", body: form, token: rec.token});
   recSet("transcribing", {progress: "Ses metne dökülüyor…"});
   const until = Date.now() + JOB_LIMIT_MS;
   while (job.status !== "completed") {
     if (job.status === "failed") throw new Error(job.error || "Ses metne dökülemedi.");
     if (Date.now() > until) throw new Error("Ses dökümü çok uzun sürdü. Tekrar deneyin.");
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
-    job = await api(`/api/v1/mobile/transcriptions/${encodeURIComponent(job.job_id)}`);
+    job = await api(`/api/v1/mobile/transcriptions/${encodeURIComponent(job.job_id)}`, {token: rec.token});
   }
   if (!String(job.transcript || "").trim()) throw new Error("Kayıtta çevrilebilir konuşma bulunamadı.");
   return {transcript: job.transcript, usage: job.usage || {}, audio_id: job.audio_id || job.job_id};
@@ -924,6 +930,7 @@ async function recAnalyze(tr) {
   const response = await api("/api/v1/mobile/analyze/stream", {
     method: "POST",
     raw: true,
+    token: rec.token,
     body: JSON.stringify({
       transcript: tr.transcript,
       audio_id: tr.audio_id,
@@ -1097,7 +1104,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     const wasLinked = Boolean(saved.token);
     saved = value || {};
     if (changes.comedSites || changes.comedSessionUsers) readPage();
-    if (wasLinked && !saved.token) {
+    if (wasLinked && !saved.token && !recBusy()) {
       recDiscard();
       recSet("idle", {patient: null, blob: null, transcription: null, error: ""});
     }

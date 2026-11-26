@@ -32,7 +32,7 @@
 
   function request(path, options = {}) {
     return new Promise((resolve, reject) => {
-      chrome.runtime.sendMessage({type: "onenotes-request", path, options}, (response) => {
+      chrome.runtime.sendMessage({type: "onenotes-request", path, options, comedUser: comedUserId || ""}, (response) => {
         if (chrome.runtime.lastError) return reject(chrome.runtime.lastError);
         if (!response?.ok) return reject(new Error(response?.error || "Köprü isteği başarısız"));
         resolve(response.data);
@@ -141,7 +141,7 @@
       .catch(() => { identitySentFor = ""; });
   }
 
-  function storeComedUser(id) {
+  function storeComedUser(id, clearOnlyId = "") {
     comedUserId = id;
     try {
       if (id) sessionStorage.setItem(COMED_SEEN_KEY, id);
@@ -150,7 +150,8 @@
         const users = {...(value?.[COMED_USERS_KEY] || {})};
         if ((users[location.hostname]?.id || "") === id) return;
         if (id) users[location.hostname] = {id, at: Date.now()};
-        else delete users[location.hostname];
+        else if (clearOnlyId && users[location.hostname]?.id === clearOnlyId) delete users[location.hostname];
+        else return;
         chrome.storage.local.set({[COMED_USERS_KEY]: users});
         hostCheck.checkedAt = 0;
       });
@@ -159,9 +160,9 @@
   }
 
   function comedAuthScreen() {
-    storeComedUser("");
     let seen = "";
     try { seen = sessionStorage.getItem(COMED_SEEN_KEY) || ""; } catch (_) { seen = ""; }
+    storeComedUser("", seen);
     if (!seen) return;
     try { sessionStorage.removeItem(COMED_SEEN_KEY); } catch (_) { /* yoksay */ }
     try {
@@ -737,10 +738,26 @@
 
   const transfersOwnedElsewhere = new Set();
 
+  const INFLIGHT_TRANSFER_KEY = "onenotes_inflight_transfer_v1";
+
   async function runApiTransfer(transfer) {
     if (busy || transfersOwnedElsewhere.has(transfer.id)) return;
     busy = true;
     const startedAt = Date.now();
+    transferStartedAt = startedAt;
+    let interrupted = false;
+    try { interrupted = sessionStorage.getItem(INFLIGHT_TRANSFER_KEY) === String(transfer.id); } catch (_) {}
+    if (interrupted) {
+      try { sessionStorage.removeItem(INFLIGHT_TRANSFER_KEY); } catch (_) {}
+      const message = "Aktarım yarıda kaldı (sayfa yenilendi); kartı kontrol edip yeniden aktarın";
+      await updateStatus(transfer.id, "failed", message, {
+        stage: "api", mode: "comed_api", message, auto_sign: false,
+      }).catch(() => {});
+      bridgeStatus(message, "bad");
+      busy = false;
+      return;
+    }
+    try { sessionStorage.setItem(INFLIGHT_TRANSFER_KEY, String(transfer.id)); } catch (_) {}
     try {
       let pending = {};
       let step = await request(`/api/v1/mobile/comed/bridge/transfers/${transfer.id}/api-step`, {
@@ -786,6 +803,7 @@
       }).catch(() => {});
       bridgeStatus(`Aktarım hatası: ${error.message}`, "bad");
     } finally {
+      try { sessionStorage.removeItem(INFLIGHT_TRANSFER_KEY); } catch (_) {}
       busy = false;
     }
   }
@@ -815,6 +833,11 @@
 
   const CARD_REFRESH_NOTE_KEY = "onenotes_card_refresh_note_v1";
   const CARD_REFRESH_DELAY_MS = 1800;
+  let transferStartedAt = 0;
+  let lastUserInputAt = 0;
+  const markUserInput = (event) => { if (event.isTrusted) lastUserInputAt = Date.now(); };
+  document.addEventListener("input", markUserInput, true);
+  document.addEventListener("keydown", markUserInput, true);
 
   function scheduleCardRefresh(transfer, finalText, finalState, report = null) {
     const match = location.pathname.match(CARD_RE);
@@ -827,7 +850,15 @@
     sessionStorage.setItem(CARD_REFRESH_NOTE_KEY, JSON.stringify({
       text: finalText, state: finalState, at: Date.now(), sections,
     }));
+    const cardPath = location.pathname;
     setTimeout(() => {
+      if (location.pathname !== cardPath || lastUserInputAt >= transferStartedAt) {
+        sessionStorage.removeItem(CARD_REFRESH_NOTE_KEY);
+        bridgeStatus("Kart yenilenmedi: aktarım sırasında kartta yazdığınız var. "
+          + "Aktarılanları görmek için kendi değişikliklerinizi kaydedip sayfayı yenileyin.", "idle");
+        renderBridgeStatus(finalText, finalState);
+        return;
+      }
       sessionStorage.setItem(SUPPRESS_RELOAD_PROMPT_KEY, String(Date.now()));
       try {
         chrome.runtime.sendMessage({type: "onenotes-reload-tab"}, (reply) => {

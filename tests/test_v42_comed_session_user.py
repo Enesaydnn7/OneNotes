@@ -135,7 +135,7 @@ class ExtensionSendsComedUserTests(unittest.TestCase):
         content = (EXTENSION / "content.js").read_text(encoding="utf-8")
         self.assertIn("getPhysicianTasks", content)
         self.assertIn("request_body?.assignedTo", content)
-        self.assertIn('storeComedUser("")', content)
+        self.assertIn('storeComedUser("", seen)', content)
 
     def test_background_and_side_panel_send_the_header(self):
         background = (EXTENSION / "background.js").read_text(encoding="utf-8")

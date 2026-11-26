@@ -542,7 +542,7 @@ def comed_host_guard(
     return user
 
 
-def _comed_session_state(username: str, raw_personnel: str | None) -> tuple[str, str]:
+def _comed_session_state(username: str, raw_personnel: str | None, *, bind: bool = True) -> tuple[str, str]:
     """Eklentideki OneNotes hesabı, COMED'de oturum açmış doktorla aynı kişi mi?
 
     24 Kasım 2026: eklentiye önce Gürkan Bey girildi, COMED'de ise Enes Aydın
@@ -575,6 +575,10 @@ def _comed_session_state(username: str, raw_personnel: str | None) -> tuple[str,
         logger.warning("COMED oturumu farklı personel: eklenti=%s bağlı=%s gelen=%s", username, bound, personnel)
         return "mismatch", (f"COMED'de başka bir doktor açık (personel #{personnel}), eklentide {name} bağlı. "
                             "Eklentiden çıkış yapıp COMED'deki doktorun hesabıyla girin.")
+    if not bind:
+        # Yalnız kontrol (eklentinin bağlanmadan önceki sorusu): ilk görülen
+        # personel başka sekmeden/doktordan gelebilir; bağ kurulmaz.
+        return "ok", ""
     db.doctor_account_update(username, comed_personnel_id=personnel)
     db.activity_add(username, "comed_lock", target=f"COMED personel #{personnel}",
                     detail={"işlem": "oturum bağlandı"}, hospital_id=account.get("hospital_id"))
@@ -1414,6 +1418,10 @@ def _create_comed_transfer(
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
     if not patient.get("visit_id"):
         raise HTTPException(status_code=422, detail="COMED hasta/protokol bilgisi eksik")
+    recorded_visit = str(((record.get("metadata") or {}).get("comed_patient") or {}).get("visit_id") or "").strip()
+    if recorded_visit and recorded_visit != str(patient.get("visit_id")).strip():
+        raise HTTPException(status_code=409,
+                            detail="Bu görüşme başka bir hastanın; açık kart o hastaya ait değil.")
     if not admin:
         owned_visits = {
             str(item.get("visit_id") or "")
@@ -1464,6 +1472,7 @@ async def mobile_comed_bridge_config(
     x_onenotes_comed_host: str | None = Header(default=None),
     x_onenotes_extension_version: str | None = Header(default=None),
     x_onenotes_comed_user: str | None = Header(default=None),
+    x_onenotes_comed_check: str | None = Header(default=None),
 ):
     """Eklentiye: bu hesap açık COMED sekmesinde çalışabilir mi, hangi sitelerde çalışır?
 
@@ -1478,7 +1487,8 @@ async def mobile_comed_bridge_config(
     site_ok = not sent or _site_enabled(sent)
     # COMED'de açık doktor eklentideki hesapla aynı mı (yalnız COMED sekmesinden sorulunca).
     session_state, session_message = (
-        _comed_session_state(user["user"], x_onenotes_comed_user) if sent else ("ok", ""))
+        _comed_session_state(user["user"], x_onenotes_comed_user, bind=x_onenotes_comed_check != "1")
+        if sent else ("ok", ""))
     return {
         "allowed": site_ok and not (allowed and sent and sent != allowed),
         "site_enabled": site_ok,
