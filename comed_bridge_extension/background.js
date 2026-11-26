@@ -409,19 +409,20 @@ async function autoLogin({interactive = false, reason = ""} = {}) {
     if (token) return {ok: true, already: true};
     // Ayarlardan kapatıldıysa yalnız doktorun kendi bastığı düğme giriş yapar.
     if (!interactive && enabled === false) return {ok: false, code: "disabled", error: "", throttled: true};
-    const state = (await sessionGet(AUTO_LOGIN_KEY)) || {};
-    if (!interactive && state.until && Date.now() < state.until) {
-      return {ok: false, error: state.error || "", code: state.code || "", throttled: true};
-    }
-    // Önce doktor panelinin açık oturumu (doktor panele Microsoft ile girer, 30 gün
-    // açık kalır): ayrı bir giriş istenmez. Eklenti bu adrese izinli olduğundan panel
-    // çerezi gider; oturum yoksa 401 döner ve Microsoft yoluna geçilir. Eklentideki
-    // hesap COMED'deki doktorla eşleşmezse sunucu köprüyü yine durdurur.
+    // Önce doktor panelinin açık oturumu (doktor panele Microsoft ile girer): ayrı
+    // bir giriş istenmez. Eklenti bu adrese izinli olduğundan panel çerezi gider;
+    // oturum yoksa 401 döner ve Microsoft yoluna geçilir. Eklentideki hesap COMED'deki
+    // doktorla eşleşmezse sunucu köprüyü yine durdurur. Pencere açmadığı için
+    // aşağıdaki bekleme süresinden muaf.
     const panel = await linkFromPanelSession();
     if (panel.ok) {
       await sessionRemove(AUTO_LOGIN_KEY);
       devLog(`panel oturumuyla bağlandı (${reason || "?"}): ${panel.username}`);
       return {ok: true, via: "panel"};
+    }
+    const state = (await sessionGet(AUTO_LOGIN_KEY)) || {};
+    if (!interactive && state.until && Date.now() < state.until) {
+      return {ok: false, error: state.error || "", code: state.code || "", throttled: true};
     }
     if (!chrome.identity?.launchWebAuthFlow) return {ok: false, error: "Chrome kimlik penceresi yok", code: "unsupported"};
     const {verifier, challenge} = await pkcePair();

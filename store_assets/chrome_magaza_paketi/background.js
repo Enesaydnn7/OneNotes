@@ -349,15 +349,15 @@ async function autoLogin({interactive = false, reason = ""} = {}) {
     const {token, autoLogin: enabled} = await chrome.storage.local.get(["token", "autoLogin"]);
     if (token) return {ok: true, already: true};
     if (!interactive && enabled === false) return {ok: false, code: "disabled", error: "", throttled: true};
-    const state = (await sessionGet(AUTO_LOGIN_KEY)) || {};
-    if (!interactive && state.until && Date.now() < state.until) {
-      return {ok: false, error: state.error || "", code: state.code || "", throttled: true};
-    }
     const panel = await linkFromPanelSession();
     if (panel.ok) {
       await sessionRemove(AUTO_LOGIN_KEY);
       devLog(`panel oturumuyla bağlandı (${reason || "?"}): ${panel.username}`);
       return {ok: true, via: "panel"};
+    }
+    const state = (await sessionGet(AUTO_LOGIN_KEY)) || {};
+    if (!interactive && state.until && Date.now() < state.until) {
+      return {ok: false, error: state.error || "", code: state.code || "", throttled: true};
     }
     if (!chrome.identity?.launchWebAuthFlow) return {ok: false, error: "Chrome kimlik penceresi yok", code: "unsupported"};
     const {verifier, challenge} = await pkcePair();

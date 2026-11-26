@@ -181,8 +181,8 @@ function autoStatus(text, busy = true) {
 }
 
 const AUTO_ERRORS = {
-  interaction_required: "Henüz bağlanmadı. Bir kez “OneNotes'a giriş yap”a basın; sonra COMED'e girdiğinizde kendiliğinden bağlanır.",
-  login_required: "Henüz bağlanmadı. Bir kez “OneNotes'a giriş yap”a basın; sonra COMED'e girdiğinizde kendiliğinden bağlanır.",
+  interaction_required: "Henüz bağlanmadı. “OneNotes'a giriş yap”a basıp kurum hesabınızla girin; bu panel kendiliğinden bağlanır.",
+  login_required: "Henüz bağlanmadı. “OneNotes'a giriş yap”a basıp kurum hesabınızla girin; bu panel kendiliğinden bağlanır.",
   account_selection_required: "Birden çok Microsoft hesabı açık. Aşağıdan hesabınızı seçin.",
   cancelled: "Giriş penceresi kapatıldı.",
   unsupported: "Bu Chrome sürümü şifresiz girişi desteklemiyor; Chrome'u güncelleyin.",
@@ -217,6 +217,11 @@ function maybeAutoLogin() {
   if (saved.token || autoTried) return;
   autoTried = true;
   checkSso().then(() => msLogin(false));
+  const poll = setInterval(async () => {
+    if (saved.token) return clearInterval(poll);
+    if (document.hidden) return;
+    await sendMessage({type: "onenotes-auto-login", interactive: false, reason: "yoklama"});
+  }, 4000);
 }
 
 $("ms-login").addEventListener("click", () => {
