@@ -2,6 +2,11 @@
    Yonetici (/admin) ve doktor (/doctor) panelleri ayni rapor
    render katmanini kullanir. Saf fonksiyonlar: veri alir, HTML dondurur. */
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Bağlantı yalnız https COMED adresi olabilir ("javascript:" vb. çizilmez).
+const safeComedUrl = (u) => {
+  try { const url = new URL(String(u || "")); return url.protocol === "https:" ? url.href : ""; }
+  catch (_) { return ""; }
+};
 const MISS = "belirtilmedi";
 // API uçları ve teknik aktarım ayrıntısı yalnız yönetici panelinde; doktor görmez.
 const TECH = typeof location !== "undefined" && !location.pathname.startsWith("/doctor");

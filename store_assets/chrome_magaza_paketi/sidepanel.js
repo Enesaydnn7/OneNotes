@@ -351,15 +351,18 @@ async function checkLock() {
     if (comedUser) headers["X-OneNotes-Comed-User"] = comedUser;
     const config = await api("/api/v1/mobile/comed/bridge/config", {headers});
     const mismatch = config.comed_user_state === "mismatch";
+    const confirm = config.comed_user_state === "confirm";
     lock = {
       host: page.host,
       comedUser,
-      allowed: config.allowed !== false && !mismatch,
+      confirm,
+      allowed: config.allowed !== false && !mismatch && !confirm,
       message: config.site_enabled === false
         ? "OneNotes bu COMED adresinde etkin değil. Yöneticinize başvurun."
         : config.allowed === false
           ? `Bu OneNotes hesabı ${config.hospital || "başka bir hastane"} için açıldı; bu COMED'de çalışmaz.`
-          : mismatch ? config.comed_user_message || "Bu COMED oturumu eklentideki hesaba ait değil." : "",
+          : mismatch || confirm
+            ? config.comed_user_message || "Bu COMED oturumu eklentideki hesaba ait değil." : "",
       checkedAt: Date.now(),
     };
   } catch (_) {
@@ -435,6 +438,14 @@ function render() {
   } else {
     banner.className = `sp-banner bad${lock.allowed ? " hidden" : ""}`;
     banner.textContent = lock.message;
+    if (lock.confirm && lock.comedUser) {
+      const button = document.createElement("button");
+      button.className = "sp-btn small primary";
+      button.id = "bind-comed";
+      button.type = "button";
+      button.textContent = "COMED'deki doktor benim";
+      banner.append(" ", button);
+    }
   }
   const onCard = recBusy() || rec.state === "error" || (page.kind === "card" && !showList);
   const gated = !onCard && page.comed !== "ready";
@@ -1016,6 +1027,18 @@ document.addEventListener("click", async (event) => {
 $("q").addEventListener("input", renderList);
 
 $("banner").addEventListener("click", async (event) => {
+  if (event.target.closest("#bind-comed") && lock.confirm && lock.comedUser) {
+    try {
+      await api("/api/v1/mobile/comed/bridge/bind", {method: "POST", headers: {
+        "X-OneNotes-Comed-Host": lock.host, "X-OneNotes-Comed-User": lock.comedUser}});
+      lock.checkedAt = 0;
+      toast("COMED hesabınız OneNotes'a bağlandı.");
+      refresh();
+    } catch (error) {
+      toast(error.message, true);
+    }
+    return;
+  }
   if (!event.target.closest("#grant-site") || !page.permission) return;
   const origin = `${page.permission.origin}/*`;
   const granted = await chrome.permissions.request({origins: [origin]}).catch(() => false);

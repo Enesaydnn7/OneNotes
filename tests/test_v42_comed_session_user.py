@@ -65,20 +65,30 @@ class ComedSessionUserTests(unittest.TestCase):
         return self.client.post("/api/v1/mobile/comed/worklist/sync", headers=self.headers(user, comed_user),
                                 json={"items": [patient(visit_id, "Polat Niyazi")], "replace": True})
 
+    def bind(self, user, comed_user):
+        """Yan paneldeki "COMED'deki doktor benim" düğmesi."""
+        return self.client.post("/api/v1/mobile/comed/bridge/bind", headers=self.headers(user, comed_user))
+
     def listed(self, user):
         return [i["visit_id"] for i in self.client.get(
             "/api/v1/mobile/comed/panel",
             headers={"Authorization": f"Bearer {self.tokens[user]}"}).json()["worklist"]]
 
-    def test_first_sync_binds_account_to_comed_doctor(self):
-        self.assertEqual(self.sync(self.gurkan, "501").status_code, 200)
+    def test_first_comed_doctor_is_bound_only_after_confirmation(self):
+        """26 Kasım: ilk görülen COMED doktoru hesaba kendiliğinden bağlanmaz
+        (ortak bilgisayarda A'nın oturumu açıkken COMED'e B girerse)."""
+        first = self.sync(self.gurkan, "501")
+        self.assertEqual(first.status_code, 409)
+        self.assertIn("COMED'deki doktor benim", first.json()["detail"])
+        self.assertEqual(db.doctor_account_get(self.gurkan)["comed_personnel_id"], "")
+        self.assertEqual(self.bind(self.gurkan, "501").status_code, 200)
         self.assertEqual(db.doctor_account_get(self.gurkan)["comed_personnel_id"], "501")
         self.assertEqual(self.sync(self.gurkan, "501").status_code, 200)
 
     def test_other_doctors_comed_session_is_refused(self):
         """Olay: eklentide Gürkan Bey, COMED'de Enes Aydın açık."""
-        self.assertEqual(self.sync(self.enes, "777").status_code, 200)
-        self.assertEqual(self.sync(self.gurkan, "501").status_code, 200)
+        self.assertEqual(self.bind(self.enes, "777").status_code, 200)
+        self.assertEqual(self.bind(self.gurkan, "501").status_code, 200)
         wrong = self.sync(self.gurkan, "777", visit_id="9")
         self.assertEqual(wrong.status_code, 409)
         self.assertIn("Enes Aydın", wrong.json()["detail"])
@@ -86,14 +96,15 @@ class ComedSessionUserTests(unittest.TestCase):
         self.assertNotIn("9", self.listed(self.gurkan))
 
     def test_unbound_account_cannot_take_another_accounts_comed_doctor(self):
-        self.assertEqual(self.sync(self.enes, "777").status_code, 200)
+        self.assertEqual(self.bind(self.enes, "777").status_code, 200)
         wrong = self.sync(self.gurkan, "777")
         self.assertEqual(wrong.status_code, 409)
+        self.assertEqual(self.bind(self.gurkan, "777").status_code, 409)
         self.assertEqual(db.doctor_account_get(self.gurkan)["comed_personnel_id"], "")
         self.assertEqual(self.listed(self.gurkan), [])
 
     def test_bound_account_refuses_unknown_comed_doctor(self):
-        self.assertEqual(self.sync(self.gurkan, "501").status_code, 200)
+        self.assertEqual(self.bind(self.gurkan, "501").status_code, 200)
         wrong = self.sync(self.gurkan, "999")
         self.assertEqual(wrong.status_code, 409)
         self.assertIn("personel #999", wrong.json()["detail"])
@@ -114,19 +125,21 @@ class ComedSessionUserTests(unittest.TestCase):
         self.assertEqual(panel.status_code, 200)
 
     def test_bridge_config_reports_mismatch(self):
-        self.sync(self.enes, "777")
-        self.sync(self.gurkan, "501")
+        self.bind(self.enes, "777")
         config = lambda comed_user: self.client.get(  # noqa: E731
             "/api/v1/mobile/comed/bridge/config", headers=self.headers(self.gurkan, comed_user)).json()
+        self.assertEqual(config("501")["comed_user_state"], "confirm")
+        self.bind(self.gurkan, "501")
         self.assertEqual(config("501")["comed_user_state"], "ok")
         self.assertEqual(config("777")["comed_user_state"], "mismatch")
         self.assertEqual(config(None)["comed_user_state"], "unknown")
 
     def test_console_unbind_resets_comed_session_binding(self):
-        self.sync(self.gurkan, "501")
+        self.bind(self.gurkan, "501")
         response = self.client.post(f"/admin/api/yonetim/doctors/{self.gurkan}/unbind-comed", headers=H)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(db.doctor_account_get(self.gurkan)["comed_personnel_id"], "")
+        self.assertEqual(self.bind(self.gurkan, "999").status_code, 200)
         self.assertEqual(self.sync(self.gurkan, "999").status_code, 200)
 
 

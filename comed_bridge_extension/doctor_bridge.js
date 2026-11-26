@@ -68,6 +68,8 @@
     if (event.source !== window || event.origin !== location.origin) return;
     const message = event.data;
     if (message?.source !== REQUEST_SOURCE || !message.url) return;
+    // Yalnız doktor panelinden (giriş sayfası değil) COMED kartı açılır.
+    if (!location.pathname.startsWith("/doctor") || location.pathname.startsWith("/doctor/login")) return;
     ask(
       {
         type: "onenotes-open-comed",

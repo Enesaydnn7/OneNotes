@@ -269,6 +269,7 @@ class ComedNameTests(_Base):
     def test_name_comes_from_comed_once_account_is_bound(self):
         hid = self.hospital()
         created = self.doctor(hid, "ayse@goztepe.test")
+        db.doctor_account_update(created["username"], comed_personnel_id="501")  # yan panelde onaylandı
         token = self.token(created)
         r = self.client.post("/api/v1/mobile/comed/bridge/identity", headers=self.headers(token),
                              json={"name": "AYŞE YILMAZ"})
@@ -282,9 +283,10 @@ class ComedNameTests(_Base):
         a = self.doctor(hid, "a@goztepe.test")
         b = self.doctor(hid, "b@goztepe.test")
         ta, tb = self.token(a), self.token(b)
+        db.doctor_account_update(a["username"], comed_personnel_id="501")  # yan panelde onaylandı
         no_host = self.client.post("/api/v1/mobile/comed/bridge/identity", headers=self.headers(ta, host=False),
                                    json={"name": "Sahte Ad"})
-        self.assertEqual(no_host.status_code, 400)
+        self.assertEqual(no_host.status_code, 409)
         self.client.post("/api/v1/mobile/comed/bridge/identity", headers=self.headers(ta, "501"), json={"name": "Doktor A"})
         # B'nin eklentisi A'nın COMED oturumundan ad yazamaz.
         other = self.client.post("/api/v1/mobile/comed/bridge/identity", headers=self.headers(tb, "501"),
@@ -295,7 +297,8 @@ class ComedNameTests(_Base):
     def test_manual_name_is_kept(self):
         hid = self.hospital()
         created = self.doctor(hid, "elle@goztepe.test")
-        db.doctor_account_update(created["username"], display_name="Prof. Dr. Elle", name_source="")
+        db.doctor_account_update(created["username"], display_name="Prof. Dr. Elle", name_source="",
+                                 comed_personnel_id="501")
         r = self.client.post("/api/v1/mobile/comed/bridge/identity", headers=self.headers(self.token(created)),
                              json={"name": "COMED ADI"})
         self.assertFalse(r.json()["updated"])

@@ -66,8 +66,13 @@ class CheckDoesNotBindTests(unittest.TestCase):
         self.assertEqual(self.config("777", check=True).status_code, 200)
         self.assertEqual(db.doctor_account_get(self.user)["comed_personnel_id"], "")
 
-    def test_real_bridge_call_still_binds(self):
-        self.assertEqual(self.config("501", check=False).status_code, 200)
+    def test_only_the_doctors_confirmation_binds(self):
+        self.assertEqual(self.config("501", check=False).json()["comed_user_state"], "confirm")
+        self.assertEqual(db.doctor_account_get(self.user)["comed_personnel_id"], "")
+        bound = self.client.post("/api/v1/mobile/comed/bridge/bind", headers={
+            "Authorization": f"Bearer {self.token}", "X-OneNotes-Comed-Host": HOST,
+            "X-OneNotes-Comed-User": "501"})
+        self.assertEqual(bound.status_code, 200, bound.text)
         self.assertEqual(db.doctor_account_get(self.user)["comed_personnel_id"], "501")
 
 

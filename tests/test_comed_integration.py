@@ -386,7 +386,7 @@ class ComedIntegrationTests(unittest.TestCase):
                 json={"record_id": 55, "patient": patient},
             )
             bridge_queue = client.get(
-                "/api/v1/mobile/comed/bridge/transfers", headers=headers
+                "/api/v1/mobile/comed/bridge/transfers", headers={**headers, "X-OneNotes-Comed-Host": "goztepetest.comed.mlpcare.com", "X-OneNotes-Comed-User": "5001"}
             )
 
         self.assertEqual(unauthorized.status_code, 401)

@@ -63,7 +63,8 @@
 
   async function flushTraceQueue() {
     traceFlushTimer = null;
-    if (!traceEnabled || !traceQueue.length) return;
+    // İstek kaydı yalnız test COMED'inde: gerçek hastanenin hasta verisi tarayıcıdan çıkmaz.
+    if (!traceEnabled || !traceQueue.length || !/^goztepetest\./.test(location.hostname)) return;
     const events = traceQueue.splice(0, 25);
     try {
       await request("/api/v1/mobile/comed/request-log", {

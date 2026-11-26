@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import auth
+import db
 import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +28,11 @@ class WorklistRangeTests(unittest.TestCase):
         self.panel.post("/doctor/login", data={"user": self.doctor, "password": self.password},
                         follow_redirects=False)
         self.bridge = TestClient(main.app)
-        self.headers = {"Authorization": f"Bearer {auth.api_token_uret(self.doctor, 'doctor')}"}
+        # Doktor yan panelde COMED hesabını onaylamış (bkz. /bridge/bind).
+        db.doctor_account_update(self.doctor, comed_personnel_id="5001")
+        self.headers = {"Authorization": f"Bearer {auth.api_token_uret(self.doctor, 'doctor')}", "X-OneNotes-Comed-Host": (main._allowed_comed_host(self.doctor)[0]
+                                                  or next(iter(db.extension_sites(active_only=True)), {}).get("host", "")),
+                        "X-OneNotes-Comed-User": "5001"}
 
     def tearDown(self):
         self.panel.close()

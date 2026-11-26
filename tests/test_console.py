@@ -44,7 +44,10 @@ class ConsoleTests(unittest.TestCase):
         response = self.admin.post("/admin/api/yonetim/doctors",
                                    json={"hospital_id": hospital_id, "display_name": name}, headers=H)
         self.assertEqual(response.status_code, 200, response.text)
-        return response.json()
+        created = response.json()
+        # Doktor yan panelde COMED hesabını onaylamış (bkz. /bridge/bind).
+        db.doctor_account_update(created["username"], comed_personnel_id="5001")
+        return created
 
     def login(self, username: str, secret: str):
         return TestClient(main.app).post(
@@ -177,7 +180,9 @@ class ConsoleTests(unittest.TestCase):
         token = self.login(created["username"], created["password"]).json()["access_token"]
         client = TestClient(main.app)
         headers = {"Authorization": f"Bearer {token}"}
-        client.post("/api/v1/mobile/comed/worklist/sync", headers=headers,
+        client.post("/api/v1/mobile/comed/worklist/sync",
+                    headers={**headers, "X-OneNotes-Comed-Host": "baskahastane.comed.mlpcare.com",
+                             "X-OneNotes-Comed-User": "5001"},
                     json={"items": [{"visit_id": "777", "patient_name": "Test"}], "replace": True})
         items = client.get("/api/v1/mobile/comed/worklist", headers=headers).json()["items"]
         self.assertTrue(items[0]["clinical_card_url"].startswith("https://baskahastane.comed.mlpcare.com/"))

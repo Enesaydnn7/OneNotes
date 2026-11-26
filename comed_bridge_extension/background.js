@@ -262,7 +262,10 @@ async function openComedTarget(rawUrl, sender) {
       url: target.href,
       createdAt: Date.now(),
     });
-    let yonlendirilecek = !sameComedTarget(tab.url, target.href);
+    // Aynı hastanın kartı (kart kimliği adreste olsun olmasın) zaten açıksa yeniden
+    // yüklenmez: doktorun yazdıkları gitmesin.
+    let yonlendirilecek = !sameComedTarget(tab.url, target.href)
+      && !(targetVisit && visitOf(tab.url) === targetVisit);
     // Hasta COMED iş listesinde görünüyorsa satırdaki "Göreve Git"e basılır:
     // sayfa yeniden yüklenmez, "Siteden çıkılsın mı?" sorusu çıkmaz.
     const visitId = target.pathname.match(/\/hasta-tibbi-karti\/(\d+)\//)?.[1];
@@ -592,8 +595,10 @@ async function onenotesFetch(path, options = {}) {
   const current = await settings();
   if (!current.token) throw new Error("OneNotes köprüsü bağlı değil");
   let response;
+  const target = new URL(path, current.apiBase);
+  if (target.origin !== new URL(current.apiBase).origin) throw new Error("Geçersiz istek");
   try {
-    response = await fetch(`${current.apiBase}${path}`, {
+    response = await fetch(target.href, {
       ...options,
       headers: {
         Accept: "application/json",
@@ -794,14 +799,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     comedLoggedOut(host).then((result) => sendResponse(result));
     return true;
   }
-  if (message?.type === "onenotes-reload-tab" && _sender?.tab?.id && isComedUrl(_sender.tab.url)) {
+  if (message?.type === "onenotes-reload-tab" && _sender?.tab?.id) {
     // COMED'in koşulsuz "Siteden çıkılsın mı / yeniden yüklensin mi?" uyarısı:
     // COMED açılışta window.onbeforeunload'ı kendisi kuruyor (26 Kasım, COMED
     // paketinde görüldü). Sayfanın dünyasında boşaltılıp yenilenir; uyarı çıkmaz.
-    chrome.scripting.executeScript({
-      target: {tabId: _sender.tab.id}, world: "MAIN", injectImmediately: true,
-      func: () => { window.onbeforeunload = null; location.reload(); },
-    }).then(() => sendResponse({ok: true}), () => sendResponse({ok: false}));
+    // Arka plan bu mesajla uyanmış olabilir: site listesi yüklenmeden "COMED değil" denmesin.
+    sitesReady.then(() => {
+      if (!isComedUrl(_sender.tab.url)) return {ok: false};
+      return chrome.scripting.executeScript({
+        target: {tabId: _sender.tab.id}, world: "MAIN", injectImmediately: true,
+        func: () => { window.onbeforeunload = null; location.reload(); },
+      }).then(() => ({ok: true}), () => ({ok: false}));
+    }).then(sendResponse);
     return true;
   }
   if (message?.type === "onenotes-verify-session") {
@@ -844,10 +853,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message?.type !== "onenotes-request") return false;
+  // İçerik betikleri yalnız COMED köprü uçlarını çağırır; anahtar başka bir yola
+  // ya da başka bir makineye ("@evil.com/..." gibi) gidemez, başlıkla ezilemez.
+  const requestPath = String(message.path || "");
+  if (!/^\/api\/v1\/mobile\/comed\/[A-Za-z0-9/_\-]*(\?[A-Za-z0-9_\-=&%.]*)?$/.test(requestPath)) {
+    sendResponse({ok: false, error: "Geçersiz istek"});
+    return false;
+  }
   // Hastane–COMED kilidi: isteğin geldiği COMED sekmesinin ana makinesi
   // sunucuya bildirilir (sekme adresinden; içerik betiğinin sözüne güvenilmez).
   const senderUrl = parsedUrl(_sender?.tab?.url || "");
   const options = {...(message.options || {})};
+  const extra = {...(options.headers || {})};
+  for (const key of Object.keys(extra)) {
+    if (!/^(content-type|accept)$/i.test(key)) delete extra[key];
+  }
+  options.headers = extra;
   // Arka plan bu mesajla uyanmış olabilir: site listesi yüklenmeden karar verme.
   sitesReady.then(async () => {
     // OneNotes paneli dışındaki her sekmeden gelen istek ana makinesini taşır (listede olmasa

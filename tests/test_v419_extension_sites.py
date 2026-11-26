@@ -59,6 +59,8 @@ class ExtensionSitesTests(unittest.TestCase):
             "name": "Göztepe", "comed_web_base": comed_web_base}).json()["id"]
         created = self.admin.post("/admin/api/yonetim/doctors", headers=H,
                                   json={"hospital_id": hid, "display_name": "Dr. Ayşe"}).json()
+        # Doktor yan panelde COMED hesabını onaylamış (bkz. /bridge/bind).
+        db.doctor_account_update(created["username"], comed_personnel_id="5001")
         return created["username"], auth.api_token_uret(created["username"], "doctor")
 
     def bridge(self, token, host=None, version=None, path="/api/v1/mobile/comed/bridge/config"):

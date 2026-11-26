@@ -408,7 +408,7 @@ function drawDetail(id, sekme) {
                 ["transkript", "Görüşme metni", "chat-left-text"]];
   const patient = linkedPatient(k) || {};
   const transfer = k.comed_transfer || {};
-  const comedUrl = transfer.clinical_card_url || patient.clinical_card_url || "";
+  const comedUrl = safeComedUrl(transfer.clinical_card_url || patient.clinical_card_url || "");
   /* Dugme YALNIZCA gercekten calisan bir aktarim varken kilitlenir.
      Eklenti kapaliysa ya da kopru yanit vermediyse aktarim "queued"da asili
      kalip dugmeyi sonsuza kadar pasif biraktiriyordu. Sunucu, belirli sure

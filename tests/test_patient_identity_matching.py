@@ -30,7 +30,9 @@ class MissingIdentityEndpointTests(unittest.TestCase):
 
     def setUp(self):
         self.client = TestClient(main.app)
-        self.headers = {"Authorization": f"Bearer {self.token}"}
+        # Doktor yan panelde COMED hesabını onaylamış (bkz. /bridge/bind).
+        db.doctor_account_update(self.doctor, comed_personnel_id="5001")
+        self.headers = {"Authorization": f"Bearer {self.token}", "X-OneNotes-Comed-Host": "goztepetest.comed.mlpcare.com", "X-OneNotes-Comed-User": "5001"}
 
     def tearDown(self):
         self.client.close()
@@ -89,6 +91,8 @@ class PatientNumberFallbackTests(unittest.TestCase):
 
     def setUp(self):
         self.client = TestClient(main.app)
+        # Doktor yan panelde COMED hesabını onaylamış (bkz. /bridge/bind).
+        db.doctor_account_update(self.doctor, comed_personnel_id="5001")
 
     def tearDown(self):
         self.client.close()
@@ -97,7 +101,7 @@ class PatientNumberFallbackTests(unittest.TestCase):
         token = auth.api_token_uret(self.doctor, "doctor")
         self.client.post(
             "/api/v1/mobile/comed/worklist/sync",
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", "X-OneNotes-Comed-Host": "goztepetest.comed.mlpcare.com", "X-OneNotes-Comed-User": "5001"},
             json={
                 "items": [
                     {
@@ -120,7 +124,7 @@ class PatientNumberFallbackTests(unittest.TestCase):
         token = auth.api_token_uret(self.doctor, "doctor")
         self.client.post(
             "/api/v1/mobile/comed/worklist/sync",
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", "X-OneNotes-Comed-Host": "goztepetest.comed.mlpcare.com", "X-OneNotes-Comed-User": "5001"},
             json={
                 "items": [
                     {

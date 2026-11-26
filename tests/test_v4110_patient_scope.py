@@ -4,6 +4,7 @@ Hasta numarası her hastanenin COMED'inde 1'den başlar. Önceden hasta yalnız
 numarasıyla oturum açıyordu: X Hastanesi'nin 1 numaralı hastası MLP'nin 1
 numaralı hastasının randevusunu ve ses kaydı/raporunu görebiliyordu.
 """
+from urllib.parse import urlsplit
 import json
 import tempfile
 import unittest
@@ -54,11 +55,15 @@ class PatientHospitalScopeTests(unittest.TestCase):
             "name": hospital, "comed_web_base": web_base}).json()["id"]
         username = self.admin.post("/admin/api/yonetim/doctors", headers=H, json={
             "hospital_id": hid, "display_name": f"Dr. {hospital}"}).json()["username"]
-        return {"user": username, "hid": hid, "token": auth.api_token_uret(username, "doctor")}
+        # Doktor yan panelde COMED hesabını onaylamış (bkz. /bridge/bind).
+        db.doctor_account_update(username, comed_personnel_id=str(4000 + int(hid)))
+        return {"user": username, "hid": hid, "token": auth.api_token_uret(username, "doctor"),
+                "host": urlsplit(web_base).hostname}
 
     def sync(self, doctor, visit_id, name, patient_no, birth):
         response = self.client.post("/api/v1/mobile/comed/worklist/sync", headers={
-            "Authorization": f"Bearer {doctor['token']}"}, json={"items": [{
+            "Authorization": f"Bearer {doctor['token']}", "X-OneNotes-Comed-Host": doctor["host"],
+            "X-OneNotes-Comed-User": str(4000 + int(doctor["hid"]))}, json={"items": [{
                 "visit_id": visit_id, "patient_name": name, "patient_no": patient_no,
                 "birth_date": birth}], "replace": True})
         self.assertEqual(response.status_code, 200, response.text)

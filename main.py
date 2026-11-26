@@ -520,29 +520,40 @@ def comed_host_guard(
     Eklenti her COMED isteğine sayfanın ana makinesini ekler. Hastanenin COMED
     adresi Yönetim Merkezi'nde girilmişse ve farklıysa istek reddedilir: Göztepe
     hesabıyla devcomed açılınca iş listesi o hesabın paneline düşmez, aktarım
-    yanlış hesaba bağlanmaz. Başlık yoksa (panel, mobil) kontrol yapılmaz.
+    yanlış hesaba bağlanmaz.
+
+    Bu kapının arkasındaki uçları yalnız eklenti çağırır ve eklenti başlığı her
+    zaman ekler. Başlıksız istek reddedilir (26 Kasım): eskiden başlık atılınca
+    doktor–COMED oturumu kilidi hiç çalışmıyordu.
     """
-    allowed, hospital = _allowed_comed_host(user["user"])
-    sent = str(x_onenotes_comed_host or "").strip().lower()
-    if sent and not _site_enabled(sent):
+    _check_comed_host(user["user"], x_onenotes_comed_host)
+    state, message = _comed_session_state(user["user"], x_onenotes_comed_user)
+    if state != "ok":
+        raise HTTPException(status_code=409, detail=message)
+    return user
+
+
+def _check_comed_host(username: str, raw_host: str | None) -> str:
+    """İsteğin geldiği COMED adresi bu hesabın hastanesininki mi? (comed_host_guard)"""
+    allowed, hospital = _allowed_comed_host(username)
+    sent = str(raw_host or "").strip().lower()
+    if not sent:
+        raise HTTPException(status_code=409, detail="Bu işlem yalnız COMED sekmesindeki eklentiden yapılır.")
+    if not _site_enabled(sent):
         raise HTTPException(
             status_code=403,
             detail=f"OneNotes bu COMED adresinde ({sent}) etkin değil. Yöneticinize başvurun.",
         )
-    if allowed and sent and sent != allowed:
+    if allowed and sent != allowed:
         raise HTTPException(
             status_code=403,
             detail=(f"Bu OneNotes hesabı {hospital or 'başka bir hastane'} için açıldı; "
                     f"bu COMED adresinde ({sent}) kullanılamaz."),
         )
-    if sent:
-        state, message = _comed_session_state(user["user"], x_onenotes_comed_user)
-        if state != "ok":
-            raise HTTPException(status_code=409, detail=message)
-    return user
+    return sent
 
 
-def _comed_session_state(username: str, raw_personnel: str | None, *, bind: bool = True) -> tuple[str, str]:
+def _comed_session_state(username: str, raw_personnel: str | None, *, bind: bool = False) -> tuple[str, str]:
     """Eklentideki OneNotes hesabı, COMED'de oturum açmış doktorla aynı kişi mi?
 
     24 Kasım 2026: eklentiye önce Gürkan Bey girildi, COMED'de ise Enes Aydın
@@ -553,7 +564,12 @@ def _comed_session_state(username: str, raw_personnel: str | None, *, bind: bool
     görüşte o personele bağlanır; sonra başka personel gelirse köprü durur.
     Bağ Yönetim Merkezi'nde "COMED'i sıfırla" ile kaldırılır.
 
-    Dönüş: ("ok" | "unknown" | "mismatch", doktora gösterilecek metin).
+    26 Kasım: bağ artık kendiliğinden kurulmaz. Ortak bilgisayarda A'nın
+    OneNotes oturumu açık kalmışken COMED'e B girerse ilk eşitleme A'yı kalıcı
+    olarak B'ye bağlıyordu. Bağsız hesap "confirm" alır; doktor yan panelde
+    "COMED'deki doktor benim" deyince (bind=True, /bridge/bind) bağlanır.
+
+    Dönüş: ("ok" | "unknown" | "mismatch" | "confirm", doktora gösterilecek metin).
     """
     account = auth.doktor_hesabi(username) or {}
     if not account.get("id"):
@@ -576,9 +592,9 @@ def _comed_session_state(username: str, raw_personnel: str | None, *, bind: bool
         return "mismatch", (f"COMED'de başka bir doktor açık (personel #{personnel}), eklentide {name} bağlı. "
                             "Eklentiden çıkış yapıp COMED'deki doktorun hesabıyla girin.")
     if not bind:
-        # Yalnız kontrol (eklentinin bağlanmadan önceki sorusu): ilk görülen
-        # personel başka sekmeden/doktordan gelebilir; bağ kurulmaz.
-        return "ok", ""
+        return "confirm", (f"COMED'de açık doktor (personel #{personnel}) bu OneNotes hesabına "
+                           f"({name}) henüz bağlanmadı. Yan panelde \"COMED'deki doktor benim\" "
+                           "düğmesiyle bir kez onaylayın.")
     db.doctor_account_update(username, comed_personnel_id=personnel)
     db.activity_add(username, "comed_lock", target=f"COMED personel #{personnel}",
                     detail={"işlem": "oturum bağlandı"}, hospital_id=account.get("hospital_id"))
@@ -1221,9 +1237,30 @@ def _comed_web_base(username: str) -> str:
     return (account.get("comed_web_base") or config.COMED_WEB_BASE_URL).rstrip("/")
 
 
+def _safe_card_url(url, visit_id, base: str | None = None) -> str:
+    """Kart adresi yalnız doktorun COMED'inde, o ziyaretin kartı olabilir.
+
+    İş listesi eklentiden gelir; elle istekle "kart adresi" diye başka bir site
+    (oltalama) yazılabiliyordu (26 Kasım). Uymayan adres atılır, ziyaret
+    kimliğinden yeniden üretilir."""
+    url = str(url or "").strip()
+    parts = urlsplit(url) if url else None
+    host = (urlsplit((base or config.COMED_WEB_BASE_URL)).hostname or "").lower()
+    if (parts and parts.scheme == "https" and (parts.hostname or "").lower() == host
+            and f"/hasta-tibbi-karti/{str(visit_id or '').strip()}/" in parts.path):
+        return url
+    return ""
+
+
+_PRIVATE_WORKLIST_KEYS = ("patient_identity_hash", "patient_number_hash", "birth_date")
+
+
 def _with_card_url(item: dict, base: str | None = None) -> dict:
-    """Kart adresi boş olan eski kayıtlar da açılabilsin."""
-    if str(item.get("clinical_card_url") or "").strip():
+    """Kart adresi boş olan eski kayıtlar da açılabilsin. Hasta eşleştirme
+    özetleri istemciye gitmez."""
+    item = {key: value for key, value in item.items() if key not in _PRIVATE_WORKLIST_KEYS}
+    current = str(item.get("clinical_card_url") or "").strip()
+    if current and _safe_card_url(current, item.get("visit_id"), base):
         return item
     url = comed_clinical_card_url(item.get("visit_id"), base)
     return {**item, "clinical_card_url": url} if url else item
@@ -1364,6 +1401,9 @@ async def mobile_comed_worklist_sync(
     sanitized_items = []
     for raw_item in body.items[:200]:
         item = dict(raw_item)
+        # Hasta eşleştirme özetlerini yalnız sunucu üretir (T.C./numara + doğum tarihi).
+        item.pop("patient_identity_hash", None)
+        item.pop("patient_number_hash", None)
         comed_doctor = str(item.pop("comed_doctor_id", "") or "").strip()
         if not body.replace and str(item.get("visit_id") or "") not in known:
             if not (bound and comed_doctor and comed_doctor == bound):
@@ -1389,9 +1429,10 @@ async def mobile_comed_worklist_sync(
         item.pop("phone", None)
         # Kart adresi boşsa ziyaret kimliğinden üret. Boş kaldığında doktor
         # panelinden aktarım hiç başlamıyor, boş bir sekme açılıyordu.
-        if not str(item.get("clinical_card_url") or "").strip():
-            item["clinical_card_url"] = comed_clinical_card_url(
-                item.get("visit_id"), _comed_web_base(user["user"]))
+        base = _comed_web_base(user["user"])
+        item["clinical_card_url"] = (
+            _safe_card_url(item.get("clinical_card_url"), item.get("visit_id"), base)
+            or comed_clinical_card_url(item.get("visit_id"), base))
         sanitized_items.append(item)
     count = db.comed_worklist_sync(
         sanitized_items, synced_by=user["user"], replace=body.replace
@@ -1418,6 +1459,11 @@ def _create_comed_transfer(
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
     if not patient.get("visit_id"):
         raise HTTPException(status_code=422, detail="COMED hasta/protokol bilgisi eksik")
+    # Panel "COMED'de aç" bağlantısı bu adresten çizilir: yalnız doktorun COMED'i.
+    base = _comed_web_base(requested_by) if not admin else None
+    patient = {**patient, "clinical_card_url": (
+        _safe_card_url(patient.get("clinical_card_url"), patient.get("visit_id"), base)
+        or comed_clinical_card_url(patient.get("visit_id"), base))}
     recorded_visit = str(((record.get("metadata") or {}).get("comed_patient") or {}).get("visit_id") or "").strip()
     if recorded_visit and recorded_visit != str(patient.get("visit_id")).strip():
         raise HTTPException(status_code=409,
@@ -1487,8 +1533,7 @@ async def mobile_comed_bridge_config(
     site_ok = not sent or _site_enabled(sent)
     # COMED'de açık doktor eklentideki hesapla aynı mı (yalnız COMED sekmesinden sorulunca).
     session_state, session_message = (
-        _comed_session_state(user["user"], x_onenotes_comed_user, bind=x_onenotes_comed_check != "1")
-        if sent else ("ok", ""))
+        _comed_session_state(user["user"], x_onenotes_comed_user) if sent else ("ok", ""))
     return {
         "allowed": site_ok and not (allowed and sent and sent != allowed),
         "site_enabled": site_ok,
@@ -1501,6 +1546,21 @@ async def mobile_comed_bridge_config(
             for site in _doctor_sites(user["user"])
         ],
     }
+
+
+@app.post("/api/v1/mobile/comed/bridge/bind")
+async def mobile_comed_bridge_bind(
+    user: dict = Depends(mobile_doctor),
+    x_onenotes_comed_host: str | None = Header(default=None),
+    x_onenotes_comed_user: str | None = Header(default=None),
+):
+    """Doktor yan panelde "COMED'deki doktor benim" dedi: hesap bu personele bağlanır.
+    Personel başka hesaba bağlıysa ya da hesap başka personele bağlıysa 409."""
+    _check_comed_host(user["user"], x_onenotes_comed_host)
+    state, message = _comed_session_state(user["user"], x_onenotes_comed_user, bind=True)
+    if state != "ok":
+        raise HTTPException(status_code=409, detail=message)
+    return {"ok": True}
 
 
 class ComedIdentityIn(BaseModel):
@@ -1553,14 +1613,19 @@ async def mobile_comed_bridge_status(
     user: dict = Depends(comed_host_guard),
 ):
     existing = db.comed_transfer_get(transfer_id)
-    if not existing or (
-        existing.get("requested_by")
-        and existing.get("requested_by") != user["user"]
-    ):
+    if not existing or existing.get("requested_by") != user["user"]:
         raise HTTPException(status_code=404, detail="COMED aktarımı bulunamadı")
+    # Eklenti yalnız "yürütülüyor / hata / COMED'de kaydedildi" bildirir; raporu
+    # ve kart durumunu sunucu yazar (istemci "karta yazıldı" uyduramaz).
+    if body.status not in {"filling", "failed", "completed"}:
+        raise HTTPException(status_code=422, detail="Geçersiz COMED aktarım durumu")
+    debug = body.debug
+    if isinstance(debug, dict):
+        debug = {**(existing.get("debug") or {}),
+                 **{k: v for k, v in debug.items() if k not in {"report", "card_state"}}}
     try:
         transfer = db.comed_transfer_update(
-            transfer_id, body.status, body.error, body.debug
+            transfer_id, body.status, body.error, debug
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1610,17 +1675,15 @@ async def mobile_comed_bridge_api_step(
 ):
     """COMED API aktarımının bir sonraki turu (bkz. comed_api.plan_next)."""
     transfer = db.comed_transfer_get(transfer_id)
-    if not transfer or (
-        transfer.get("requested_by")
-        and transfer.get("requested_by") != user["user"]
-    ):
+    if not transfer or transfer.get("requested_by") != user["user"]:
         raise HTTPException(status_code=404, detail="COMED aktarımı bulunamadı")
     if transfer.get("status") not in {"queued", "filling"}:
         raise HTTPException(status_code=409, detail="Bu aktarım zaten bitti")
-    if body.claim:
-        owner = db.comed_api_run_claim(transfer_id, body.claim)
-        if owner != body.claim:
-            raise HTTPException(status_code=409, detail="Bu aktarımı başka bir COMED sekmesi yürütüyor")
+    if not body.claim:
+        raise HTTPException(status_code=409, detail="Aktarımı yürüten sekme belirsiz")
+    owner = db.comed_api_run_claim(transfer_id, body.claim)
+    if owner != body.claim:
+        raise HTTPException(status_code=409, detail="Bu aktarımı başka bir COMED sekmesi yürütüyor")
     results = db.comed_api_run_merge(transfer_id, body.results or {})
     _comed_identity_lock(user["user"], results)
     step = comed_api.plan_next(transfer.get("bundle") or {}, results)

@@ -161,7 +161,7 @@ class MobileApiTests(unittest.TestCase):
         with patch.object(main.db, "comed_worklist_sync", return_value=1) as sync:
             response = self.client.post(
                 "/api/v1/mobile/comed/worklist/sync",
-                headers={"Authorization": f"Bearer {token}"},
+                headers={"Authorization": f"Bearer {token}", "X-OneNotes-Comed-Host": "goztepetest.comed.mlpcare.com", "X-OneNotes-Comed-User": "5001"},
                 json={"items": [item]},
             )
 

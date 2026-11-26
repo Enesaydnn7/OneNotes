@@ -223,7 +223,8 @@ async function openComedTarget(rawUrl, sender) {
       url: target.href,
       createdAt: Date.now(),
     });
-    let yonlendirilecek = !sameComedTarget(tab.url, target.href);
+    let yonlendirilecek = !sameComedTarget(tab.url, target.href)
+      && !(targetVisit && visitOf(tab.url) === targetVisit);
     const visitId = target.pathname.match(/\/hasta-tibbi-karti\/(\d+)\//)?.[1];
     if (yonlendirilecek && visitId && await openVisitInPage(tab.id, visitId)) {
       yonlendirilecek = false;
@@ -507,8 +508,10 @@ async function onenotesFetch(path, options = {}) {
   const current = await settings();
   if (!current.token) throw new Error("OneNotes köprüsü bağlı değil");
   let response;
+  const target = new URL(path, current.apiBase);
+  if (target.origin !== new URL(current.apiBase).origin) throw new Error("Geçersiz istek");
   try {
-    response = await fetch(`${current.apiBase}${path}`, {
+    response = await fetch(target.href, {
       ...options,
       headers: {
         Accept: "application/json",
@@ -681,11 +684,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     comedLoggedOut(host).then((result) => sendResponse(result));
     return true;
   }
-  if (message?.type === "onenotes-reload-tab" && _sender?.tab?.id && isComedUrl(_sender.tab.url)) {
-    chrome.scripting.executeScript({
-      target: {tabId: _sender.tab.id}, world: "MAIN", injectImmediately: true,
-      func: () => { window.onbeforeunload = null; location.reload(); },
-    }).then(() => sendResponse({ok: true}), () => sendResponse({ok: false}));
+  if (message?.type === "onenotes-reload-tab" && _sender?.tab?.id) {
+    sitesReady.then(() => {
+      if (!isComedUrl(_sender.tab.url)) return {ok: false};
+      return chrome.scripting.executeScript({
+        target: {tabId: _sender.tab.id}, world: "MAIN", injectImmediately: true,
+        func: () => { window.onbeforeunload = null; location.reload(); },
+      }).then(() => ({ok: true}), () => ({ok: false}));
+    }).then(sendResponse);
     return true;
   }
   if (message?.type === "onenotes-verify-session") {
@@ -727,8 +733,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message?.type !== "onenotes-request") return false;
+  const requestPath = String(message.path || "");
+  if (!/^\/api\/v1\/mobile\/comed\/[A-Za-z0-9/_\-]*(\?[A-Za-z0-9_\-=&%.]*)?$/.test(requestPath)) {
+    sendResponse({ok: false, error: "Geçersiz istek"});
+    return false;
+  }
   const senderUrl = parsedUrl(_sender?.tab?.url || "");
   const options = {...(message.options || {})};
+  const extra = {...(options.headers || {})};
+  for (const key of Object.keys(extra)) {
+    if (!/^(content-type|accept)$/i.test(key)) delete extra[key];
+  }
+  options.headers = extra;
   sitesReady.then(async () => {
     if (senderUrl?.protocol === "https:" && _sender?.tab && !LINKABLE_ORIGINS.includes(senderUrl.origin)) {
       const comedUser = String(message.comedUser || "").trim();

@@ -102,7 +102,7 @@ function drawDetail(id, sekme) {
                 ["transkript", "Görüşme metni", "chat-left-text"]];
   const patient = (k.metadata || {}).comed_patient || {};
   const transfer = k.comed_transfer || {};
-  const comedUrl = transfer.clinical_card_url || patient.clinical_card_url || "";
+  const comedUrl = safeComedUrl(transfer.clinical_card_url || patient.clinical_card_url || "");
   const comedStatus = comedStatusHTML(transfer.status);
 
   det.innerHTML = `

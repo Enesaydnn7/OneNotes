@@ -46,6 +46,8 @@ class SidePanelApiTests(unittest.TestCase):
                 "client_type": "extension"}).json()
             self.tokens[created["username"]] = login["access_token"]
         self.ayse, self.mehmet = list(self.tokens)
+        # Doktor yan panelde COMED hesabını onaylamış (bkz. /bridge/bind).
+        db.doctor_account_update(self.ayse, comed_personnel_id="5001")
 
     def tearDown(self):
         self.client.close()

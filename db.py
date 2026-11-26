@@ -1201,6 +1201,12 @@ def comed_transfer_update(transfer_id: int, status_value: str,
                 transfer_id,
             ),
         )
+        # Biten/bırakılan aktarımın ara COMED yanıtları (hasta bilgisi) saklanmaz.
+        if status_value not in {"queued", "filling"}:
+            c.execute("DELETE FROM comed_api_runs WHERE transfer_id=?", (transfer_id,))
+        # Yarıda bırakılmış eski aktarımların ara yanıtları da bir günden fazla kalmaz.
+        c.execute("DELETE FROM comed_api_runs WHERE updated_at < ?",
+                  ((datetime.now() - timedelta(days=1)).isoformat(timespec="seconds"),))
     return comed_transfer_get(transfer_id)
 
 
