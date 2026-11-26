@@ -361,6 +361,8 @@
     }
   }
 
+  const quietError = (error) => /bağlı değil|kısa süre ulaşılamadı/i.test(error?.message || "");
+
   function bridgeStatus(text, state = "idle") {
     const logs = bridgeLogs();
     const entry = {text: String(text), state, context: bridgeContext(), time: new Date().toLocaleTimeString("tr-TR", {hour: "2-digit", minute: "2-digit", second: "2-digit"})};
@@ -642,7 +644,7 @@
         items.length ? "ok" : "idle",
       );
     } catch (error) {
-      bridgeStatus(error.message, "bad");
+      bridgeStatus(error.message, quietError(error) ? "idle" : "bad");
     }
   }
 
@@ -879,7 +881,7 @@
       if (next?.bundle?.execution_mode === "comed_api") await runApiTransfer(next);
       else if (next) bridgeStatus("Bu aktarım eski yöntemle hazırlanmış; panelden yeniden aktarın", "bad");
     } catch (error) {
-      if (!/bağlı değil/i.test(error.message)) bridgeStatus(error.message, "bad");
+      if (!quietError(error)) bridgeStatus(error.message, "bad");
     }
   }
 
@@ -993,7 +995,7 @@
         await checkCardStillHasTransfer();
       }
     } catch (error) {
-      if (!/bağlı değil/i.test(error.message)) bridgeStatus(error.message, "bad");
+      if (!quietError(error)) bridgeStatus(error.message, "bad");
     } finally {
       routeBusy = false;
     }

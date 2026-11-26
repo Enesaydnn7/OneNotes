@@ -538,19 +538,32 @@ async function settings() {
   };
 }
 
+// Sunucunun birkaç saniyelik kesintisi (güncelleme anında yeniden başlama,
+// Cloudflare 502/503/504/52x): doktora İngilizce Cloudflare metni ve kırmızı
+// "Kontrol gerekli" gösterilmez; içerik betiği bu metni görünce sessizce yeniden dener.
+const TRANSIENT_ERROR = "OneNotes sunucusuna kısa süre ulaşılamadı; birkaç saniye içinde yeniden denenecek.";
+
 async function onenotesFetch(path, options = {}) {
   const current = await settings();
   if (!current.token) throw new Error("OneNotes köprüsü bağlı değil");
-  const response = await fetch(`${current.apiBase}${path}`, {
-    ...options,
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${current.token}`,
-      "X-OneNotes-Extension-Version": chrome.runtime.getManifest().version,
-      ...(options.body ? {"Content-Type": "application/json"} : {}),
-      ...(options.headers || {}),
-    },
-  });
+  let response;
+  try {
+    response = await fetch(`${current.apiBase}${path}`, {
+      ...options,
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${current.token}`,
+        "X-OneNotes-Extension-Version": chrome.runtime.getManifest().version,
+        ...(options.body ? {"Content-Type": "application/json"} : {}),
+        ...(options.headers || {}),
+      },
+    });
+  } catch (_) {
+    throw new Error(TRANSIENT_ERROR);
+  }
+  if ([502, 503, 504].includes(response.status) || (response.status >= 520 && response.status <= 527)) {
+    throw new Error(TRANSIENT_ERROR);
+  }
   const payload = await response.json().catch(() => ({}));
   if (response.status === 401) {
     // OneNotes oturumu dustu. Kayitli tokeni silmek yan paneli otomatik olarak
