@@ -7,9 +7,14 @@ paketi aynı kodun canlı ayarlı hâlidir:
   - manifest: ad "OneNotes", localhost izinleri ve eşleşmeleri yok
   - README gibi kod dışı dosyalar pakete girmez
 
+Test paketi (--test) aynı kodun test ortamına (comed-test.onenotes.ai) bağlı
+hâlidir; adı "OneNotes TEST", mağazaya gönderilmez, "Paketlenmemiş öğe yükle"
+ile kurulur (store_assets/test_paketi).
+
 Kullanım:
     python scripts/build_extension.py            # klasör + zip
     python scripts/build_extension.py --check    # mağaza klasörü güncel mi
+    python scripts/build_extension.py --test     # test ortamı paketi (klasör)
 """
 import argparse
 import json
@@ -23,8 +28,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DAILY = ROOT / "comed_bridge_extension"
 STORE = ROOT / "store_assets" / "chrome_magaza_paketi"
+TEST_PACKAGE = ROOT / "store_assets" / "test_paketi"
 ARTIFACTS = ROOT / "build_artifacts"
 LIVE_API = "https://comed.onenotes.ai"
+TEST_API = "https://comed-test.onenotes.ai"
 LOCAL = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?/")
 PACKAGED = (".js", ".json", ".html", ".css", ".png")
 
@@ -83,7 +90,15 @@ def strip_comments(text: str, suffix: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", cleaned).strip() + "\n"
 
 
-def build(out_dir: Path) -> Path:
+def test_manifest(manifest: dict) -> dict:
+    """Canlı paketin test ortamına bağlı kopyası: ad ve OneNotes adresi değişir."""
+    text = json.dumps(live_manifest(manifest), ensure_ascii=False).replace(LIVE_API, TEST_API)
+    manifest = json.loads(text)
+    manifest["name"] = "OneNotes TEST"
+    return manifest
+
+
+def build(out_dir: Path, test: bool = False) -> Path:
     if out_dir.exists():
         shutil.rmtree(out_dir)
     for path in sorted(DAILY.rglob("*")):
@@ -95,10 +110,12 @@ def build(out_dir: Path) -> Path:
                 target.write_text(strip_comments(text, path.suffix), encoding="utf-8", newline="\n")
             else:
                 shutil.copyfile(path, target)
-    (out_dir / "config.js").write_text(LIVE_CONFIG, encoding="utf-8", newline="\n")
+    config = LIVE_CONFIG.replace(LIVE_API, TEST_API).replace("canlı paket", "TEST paketi") if test else LIVE_CONFIG
+    (out_dir / "config.js").write_text(config, encoding="utf-8", newline="\n")
     manifest = json.loads((DAILY / "manifest.json").read_text(encoding="utf-8"))
+    manifest = test_manifest(manifest) if test else live_manifest(manifest)
     (out_dir / "manifest.json").write_text(
-        json.dumps(live_manifest(manifest), ensure_ascii=False, indent=2) + "\n",
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8", newline="\n",
     )
     return out_dir
@@ -136,7 +153,12 @@ def differences(left: Path, right: Path) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="mağaza klasörü güncel mi")
+    parser.add_argument("--test", action="store_true", help="test ortamı paketi")
     args = parser.parse_args()
+    if args.test:
+        build(TEST_PACKAGE, test=True)
+        print(f"Test paketi: {TEST_PACKAGE}")
+        return 0
     if args.check:
         with tempfile.TemporaryDirectory() as tmp:
             diff = differences(build(Path(tmp) / "pkg"), STORE)

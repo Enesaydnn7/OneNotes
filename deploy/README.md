@@ -9,6 +9,24 @@ commit görürse kendini günceller (`deploy/auto_update.sh`,
 `onenotes-autodeploy.timer`). Bir-iki dakika sonra
 `https://comed.onenotes.ai/health` yeni sürümü gösterir.
 
+## Test ortamı (comed-test.onenotes.ai)
+
+Aynı sunucuda canlının ikinci kopyası: `test` dalı → `/opt/onenotes-test`
+(127.0.0.1:8078, Docker projesi `onenotes-test`, ayrı veritabanı, 1 CPU / 1.5 GB
+sınırlı). Akış: önce `test` dalına push, test adresinde dene, sonra `main`.
+
+| Ne | Komut |
+|---|---|
+| İlk kurulum (bir kez) | `sudo bash /opt/onenotes/app/deploy/test_ortami_kur.sh` |
+| Test logları | `sudo journalctl -t onenotes-test-app -f` |
+| Test güncelleme logları | `sudo journalctl -u onenotes-test-autodeploy -n 50` |
+| Testi canlının son hâliyle yenile | `sudo bash /opt/onenotes-test/app/deploy/test_veriyi_yenile.sh --evet` |
+| Test eklentisi (yerelde) | `python scripts/build_extension.py --test` → `store_assets/test_paketi` |
+
+Oturum anahtarı ve veritabanı şifresi canlıdan farklıdır; hesaplar ve şifreler
+veritabanıyla birlikte kopyalanır. Gerçek hasta verisi gelmeye başlayınca
+canlıdan teste kopyalama bırakılır.
+
 ## Sık kullanılan komutlar (sunucuda)
 
 | Ne | Komut |

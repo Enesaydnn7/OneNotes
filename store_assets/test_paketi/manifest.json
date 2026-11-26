@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "OneNotes TEST",
+  "version": "4.2.2",
+  "description": "OneNotes klinik görüşme taslaklarını hekimin açık hastane bilgi sistemi oturumuna aktarır; kayıt ve imza hekimdedir.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "alarms",
+    "sidePanel",
+    "identity"
+  ],
+  "host_permissions": [
+    "https://*.comed.mlpcare.com/*",
+    "https://comed-test.onenotes.ai/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "OneNotes",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://comed-test.onenotes.ai/*"
+      ],
+      "js": [
+        "doctor_bridge.js",
+        "content_ui.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "minimum_chrome_version": "116",
+  "options_page": "settings.html"
+}

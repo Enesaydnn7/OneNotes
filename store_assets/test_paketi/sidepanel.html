@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="sidepanel.css">
+  <title>OneNotes</title>
+</head>
+<body>
+  <header class="sp-head">
+    <img class="sp-logo" src="icons/icon48.png" alt="">
+    <div class="sp-brand">
+      <b>OneNotes</b>
+      <small id="who">Klinik görüşme asistanı</small>
+    </div>
+    <em id="ext-version" class="sp-version"></em>
+    <button id="open-settings" class="sp-icon-btn" type="button" title="Ayarlar" aria-label="Ayarlar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+    <button id="logout" class="sp-icon-btn hidden" type="button" title="Çıkış yap">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>
+    </button>
+  </header>
+
+  <section id="login-view" class="sp-section sp-login hidden">
+    <div class="sp-login-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#0d0d0d"/><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </div>
+    <h2>OneNotes'a bağlanın</h2>
+    <p class="sp-note">Eklenti, OneNotes'taki oturumunuzla kendiliğinden bağlanır ve COMED'de açık doktorla eşleşir. OneNotes'ta oturumunuz yoksa aşağıdan bir kez kurum hesabınızla giriş yapın; bu panel birkaç saniye içinde kendiliğinden bağlanır.</p>
+    <div id="auto-status" class="sp-auto hidden" role="status"><span class="sp-spin"></span><span id="auto-text">Bağlanılıyor…</span></div>
+    <button id="ms-login" class="sp-btn primary wide sp-ms" type="button">OneNotes'a giriş yap</button>
+    <p id="login-status" class="sp-note"></p>
+    <details id="pw-login" class="sp-alt hidden">
+      <summary>Kullanıcı adı ve şifre</summary>
+      <label>E-posta ya da kullanıcı adı<input id="user" type="text" inputmode="email" autocomplete="username"
+        spellcheck="false" placeholder="ad.soyad@hastane.com"></label>
+      <label id="password-row" class="hidden">Şifre<input id="password" type="password" autocomplete="current-password"></label>
+      <button id="connect" class="sp-btn" type="button">Giriş yap</button>
+    </details>
+  </section>
+
+  <main id="app-view" class="hidden">
+    <div id="banner" class="sp-banner hidden"></div>
+
+    <section id="gate-view" class="sp-section hidden">
+      <div id="gate" class="sp-gate"></div>
+    </section>
+
+    <section id="card-view" class="sp-section hidden">
+      <button id="back" class="sp-link" type="button">‹ İş listesi</button>
+      <div class="sp-patient" id="patient"></div>
+      <div id="latest"></div>
+      <div id="recorder" class="sp-recorder"></div>
+      <div id="older"></div>
+    </section>
+
+    <section id="list-view" class="sp-section hidden">
+      <div id="comed-hint" class="sp-hint hidden"></div>
+      <div class="sp-search"><input id="q" type="search" placeholder="Hasta, protokol ya da hasta no ara"></div>
+      <div id="worklist" class="sp-list"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="sp-toast hidden"></div>
+  <script src="config.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

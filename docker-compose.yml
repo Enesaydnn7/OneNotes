@@ -1,6 +1,9 @@
 # OneNotes sunucusu (comed.onenotes.ai): uygulama + PostgreSQL.
 # Gizli değerler aynı klasördeki .env dosyasında durur (Git'e girmez).
 # nginx sunucunun kendisinde çalışır ve 127.0.0.1:8077'ye yönlendirir.
+# Test ortamı (comed-test.onenotes.ai) aynı dosyayı kendi .env'iyle kullanır:
+# APP_PORT=8078, APP_IMAGE=onenotes-app-test:latest, LOG_TAG=onenotes-test,
+# proje adı onenotes-test (ayrı veritabanı) + docker-compose.test.yml (sınırlar).
 name: onenotes
 
 services:
@@ -21,25 +24,25 @@ services:
     logging:
       driver: journald
       options:
-        tag: onenotes-db
+        tag: ${LOG_TAG:-onenotes}-db
 
   app:
     build: .
-    image: onenotes-app:latest
+    image: ${APP_IMAGE:-onenotes-app:latest}
     restart: always
     env_file: .env
     environment:
       DATABASE_URL: postgresql://onenotes:${POSTGRES_PASSWORD}@db:5432/onenotes
       PORT: "8077"
     ports:
-      - "127.0.0.1:8077:8077"
+      - "127.0.0.1:${APP_PORT:-8077}:8077"
     depends_on:
       db:
         condition: service_healthy
     logging:
       driver: journald
       options:
-        tag: onenotes-app
+        tag: ${LOG_TAG:-onenotes}-app
 
 volumes:
   pgdata:

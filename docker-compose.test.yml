@@ -1,0 +1,10 @@
+# Test ortamı (comed-test.onenotes.ai): canlıyla aynı sunucuda çalışır; canlıyı
+# yavaşlatmasın diye işlemci ve bellek sınırlı. Kullanım: deploy/deploy.sh
+# (ONENOTES_COMPOSE_EXTRA=docker-compose.test.yml).
+services:
+  db:
+    mem_limit: 512m
+    cpus: "0.5"
+  app:
+    mem_limit: 1536m
+    cpus: "1.0"
