@@ -5,9 +5,9 @@
 #   Canlı: /opt/onenotes       main dalı  127.0.0.1:8077  proje "onenotes"
 #   Test : /opt/onenotes-test  test dalı  127.0.0.1:8078  proje "onenotes-test"
 #
-# Test ortamının veritabanı, oturum anahtarı ve yönetici şifresi ayrıdır: canlı
-# hesaplar ve kayıtlar orada yoktur, oradaki oturum canlıda geçmez. Yapay zekâ,
-# Microsoft ve Turnstile anahtarları canlıdan kopyalanır (ekrana basılmaz).
+# Ayarlar canlıdan kopyalanır (yönetici şifresi, yapay zekâ, Microsoft, Turnstile;
+# ekrana basılmaz). Yalnız oturum anahtarı ve veritabanı şifresi ayrıdır: testte
+# açılan oturum canlıda geçmez. Veri için bkz. test_veriyi_yenile.sh.
 # Yeniden çalıştırmak güvenlidir: var olan .env ve veritabanına dokunmaz.
 set -euo pipefail
 LIVE=/opt/onenotes
@@ -33,12 +33,10 @@ if [ ! -f "$ENV" ]; then
     echo "LOG_TAG=onenotes-test"
     echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
     echo "SESSION_SECRET=$(openssl rand -hex 32)"
-    echo "ADMIN_USER=admin"
-    echo "ADMIN_PASS=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)"
     echo "PUBLIC_BASE_URL=https://$HOST"
-    # Test ortamında gerçek hasta yok: hasta girişi sabit test koduyla açılır.
-    echo "PATIENT_TEST_OTP_ENABLED=true"
-    for key in OPENAI_API_KEY GEMINI_API_KEY MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET \
+    # Giriş bilgileri canlıyla aynı (yönetici dahil); yalnız oturum anahtarı ve
+    # veritabanı şifresi ayrı.
+    for key in ADMIN_USER ADMIN_PASS PATIENT_TEST_OTP_ENABLED OPENAI_API_KEY GEMINI_API_KEY MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET \
                FORWARDED_ALLOW_IPS CAPTCHA_PROVIDER CAPTCHA_SITE_KEY CAPTCHA_SECRET_KEY; do
       copy "$key"
     done
