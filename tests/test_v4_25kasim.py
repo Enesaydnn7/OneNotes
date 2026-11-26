@@ -101,3 +101,14 @@ class RequiredFieldTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnloadPromptTests(unittest.TestCase):
+    def test_card_open_suppresses_comed_leave_prompt_in_the_page_itself(self):
+        # 26 Kasım: eklenti yenilenince sayfadaki page_trace.js sahipsiz kaldı ve
+        # yan panelden hasta kartına basınca COMED'in "Siteden çıkılsın mı?" uyarısı çıktı.
+        js = (EXT / "background.js").read_text(encoding="utf-8")
+        body = js[js.index("async function suppressUnloadPrompt"):js.index("/* Doktor panelindeki balon")]
+        self.assertIn('world: "MAIN"', body)
+        self.assertIn('{capture: true, once: true}', body)
+        self.assertIn("event.stopImmediatePropagation()", body)

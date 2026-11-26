@@ -179,9 +179,24 @@ async function openVisitInPage(tabId, visitId) {
 
 async function suppressUnloadPrompt(tabId) {
   try {
+    // Uyarıyı doğrudan sayfada (MAIN) kapat: sayfadaki page_trace.js'e güvenmez.
+    // Eklenti yeniden yüklenince açık COMED sekmesindeki eski betik sahipsiz kalıyor
+    // ve uyarı yine çıkıyordu (26 Kasım). Yakalama aşamasındaki dinleyici, COMED'in
+    // kendi beforeunload dinleyicilerinden önce çalışır ve onları durdurur; yalnız
+    // bu tek yönlendirme için (once) ve 15 sn içinde.
     await withTimeout(chrome.scripting.executeScript({
       target: {tabId},
-      func: (key) => { try { sessionStorage.setItem(key, String(Date.now())); } catch (_) {} },
+      world: "MAIN",
+      func: (key) => {
+        try { sessionStorage.setItem(key, String(Date.now())); } catch (_) {}
+        const until = Date.now() + 15000;
+        window.onbeforeunload = null;
+        window.addEventListener("beforeunload", (event) => {
+          if (Date.now() > until) return;
+          event.stopImmediatePropagation();
+          delete event.returnValue;
+        }, {capture: true, once: true});
+      },
       args: [SUPPRESS_RELOAD_PROMPT_KEY],
       injectImmediately: true,
     }), 2500, "uyarı bastırma");

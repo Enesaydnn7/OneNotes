@@ -151,7 +151,17 @@ async function suppressUnloadPrompt(tabId) {
   try {
     await withTimeout(chrome.scripting.executeScript({
       target: {tabId},
-      func: (key) => { try { sessionStorage.setItem(key, String(Date.now())); } catch (_) {} },
+      world: "MAIN",
+      func: (key) => {
+        try { sessionStorage.setItem(key, String(Date.now())); } catch (_) {}
+        const until = Date.now() + 15000;
+        window.onbeforeunload = null;
+        window.addEventListener("beforeunload", (event) => {
+          if (Date.now() > until) return;
+          event.stopImmediatePropagation();
+          delete event.returnValue;
+        }, {capture: true, once: true});
+      },
       args: [SUPPRESS_RELOAD_PROMPT_KEY],
       injectImmediately: true,
     }), 2500, "uyarı bastırma");
