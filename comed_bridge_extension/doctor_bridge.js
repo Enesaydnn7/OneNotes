@@ -12,6 +12,15 @@
    2) Manifest V3 arka plan betiği uykuya dalar; ilk mesaj bazen düşer.
       Bu yüzden bir kez daha deneniyor. */
 (() => {
+  // Doktor panelinden çıkış yapıldı (/doctor/logout → /doctor/login?cikis=1):
+  // eklenti de bu doktordan çıkar; panelde ad asılı kalmaz.
+  if (location.pathname === "/doctor/login" && new URLSearchParams(location.search).get("cikis") === "1") {
+    try {
+      chrome.runtime.sendMessage({type: "onenotes-logout", reason: "doktor paneli çıkışı"}, () => void chrome.runtime.lastError);
+    } catch (_) {
+      // Eklenti yeni yenilendiyse bu kopya sahipsizdir.
+    }
+  }
   const REQUEST_SOURCE = "onenotes-doctor-comed-open-v1";
   const RESULT_SOURCE = "onenotes-doctor-comed-open-result-v1";
 

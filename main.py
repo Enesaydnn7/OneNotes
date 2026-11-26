@@ -1996,7 +1996,9 @@ async def doctor_login(
 
 @app.get("/doctor/logout")
 async def doctor_logout():
-    response = RedirectResponse("/doctor/login", status_code=303)
+    # ?cikis=1: sayfadaki eklenti köprüsü (doctor_bridge.js) eklentiyi de çıkarır;
+    # tek giriş gibi tek çıkış (26 Kasım: panelden çıkınca eklentide ad kalıyordu).
+    response = RedirectResponse("/doctor/login?cikis=1", status_code=303)
     response.delete_cookie(auth.COOKIE)
     return response
 

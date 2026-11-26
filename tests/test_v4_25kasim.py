@@ -123,3 +123,14 @@ class OrphanCopyTests(unittest.TestCase):
         content = (EXT / "content.js").read_text(encoding="utf-8")
         self.assertIn("document.documentElement.dataset.onenotesBridge = INSTANCE_TOKEN", content)
         self.assertNotIn("globalThis.__onenotesUiToken", ui)
+
+
+class SingleLogoutTests(unittest.TestCase):
+    def test_panel_logout_also_logs_the_extension_out(self):
+        # 26 Kasım: doktor panelinden ve COMED'den çıkınca eklentide ad kalıyordu.
+        from fastapi.testclient import TestClient
+        response = TestClient(main.app).get("/doctor/logout", follow_redirects=False)
+        self.assertEqual(response.headers["location"], "/doctor/login?cikis=1")
+        bridge = (EXT / "doctor_bridge.js").read_text(encoding="utf-8")
+        self.assertIn('get("cikis") === "1"', bridge)
+        self.assertIn('type: "onenotes-logout"', bridge)

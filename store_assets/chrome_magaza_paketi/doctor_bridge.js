@@ -1,4 +1,10 @@
 (() => {
+  if (location.pathname === "/doctor/login" && new URLSearchParams(location.search).get("cikis") === "1") {
+    try {
+      chrome.runtime.sendMessage({type: "onenotes-logout", reason: "doktor paneli çıkışı"}, () => void chrome.runtime.lastError);
+    } catch (_) {
+    }
+  }
   const REQUEST_SOURCE = "onenotes-doctor-comed-open-v1";
   const RESULT_SOURCE = "onenotes-doctor-comed-open-result-v1";
 
