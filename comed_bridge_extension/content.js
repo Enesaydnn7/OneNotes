@@ -1168,8 +1168,10 @@
         tone: config.allowed !== false && userState === "unknown" ? "idle" : "bad",
       };
     } catch (error) {
-      // Sunucuya ulaşılamadı ya da oturum yok: mevcut akış hatayı zaten gösterir.
-      hostCheck = {checkedAt: Date.now(), allowed: true, message: "", tone: "bad"};
+      // Hastane/doktor kontrolü yapılamadıysa (ağ, oturum yok) eşitleme ve aktarım
+      // durur; 10 sn sonra yeniden sorulur. Kontrolsüz çalışmak yerine beklemek.
+      hostCheck = {checkedAt: Date.now() - 50000, allowed: false,
+        message: error?.message || "OneNotes'a ulaşılamadı; bağlantı gelince devam edilecek", tone: "idle"};
     }
     if (!hostCheck.allowed) bridgeStatus(hostCheck.message, hostCheck.tone);
     return hostCheck.allowed;

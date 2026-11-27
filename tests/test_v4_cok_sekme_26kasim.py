@@ -134,3 +134,17 @@ class ExtensionScenarioTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IndependentReviewTests(unittest.TestCase):
+    """27 Kasım bağımsız inceleme (IT): kontrol yapılamazsa köprü durur; eski şifre metni yok."""
+
+    def test_host_check_fails_closed(self):
+        content = js("content.js")
+        start = content.index("async function comedHostAllowed")
+        block = content[start:start + 1600]
+        self.assertNotIn("allowed: true", block)
+        self.assertIn("allowed: false", block)
+
+    def test_doctor_panel_does_not_ask_for_extension_password(self):
+        self.assertNotIn("kullanıcı adı ve şifrenizle", js("doctor_bridge.js"))

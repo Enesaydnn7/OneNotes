@@ -993,7 +993,8 @@
         tone: config.allowed !== false && userState === "unknown" ? "idle" : "bad",
       };
     } catch (error) {
-      hostCheck = {checkedAt: Date.now(), allowed: true, message: "", tone: "bad"};
+      hostCheck = {checkedAt: Date.now() - 50000, allowed: false,
+        message: error?.message || "OneNotes'a ulaşılamadı; bağlantı gelince devam edilecek", tone: "idle"};
     }
     if (!hostCheck.allowed) bridgeStatus(hostCheck.message, hostCheck.tone);
     return hostCheck.allowed;

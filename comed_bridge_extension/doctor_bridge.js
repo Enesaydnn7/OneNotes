@@ -140,8 +140,8 @@
       sub = "Sayfayı yenileyin";
       tone = "bad";
     } else if (!status.linked) {
-      title = "Eklentiye giriş yapın";
-      sub = "Eklenti simgesinden OneNotes kullanıcı adı ve şifrenizle";
+      title = "Eklenti bağlanıyor";
+      sub = "Bu panelde oturumunuz açık; eklenti birkaç saniye içinde kendiliğinden bağlanır";
       tone = "bad";
     } else if (status.comedAlive) {
       title = "OneNotes bağlı · COMED açık";
