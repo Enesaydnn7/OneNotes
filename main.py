@@ -1852,9 +1852,13 @@ LOGIN_PAGE = "/giris"
 
 @app.get("/giris", response_class=HTMLResponse)
 @app.get("/doctor/login", response_class=HTMLResponse)
-async def login_page(request: Request):
-    # Oturumu açık olan da görür: aynı tarayıcıda başka hesapla girilebilsin.
-    # Panele gitmek için kök adres ya da /panel.
+async def login_page(request: Request, cikis: str = ""):
+    # Doktor/yönetici oturumu açıksa paneline gider (eklentinin "OneNotes'a giriş yap"
+    # düğmesi /doctor/login açar). Çıkıştan dönüşte (?cikis=1) ve yalnız admin
+    # oturumu varken form görünür: admin ayrıdır, aynı tarayıcıda doktor da girebilir.
+    found = roller.oturumlar(request)
+    if found and not cikis:
+        return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
     return _doctor_login_page(request, None)
 
 

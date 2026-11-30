@@ -364,3 +364,15 @@ class ReopenedAccountTests(_RoleBase):
         self.admin.delete(f"/admin/api/yonetim/doctors/{self.doctor}", headers=H)
         db.doctor_account_create(self.doctor, "Aynı Kişi", self.pw_hid, auth.sifre_hashle("x"))
         self.assertEqual((listed()["month_analyses"], listed()["month_transfers"]), (0, 0))
+
+
+@pytest.mark.real_accounts
+class LoginPageRedirectTests(_RoleBase):
+    def test_signed_in_doctor_goes_to_panel_but_logout_shows_form(self):
+        c = self.client()
+        c.post("/giris", data={"user": self.doctor, "password": self.password})
+        self.assertEqual(c.get("/doctor/login", follow_redirects=False).headers["location"], "/doctor")
+        self.assertEqual(c.get("/doctor/login?cikis=1", follow_redirects=False).status_code, 200)
+        admin_only = self.client()
+        admin_only.cookies.set(auth.ADMIN_COOKIE, auth.token_uret(auth.ADMIN_USER, "admin"))
+        self.assertEqual(admin_only.get("/doctor/login", follow_redirects=False).status_code, 200)

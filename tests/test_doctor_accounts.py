@@ -91,9 +91,12 @@ class DoctorAccountTests(unittest.TestCase):
         self.client.post(
             "/admin/login", data={"user": "admin", "password": "admin"}
         )
-        doctor_login = self.client.get("/doctor/login", follow_redirects=False)
+        # Admin ayrı çerezde (30 Kasım): admin girişi doktor oturumunu düşürmez; doktor
+        # giriş sayfası açık oturumu paneline götürür, çıkış dönüşünde form görünür.
+        self.assertEqual(self.client.get("/doctor/login", follow_redirects=False).headers["location"], "/doctor")
+        doctor_login = self.client.get("/doctor/login?cikis=1", follow_redirects=False)
         self.assertEqual(doctor_login.status_code, 200)
-        self.assertIn("Doktor", doctor_login.text)
+        self.assertIn("Kurum e-postanız", doctor_login.text)
 
     def test_doctor_panel_mirrors_the_admin_layout(self):
         """Doktor paneli yonetici paneliyle ayni duzeni kullanir."""
