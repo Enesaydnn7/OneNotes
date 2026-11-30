@@ -571,7 +571,8 @@
     } else {
       // Yeni hastane: lisans bugün başlar, bir yıl sürer (değiştirilebilir).
       hForm.elements.license_from.value = state.today;
-      hForm.elements.license_until.value = addMonths(state.today, 12);
+      // Yeni hastane: lisans bugün başlar, bitiş boş = süresiz (uzat düğmeleriyle verilir).
+      hForm.elements.license_until.value = "";
     }
     $("#h-sso-link").value = (h && h.sso_consent_url) || "";
     syncLimitFields();

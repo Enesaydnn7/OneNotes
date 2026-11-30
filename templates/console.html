@@ -109,11 +109,11 @@
           <legend><i class="bi bi-sliders"></i> Kullanım hakları</legend>
           <div class="c-grid">
             <div class="c-limit">
-              <label>Doktor koltuğu<input name="seat_limit" type="number" min="1" value="10"></label>
+              <label>Doktor koltuğu <small>(yönetici olan doktorlar dahil; doktor olmayan yönetici koltuk kullanmaz)</small><input name="seat_limit" type="number" min="1" value="10"></label>
               <label class="c-switch"><input type="checkbox" name="seat_unlimited"><span class="c-switch-ui" aria-hidden="true"></span> Sınırsız</label>
             </div>
             <div class="c-limit">
-              <label>Aylık görüşme hakkı<input name="monthly_quota" type="number" min="1" value="500"></label>
+              <label>Aylık görüşme hakkı <small>(hastanedeki bütün doktorların toplamı)</small><input name="monthly_quota" type="number" min="1" value="500"></label>
               <label class="c-switch"><input type="checkbox" name="quota_unlimited"><span class="c-switch-ui" aria-hidden="true"></span> Sınırsız</label>
             </div>
           </div>
@@ -121,9 +121,9 @@
         <fieldset class="c-box">
           <legend><i class="bi bi-volume-up"></i> Ses kayıtları</legend>
           <label class="c-switch c-switch-row"><input type="checkbox" name="audio_store" checked><span class="c-switch-ui" aria-hidden="true"></span>
-            <span>Görüşme sesleri saklansın <small>Kapalıysa ses yalnız metne dökülür, sonra silinir; raporlar yine oluşur.</small></span></label>
+            <span>Görüşme sesleri saklansın <small>Açıksa ses kaydı saklanır ve sonradan dinlenebilir: doktor kendi görüşmesini (Doktorlar listesindeki "Ses" anahtarı doktor doktor açılıp kapatılır), yönetici aşağıdaki izin açıksa. Kapalıysa ses yalnız metne çevrilir ve hemen silinir; raporlar yine oluşur, kimse sesi dinleyemez.</small></span></label>
           <label class="c-switch c-switch-row"><input type="checkbox" name="audio_manager" checked><span class="c-switch-ui" aria-hidden="true"></span>
-            <span>Hastane yöneticisi ses kayıtlarını dinleyebilir <small>Yönetici, kendi doktorlarının dinleme iznini de açıp kapatır.</small></span></label>
+            <span>Hastane yöneticisi ses kayıtlarını dinleyebilir <small>Yönetici kendi hastanesinin görüşme seslerini dinler ve doktorlarının "Ses" anahtarını kendisi açıp kapatabilir.</small></span></label>
         </fieldset>
         <div class="c-grid">
           <label class="c-wide">COMED web adresi <small>(hastanenin verdiği COMED linki)</small><input name="comed_web_base" placeholder="https://hastane.comed.mlpcare.com/tr-tr/medical"></label>
