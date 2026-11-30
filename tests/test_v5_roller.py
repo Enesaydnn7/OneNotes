@@ -352,3 +352,15 @@ class AccessEndsEverywhereTests(_RoleBase):
         with patch.dict(main.templates.env.globals, {"ortam": "test"}):
             self.assertIn("TEST ORTAMI", self.client().get("/giris").text)
         self.assertNotIn("TEST ORTAMI", self.client().get("/giris").text)
+
+
+@pytest.mark.real_accounts
+class ReopenedAccountTests(_RoleBase):
+    def test_reopened_account_does_not_inherit_old_counts(self):
+        for kind in ("analysis", "transfer", "transfer"):
+            db.activity_add(self.doctor, kind, hospital_id=self.pw_hid)
+        listed = lambda: next(d for d in db.doctor_account_list() if d["username"] == self.doctor)  # noqa: E731
+        self.assertEqual((listed()["month_analyses"], listed()["month_transfers"]), (1, 2))
+        self.admin.delete(f"/admin/api/yonetim/doctors/{self.doctor}", headers=H)
+        db.doctor_account_create(self.doctor, "Aynı Kişi", self.pw_hid, auth.sifre_hashle("x"))
+        self.assertEqual((listed()["month_analyses"], listed()["month_transfers"]), (0, 0))

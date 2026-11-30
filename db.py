@@ -2071,9 +2071,12 @@ def doctor_account_list(hospital_id: int | None = None) -> list[dict]:
             ).fetchall()
         usage = {}
         for row in c.execute(
-            """SELECT actor, kind, COUNT(*) AS n FROM activity_log
-               WHERE at >= ? AND kind IN ('analysis', 'transfer')
-               GROUP BY actor, kind""",
+            # Yalnız hesabın açıldığı andan sonraki etkinlik: silinip aynı e-postayla
+            # yeniden açılan hesap eskisinin sayılarını devralmaz (1 Aralık).
+            """SELECT l.actor, l.kind, COUNT(*) AS n FROM activity_log l
+               JOIN doctor_accounts a ON a.username = l.actor
+               WHERE l.at >= ? AND l.at >= a.created_at AND l.kind IN ('analysis', 'transfer')
+               GROUP BY l.actor, l.kind""",
             (month,),
         ).fetchall():
             usage.setdefault(row["actor"], {})[row["kind"]] = row["n"]
@@ -2131,6 +2134,9 @@ def doctor_account_delete(username: str) -> bool:
         c.execute("UPDATE comed_transfers SET requested_by=? WHERE requested_by=?", (gone, username))
         c.execute("UPDATE comed_trace_events SET captured_by=? WHERE captured_by=?", (gone, username))
         c.execute("UPDATE transcription_jobs SET requested_by=? WHERE requested_by=?", (gone, username))
+        # Etkinlik kaydı silinmez (iz kalır) ama kişi "silindi" olur; aynı e-postayla
+        # açılan yeni hesap eskisinin geçmişini ve sayılarını devralmaz.
+        c.execute("UPDATE activity_log SET actor=? WHERE actor=?", (gone, username))
         return cur.rowcount > 0
 
 
