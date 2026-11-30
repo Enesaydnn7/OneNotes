@@ -238,3 +238,7 @@
 .perf-card.clickable:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .perf-card.picked{border-color:var(--ink);box-shadow:0 0 0 3px var(--teal-soft)}
 .c-badge.role{background:#eef2ff;color:#3346a8;margin-left:4px}
+/* Gizli anahtar satırı gerçekten gizli: .c-switch/.c-switch-row kendi display'ini
+   !important veriyor ve .hidden'ı eziyordu (1 Aralık: ses izni kapalı yöneticide
+   "Ses kayıtlarını dinleyebilsin" görünüyordu). */
+.c-switch.hidden,.c-switch-row.hidden{display:none !important}

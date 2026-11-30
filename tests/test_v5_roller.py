@@ -433,3 +433,9 @@ class AudioTierTests(_RoleBase):
         # Yalnız admin düzenler.
         self.assertEqual(self.manager_session(email).put(f"/admin/api/yonetim/managers/{email}", headers=H,
                                                          json={"audio": True}).status_code, 401)
+
+
+def test_hidden_switch_rows_are_really_hidden():
+    """.c-switch/.c-switch-row display'i !important; .hidden onları da gizlemeli."""
+    css = (Path(main.__file__).resolve().parent / "static" / "console.css").read_text(encoding="utf-8")
+    assert ".c-switch.hidden,.c-switch-row.hidden{display:none !important}" in css
