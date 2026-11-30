@@ -745,10 +745,12 @@
       el.innerHTML = mode === "microsoft" ? (el.dataset.msLabel || el.dataset.ldapLabel)
         : ldap ? el.dataset.ldapLabel : el.dataset.plainLabel;
     }
-    if (form.elements.username) form.elements.username.placeholder = mode === "microsoft" ? "ayse.yilmaz@hastane.com" : "ayse.yilmaz";
+    // Yönetici formu hep kurum e-postası ister (şifresiz); doktor formu hastanenin giriş türüne göre.
+    const userField = form.id === "m-form" ? null : form.elements.username;
+    if (userField) userField.placeholder = mode === "microsoft" ? "ayse.yilmaz@hastane.com" : "ayse.yilmaz";
     for (const el of $$("[data-ldap-only]", form)) el.classList.toggle("hidden", !ldap);
     for (const el of $$("[data-password-only]", form)) el.classList.toggle("hidden", ldap);
-    if (form.elements.username) form.elements.username.required = ldap;
+    if (userField) userField.required = ldap;
   }
   for (const id of ["#d-form", "#d-bulk"]) {
     $(id).elements.hospital_id.addEventListener("change", () => syncLoginLabels($(id)));
