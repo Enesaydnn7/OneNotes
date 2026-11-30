@@ -263,3 +263,63 @@ class HospitalDeleteAndNameTests(_RoleBase):
         self.admin.post(f"/admin/api/yonetim/hospitals/{self.ms_hid}/managers", headers=H, json={"username": only})
         self.sso_login(claims(only, oid="oid-9", name="Ali Veli"))
         self.assertEqual(db.manager_get(only)["display_name"], "Ali Veli")
+
+
+@pytest.mark.real_accounts
+class AccessEndsEverywhereTests(_RoleBase):
+    """1 Aralık: hesap/hastane kapanınca açık panel, eklenti ve mobil oturumu hemen biter."""
+
+    def sessions(self):
+        self.make_manager(self.doctor)
+        panel = self.client()
+        panel.post("/giris", data={"user": self.doctor, "password": self.password})
+        token = self.client().post("/api/v1/mobile/auth/login", json={
+            "username": self.doctor, "password": self.password, "client_type": "extension"}).json()["access_token"]
+        return panel, token
+
+    def assert_all_closed(self, panel, token, why):
+        self.assertEqual(panel.get("/doctor/api/whoami").status_code, 401, why)
+        self.assertEqual(panel.get("/hastane/api/whoami").status_code, 401, why)
+        self.assertNotEqual(panel.get("/doctor", follow_redirects=False).status_code, 200, why)
+        bearer = self.client().get("/api/v1/mobile/comed/panel", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(bearer.status_code, 401, why)
+
+    def test_hospital_deleted(self):
+        panel, token = self.sessions()
+        self.assertEqual(panel.get("/doctor/api/whoami").status_code, 200)
+        self.admin.delete(f"/admin/api/yonetim/hospitals/{self.pw_hid}", headers=H)
+        self.assert_all_closed(panel, token, "hastane silindi")
+
+    def test_hospital_access_closed(self):
+        panel, token = self.sessions()
+        hospital = db.hospital_get(self.pw_hid)
+        self.admin.put(f"/admin/api/yonetim/hospitals/{self.pw_hid}", headers=H,
+                       json={**{k: hospital[k] for k in ("name", "comed_web_base")}, "active": False})
+        self.assert_all_closed(panel, token, "hastane erişimi kapatıldı")
+
+    def test_license_expired(self):
+        panel, token = self.sessions()
+        db.hospital_save({**db.hospital_get(self.pw_hid), "license_until": "2020-01-01"}, self.pw_hid)
+        self.assert_all_closed(panel, token, "lisans bitti")
+
+    def test_doctor_disabled_and_deleted(self):
+        panel, token = self.sessions()
+        self.admin.post(f"/admin/api/yonetim/doctors/{self.doctor}/active", headers=H, json={"active": False})
+        self.assertEqual(panel.get("/doctor/api/whoami").status_code, 401)
+        self.assertEqual(self.client().get("/api/v1/mobile/comed/panel",
+                                           headers={"Authorization": f"Bearer {token}"}).status_code, 401)
+        self.admin.delete(f"/admin/api/yonetim/doctors/{self.doctor}", headers=H)
+        self.assertEqual(panel.get("/doctor/api/whoami").status_code, 401)
+
+    def test_open_panels_notice_within_seconds(self):
+        root = Path(main.__file__).resolve().parent
+        doctor_js = (root / "static" / "doctor.js").read_text(encoding="utf-8")
+        self.assertIn('location.replace("/doctor/login?cikis=1")', doctor_js)
+        self.assertIn('setInterval(() => { json("/doctor/api/whoami")', doctor_js)
+        console_js = (root / "static" / "console.js").read_text(encoding="utf-8")
+        self.assertIn('api("/hastane/api/whoami")', console_js)
+
+    def test_test_site_is_labelled(self):
+        with patch.dict(main.templates.env.globals, {"ortam": "test"}):
+            self.assertIn("TEST ORTAMI", self.client().get("/giris").text)
+        self.assertNotIn("TEST ORTAMI", self.client().get("/giris").text)

@@ -139,6 +139,7 @@ def _asset_version() -> str:
 templates.env.globals["asset_v"] = _asset_version()
 # Giriş şablonları robot doğrulama kutusunu buna göre çizer (kapalıysa None).
 templates.env.globals["captcha"] = captcha.sablon()
+templates.env.globals["ortam"] = config.ORTAM
 
 
 @app.on_event("startup")

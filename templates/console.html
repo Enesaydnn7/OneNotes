@@ -14,6 +14,7 @@
   <link href="/static/brand.css?v={{ asset_v }}" rel="stylesheet">
 </head>
 <body data-mode="{{ 'admin' if admin else 'hospital' }}" class="{{ '' if admin else 'mode-hospital' }}">
+{% include "_ortam.html" %}
   {% if admin %}
   <header class="topbar">
     <div class="topbar-inner">

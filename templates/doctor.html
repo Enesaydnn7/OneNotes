@@ -13,6 +13,7 @@
   <link href="/static/brand.css?v={{ asset_v }}" rel="stylesheet">
 </head>
 <body>
+{% include "_ortam.html" %}
 
   {% set ad = user.display_name %}{% set rol_adi = "Doktor" %}
   {% include "_topbar.html" %}

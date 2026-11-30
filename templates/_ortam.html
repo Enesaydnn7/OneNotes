@@ -1,0 +1,4 @@
+{# Test ortamında her sayfada görünen etiket (config.ORTAM). Canlıda hiçbir şey çizilmez.
+   1 Aralık: test sitesinde silinen hesapların canlıdaki açık sekmelerle karıştırılmasının ardından. #}
+{% if ortam == "test" %}<div class="ortam-etiketi" role="note" title="Burası test ortamı (comed-test.onenotes.ai). Canlı sistem: comed.onenotes.ai">TEST ORTAMI</div>
+<style>.ortam-etiketi{position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:9999;background:#ffb020;color:#1a1300;font:600 11px/1 system-ui,sans-serif;letter-spacing:.08em;padding:5px 12px;border-radius:0 0 8px 8px;box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none}</style>{% endif %}

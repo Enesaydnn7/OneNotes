@@ -12,6 +12,7 @@
   {% if captcha %}<script src="{{ captcha.script }}" async defer></script>{% endif %}
 </head>
 <body class="auth">
+{% include "_ortam.html" %}
   <div class="auth-shell">
     <section class="auth-side">
       <h1>{% block headline %}{% endblock %}</h1>

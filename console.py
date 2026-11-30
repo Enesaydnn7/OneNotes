@@ -983,6 +983,12 @@ async def hospital_overview(session: dict = Depends(hospital_manager)):
     }
 
 
+@router.get("/hastane/api/whoami")
+async def hospital_whoami(session: dict = Depends(hospital_manager)):
+    """Açık hastane paneli oturumu yoklar: hesap silinince/kapatılınca 401 ve sayfa girişe döner."""
+    return {"username": session["user"]}
+
+
 @router.get("/hastane/api/activity")
 async def hospital_activity(
     kind: str | None = None,

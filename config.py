@@ -79,6 +79,8 @@ MICROSOFT_CLIENT_ID = os.getenv("MICROSOFT_CLIENT_ID", "").strip()
 MICROSOFT_CLIENT_SECRET = os.getenv("MICROSOFT_CLIENT_SECRET", "").strip()
 # Microsoft'un geri döneceği adres bu kökten üretilir (uygulama kaydında da aynısı).
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://comed.onenotes.ai").strip().rstrip("/")
+# "test": comed-test.onenotes.ai (her sayfada "TEST ORTAMI" etiketi, bkz. templates/_ortam.html).
+ORTAM = os.getenv("ORTAM", "test" if "comed-test." in PUBLIC_BASE_URL else "canli").strip().lower()
 # Oturum çerezleri yalnız HTTPS'te gönderilir; yerel geliştirmede (http) kapalı.
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true" if PUBLIC_BASE_URL.startswith("https://") else "false"
                           ).strip().lower() in {"1", "true", "yes", "on"}

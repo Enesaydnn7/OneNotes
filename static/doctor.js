@@ -29,10 +29,18 @@ async function json(url, options = {}) {
       ...(options.headers || {}),
     },
   });
+  if (response.status === 401) {
+    // Oturum bitti (çıkış, hesap kapatıldı/silindi): sayfa açık kalmasın. ?cikis=1 eklentiyi de çıkarır.
+    location.replace("/doctor/login?cikis=1");
+    throw new Error("Oturum sona erdi");
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.detail || data.error || `HTTP ${response.status}`);
   return data;
 }
+
+// Sekme arka planda olsa da oturum 10 sn'de bir yoklanır (hafif istek).
+setInterval(() => { json("/doctor/api/whoami").catch(() => {}); }, 10000);
 
 function patientKey(p) { return String(p?.visit_id || ""); }
 

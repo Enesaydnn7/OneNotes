@@ -950,6 +950,9 @@
   setInterval(() => {
     if (document.visibilityState === "visible") refreshAll();
   }, 20000);
+  // Hastane paneli: sekme arka planda olsa da oturum 10 sn'de bir yoklanır;
+  // hesap silinince/kapatılınca api() girişe döner.
+  if (!ADMIN) setInterval(() => { api("/hastane/api/whoami").catch(() => {}); }, 10000);
 
   load();
 })();
