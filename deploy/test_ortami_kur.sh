@@ -36,7 +36,7 @@ if [ ! -f "$ENV" ]; then
     echo "PUBLIC_BASE_URL=https://$HOST"
     # Giriş bilgileri canlıyla aynı (yönetici dahil); yalnız oturum anahtarı ve
     # veritabanı şifresi ayrı.
-    for key in ADMIN_USER ADMIN_PASS PATIENT_TEST_OTP_ENABLED OPENAI_API_KEY GEMINI_API_KEY MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET \
+    for key in ADMIN_USER ADMIN_PASS ADMIN_EMAILS PATIENT_TEST_OTP_ENABLED OPENAI_API_KEY GEMINI_API_KEY MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET \
                FORWARDED_ALLOW_IPS CAPTCHA_PROVIDER CAPTCHA_SITE_KEY CAPTCHA_SECRET_KEY; do
       copy "$key"
     done

@@ -31,14 +31,16 @@ import captcha
 import config
 import db
 import ldap_auth
+import roller
 import sso
 
 router = APIRouter()
 templates = None  # main.py bağlar (Jinja2Templates aynı örnek kullanılsın)
 
 # Hastane yöneticisinin oturumu ayrı çerezde: aynı tarayıcıda bizim yönetici
-# ya da doktor oturumuyla karışmaz, birini açmak ötekini düşürmez.
-MANAGER_COOKIE = "onenotes_hastane"
+# ya da doktor oturumuyla karışmaz, birini açmak ötekini düşürmez (bkz. roller.py).
+MANAGER_COOKIE = auth.MANAGER_COOKIE
+LOGIN_PAGE = "/giris"
 
 ACTIVITY_LABELS = {
     "login": "Giriş",
@@ -51,8 +53,7 @@ ACTIVITY_LABELS = {
 
 
 def _admin_session(request: Request) -> dict | None:
-    session = auth.token_bilgisi(request.cookies.get(auth.COOKIE, ""))
-    return session if session and session.get("role") == "admin" else None
+    return roller.admin_oturumu(request)
 
 
 def console_admin(
@@ -129,7 +130,7 @@ class DoctorEditIn(BaseModel):
 
 
 class ManagerIn(BaseModel):
-    display_name: str
+    display_name: str = ""
     username: str | None = None
 
 
@@ -466,11 +467,13 @@ def _doctor_or_404(username: str) -> dict:
 # ------------------------------------------------------------------ sayfa
 @router.get("/admin/yonetim", response_class=HTMLResponse)
 async def console_page(request: Request):
-    if not _admin_session(request):
-        return RedirectResponse("/admin/login", status_code=303)
+    session = _admin_session(request)
+    if not session:
+        return RedirectResponse(LOGIN_PAGE, status_code=303)
     return templates.TemplateResponse(
         request, "console.html",
-        {"version": config.APP_VERSION, "user": auth.ADMIN_USER, "mode": "admin"},
+        {"version": config.APP_VERSION, "user": session["user"], "mode": "admin",
+         "roller": roller.sekmeler(request, "admin")},
     )
 
 
@@ -612,10 +615,12 @@ def _reset_doctor(session: dict, account: dict) -> dict:
         )
     username = account["username"]
     password = auth.sifre_uret()
-    db.doctor_account_update(
-        username, password_hash=auth.sifre_hashle(password),
-        tokens_valid_after=int(time.time()),
-    )
+    hashed = auth.sifre_hashle(password)
+    db.doctor_account_update(username, password_hash=hashed, tokens_valid_after=int(time.time()))
+    # Aynı kişi yöneticiyse (aynı kullanıcı adı) tek şifresi olur.
+    manager = db.manager_get(username)
+    if manager and manager["hospital_id"] == account.get("hospital_id"):
+        db.manager_update(username, password_hash=hashed, tokens_valid_after=int(time.time()))
     _audit(session, "doctor.reset_password", username, hospital_id=account.get("hospital_id"))
     return {"username": username, "password": password}
 
@@ -651,6 +656,50 @@ def _unbind_doctor(session: dict, account: dict) -> dict:
     _audit(session, "doctor.unbind_comed", account["username"],
            hospital_id=account.get("hospital_id"))
     return {"username": account["username"]}
+
+
+class ManagerRoleIn(BaseModel):
+    manager: bool
+
+
+def _set_manager_role(session: dict, account: dict, on: bool) -> dict:
+    """Rol: doktoru aynı hastanenin yöneticisi yap ya da yöneticiliğini kaldır.
+
+    Yönetici kaydı doktorla aynı kullanıcı adını ve aynı giriş bilgisini taşır
+    (Microsoft'ta kurum hesabı, şifreli hastanede doktorun şifresi); kişi tek
+    girişle iki panele de girer."""
+    username = account["username"]
+    hospital_id = account.get("hospital_id")
+    existing = db.manager_get(username)
+    if existing and existing["hospital_id"] != hospital_id:
+        raise HTTPException(status_code=409, detail="Bu kişi başka bir hastanede yönetici")
+    if on:
+        if existing:
+            return {"username": username, "manager": True}
+        full = db.doctor_account_get(username, with_hash=True) or {}
+        db.manager_create(username, account.get("display_name") or username, hospital_id,
+                          full.get("password_hash") or auth.SSO_PASSWORD_HASH)
+        if full.get("sso_subject"):
+            db.manager_update(username, sso_subject=full["sso_subject"])
+        _audit(session, "manager.create", username, {"display_name": account.get("display_name"),
+                                                     "rol": "doktor + yönetici"}, hospital_id=hospital_id)
+        return {"username": username, "manager": True}
+    if existing:
+        if session.get("role") == "manager" and session.get("user") == username:
+            raise HTTPException(status_code=409, detail="Kendi yöneticiliğinizi kaldıramazsınız")
+        db.manager_delete(username)
+        _audit(session, "manager.delete", username, {"rol": "yöneticilik kaldırıldı"},
+               hospital_id=hospital_id)
+    return {"username": username, "manager": False}
+
+
+@router.post("/admin/api/yonetim/doctors/{username}/manager")
+async def console_doctor_manager(username: str, body: ManagerRoleIn,
+                                 session: dict = Depends(console_admin)):
+    account = db.doctor_account_get(username)
+    if not account:
+        raise HTTPException(status_code=404, detail="Doktor bulunamadı")
+    return _set_manager_role(session, account, body.manager)
 
 
 @router.post("/admin/api/yonetim/doctors")
@@ -732,6 +781,20 @@ def _manager_or_404(username: str) -> dict:
 async def console_manager_create(hospital_id: int, body: ManagerIn,
                                  session: dict = Depends(console_admin)):
     hospital = _hospital_or_404(hospital_id)
+    if hospital.get("login_mode") == "microsoft":
+        # Rol tabanlı giriş: yönetici kurum e-postasıyla eklenir, Microsoft ile girer;
+        # şifre üretilmez. Adı ilk girişte Microsoft'tan gelir.
+        email = (body.username or "").strip().lower()
+        if not _EMAIL_RE.match(email):
+            raise HTTPException(status_code=400, detail="Bu hastane Microsoft ile girer: yöneticinin kurum e-postasını yazın.")
+        if db.manager_get(email):
+            raise HTTPException(status_code=409, detail="Bu e-posta zaten yönetici")
+        display_name = (body.display_name or "").strip() or email
+        db.manager_create(email, display_name, hospital["id"], auth.SSO_PASSWORD_HASH)
+        _audit(session, "manager.create", email, {"display_name": display_name},
+               hospital_id=hospital["id"])
+        return {"username": email, "display_name": display_name, "password": None,
+                "hospital": hospital["name"], "login": "microsoft"}
     display_name, username = _new_identity(body.display_name, body.username, "Yönetici")
     password = auth.sifre_uret()
     db.manager_create(username, display_name, hospital["id"], auth.sifre_hashle(password))
@@ -744,6 +807,8 @@ async def console_manager_create(hospital_id: int, body: ManagerIn,
 @router.post("/admin/api/yonetim/managers/{username}/reset-password")
 async def console_manager_reset(username: str, session: dict = Depends(console_admin)):
     account = _manager_or_404(username)
+    if account.get("hospital_login_mode") == "microsoft":
+        raise HTTPException(status_code=409, detail="Bu yönetici Microsoft ile girer; şifresi yok.")
     password = auth.sifre_uret()
     db.manager_update(username, password_hash=auth.sifre_hashle(password),
                       tokens_valid_after=int(time.time()))
@@ -819,16 +884,16 @@ def _public_hospital(hospital: dict) -> dict:
 
 def _hospital_login_page(request: Request, hata: str | None, status_code: int = 200):
     return templates.TemplateResponse(
-        request, "hospital_login.html", {"hata": hata, "version": config.APP_VERSION},
+        request, "giris.html", {"hata": hata, "version": config.APP_VERSION,
+                                "sso": sso.etkin(), "parola_adimi": True},
         status_code=status_code,
     )
 
 
 @router.get("/hastane/login", response_class=HTMLResponse)
 async def hospital_login_page(request: Request):
-    if _manager_session(request):
-        return RedirectResponse("/hastane", status_code=303)
-    return _hospital_login_page(request, None)
+    # Tek giriş (30 Kasım): yönetici de /giris'ten girer; eski adres oraya gider.
+    return RedirectResponse("/hastane" if _manager_session(request) else LOGIN_PAGE, status_code=303)
 
 
 @router.post("/hastane/login")
@@ -863,8 +928,9 @@ async def captcha_ok(request: Request) -> bool:
 
 @router.get("/hastane/logout")
 async def hospital_logout():
-    response = RedirectResponse("/hastane/login", status_code=303)
-    response.delete_cookie(MANAGER_COOKIE)
+    # Tek çıkış: bütün rol oturumları kapanır (doktor oturumu ve eklenti dahil).
+    response = RedirectResponse("/doctor/login?cikis=1", status_code=303)
+    roller.hepsini_sil(response)
     return response
 
 
@@ -872,11 +938,12 @@ async def hospital_logout():
 async def hospital_page(request: Request):
     session = _manager_session(request)
     if not session:
-        return RedirectResponse("/hastane/login", status_code=303)
+        return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
     return templates.TemplateResponse(
         request, "console.html",
         {"version": config.APP_VERSION, "user": session["display_name"], "mode": "hospital",
-         "hospital_name": session["account"]["hospital_name"]},
+         "hospital_name": session["account"]["hospital_name"],
+         "roller": roller.sekmeler(request, "manager")},
     )
 
 
@@ -903,6 +970,8 @@ async def hospital_overview(session: dict = Depends(hospital_manager)):
         "hospitals": [{**_public_hospital(hospital),
                        "sso_consent_url": _with_sso_link(hospital)["sso_consent_url"]}],
         "doctors": doctors,
+        "manager_users": [m["username"] for m in db.manager_list(session["hospital_id"])],
+        "me": session["user"],
         "today": date.today().isoformat(),
     }
 
@@ -943,6 +1012,12 @@ async def hospital_doctor_reset(username: str, session: dict = Depends(hospital_
 async def hospital_doctor_active(username: str, body: DoctorActiveIn,
                                  session: dict = Depends(hospital_manager)):
     return _set_doctor_active(session, _own_doctor(session, username), body.active)
+
+
+@router.post("/hastane/api/doctors/{username}/manager")
+async def hospital_doctor_manager(username: str, body: ManagerRoleIn,
+                                  session: dict = Depends(hospital_manager)):
+    return _set_manager_role(session, _own_doctor(session, username), body.manager)
 
 
 @router.delete("/hastane/api/doctors/{username}")

@@ -146,8 +146,11 @@ class SecurityHeaderTests(unittest.TestCase):
         self.assertEqual(page.headers["cache-control"], "no-store")
 
     def test_session_cookies_are_secure_on_https(self):
+        from fastapi.responses import RedirectResponse
+        import roller
         with patch.object(config, "COOKIE_SECURE", True):
-            response = main._doctor_session_response("dr-enes")
+            response = RedirectResponse("/doctor")
+            roller.cerez_yaz(response, "doctor", "dr-enes")
         self.assertIn("secure", response.headers["set-cookie"].lower())
 
     def test_patient_test_code_is_off_unless_explicitly_enabled(self):

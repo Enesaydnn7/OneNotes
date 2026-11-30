@@ -187,14 +187,17 @@ class HospitalManagerTests(unittest.TestCase):
         # Yönetici çerezi bizim panele, doktor paneline geçmez.
         self.assertEqual(client.get("/admin/api/yonetim/overview").status_code, 401)
         self.assertEqual(client.get("/admin/yonetim", follow_redirects=False).status_code, 303)
-        self.assertEqual(client.get("/doctor", follow_redirects=False).headers["location"], "/doctor/login")
+        # Rol tabanlı giriş: doktor paneline giremeyen yönetici kendi paneline gider.
+        self.assertEqual(client.get("/doctor", follow_redirects=False).headers["location"], "/hastane")
         # Yönetici kimliğiyle eklenti/mobil ya da doktor paneli girişi olmaz.
         api = client.post("/api/v1/mobile/auth/login", json={
             "username": created["username"], "password": created["password"], "client_type": "extension"})
         self.assertEqual(api.status_code, 401)
-        web = client.post("/doctor/login", data={"user": created["username"],
-                                                  "password": created["password"]}, follow_redirects=False)
-        self.assertEqual(web.status_code, 401)
+        # Tek giriş (30 Kasım): yönetici aynı formdan girer ama yalnız kendi paneline.
+        web = client.post("/giris", data={"user": created["username"],
+                                          "password": created["password"]}, follow_redirects=False)
+        self.assertEqual(web.headers["location"], "/hastane")
+        self.assertNotIn(auth.COOKIE + "=", web.headers.get("set-cookie", ""))
         # Bizim yönetici çerezi /hastane API'sine geçmez; doktor jetonu da.
         self.assertEqual(self.admin.get("/hastane/api/overview").status_code, 401)
         doctor = self.admin_doctor(hid, "Dr. Ayşe Yılmaz")

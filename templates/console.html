@@ -29,14 +29,15 @@
         </div>
       </div>
       <div class="topbar-meta">
+        {% include "_roller.html" %}
         {% if admin %}
         <a class="pill pill-link current" href="/admin/yonetim"><i class="bi bi-hospital"></i> Yönetim Merkezi</a>
         <a class="pill pill-link" href="/admin"><i class="bi bi-mic"></i> Ses kayıtları</a>
         <a class="pill pill-link" href="/admin/eklenti"><i class="bi bi-puzzle"></i> Eklenti ayarları</a>
-        <a class="pill pill-out" href="/admin/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
+        <a class="pill pill-out" href="/cikis"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
         {% else %}
         <span class="pill"><i class="bi bi-shield-lock"></i> {{ user }}</span>
-        <a class="pill pill-out" href="/hastane/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
+        <a class="pill pill-out" href="/cikis"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
         {% endif %}
       </div>
     </div>
@@ -235,12 +236,13 @@
         <h3>Hastane yöneticisi ekle</h3>
         <div class="c-grid">
           <label>Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
-          <label>Ad soyad<input name="display_name" required maxlength="120" placeholder="Bilgi İşlem — Ali Veli"></label>
-          <label>Kullanıcı adı <small>(boş bırakılırsa üretilir)</small><input name="username" maxlength="80" placeholder="goztepe.bilgiislem"></label>
+          <label>Kurum e-postası <small>(Microsoft hastanesinde zorunlu; şifreli hastanede kullanıcı adı, boşsa üretilir)</small><input name="username" maxlength="120" placeholder="ali.veli@hastane.com"></label>
+          <label>Ad soyad <small>(boşsa Microsoft'taki ad)</small><input name="display_name" maxlength="120" placeholder="Bilgi İşlem — Ali Veli"></label>
         </div>
+        <p class="c-sub">Yönetici aynı zamanda doktorsa buradan değil, Doktorlar sekmesinde "Yönetici yap" ile ekleyin: tek girişle iki paneli de görür.</p>
         <div class="c-actions">
           <button type="button" class="mini-btn" data-close="m-form">Vazgeç</button>
-          <button type="submit" class="mini-btn primary"><i class="bi bi-key"></i> Hesabı aç ve şifre üret</button>
+          <button type="submit" class="mini-btn primary"><i class="bi bi-person-plus"></i> Yöneticiyi ekle</button>
         </div>
       </form>
       <div class="c-table-wrap">

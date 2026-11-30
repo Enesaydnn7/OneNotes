@@ -536,8 +536,8 @@ class FrontendSourceTests(unittest.TestCase):
         self.assertIn("perf-card clickable", js)
 
     def test_remember_is_a_switch_and_player_is_shared(self):
-        self.assertIn('class="remember switch"', self.read("templates", "doctor_login.html"))
-        self.assertIn('class="remember switch"', self.read("templates", "hospital_login.html"))
+        # Tek giriş sayfası (30 Kasım): doktor ve hastane yöneticisi aynı formdan girer.
+        self.assertIn('class="remember switch"', self.read("templates", "giris.html"))
         self.assertIn("function createAudioPlayer(src)", self.read("static", "report_view.js"))
         for name in ("doctor.js", "admin.js", "console.js"):
             self.assertIn("createAudioPlayer(", self.read("static", name))

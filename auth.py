@@ -32,6 +32,17 @@ DIRECTORY_MAX_AGE = int(os.getenv("DIRECTORY_SESSION_DAYS", "7")) * 86400
 
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS", "admin")
+# Rol tabanlı giriş (30 Kasım): her rolün kendi çerezi var; aynı kişi aynı
+# tarayıcıda doktor, hastane yöneticisi ve admin oturumunu birlikte taşır.
+# Doktor çerezi COOKIE'dir (eklenti onu bilir); admin eskiden onu paylaşıyordu.
+ADMIN_COOKIE = "onenotes_admin"
+MANAGER_COOKIE = "onenotes_hastane"
+
+
+def admin_emails() -> set[str]:
+    """Microsoft ile Admin rolüne giren kurum e-postaları (ADMIN_EMAILS, virgülle).
+    Listede olmayan kişi Admin olamaz; acil durum girişi ADMIN_USER/ADMIN_PASS'tır."""
+    return {item.strip().lower() for item in os.getenv("ADMIN_EMAILS", "").split(",") if "@" in item}
 _DEFAULT_DOCTOR_ACCOUNTS = {
     # COMED test ortamindaki tek aktif doktor hesabi.
     # Bicim: <comed_kullanici>;<tracer_kullanici>|tracer
@@ -344,6 +355,47 @@ def giris_yontemi(user: str) -> str:
     if account and account.get("login_mode") != "microsoft":
         return "password"
     return "microsoft" if sso.kurumsal_alan_mi(domain) else "password"
+
+
+def _kurum_kimligi(claims: dict) -> tuple[str, str, str]:
+    """(kiracı, değişmez kimlik "kiracı:oid", kurum e-postası) — Microsoft'un doğruladığı."""
+    tenant_id = str(claims.get("tid") or "").lower()
+    upn = str(claims.get("preferred_username") or claims.get("upn") or claims.get("email") or "")
+    return tenant_id, f"{tenant_id}:{claims.get('oid')}", upn.strip().lower()
+
+
+def kurum_yonetici_girisi(claims: dict) -> tuple[dict | None, str | None]:
+    """Microsoft kimliği bir hastane yöneticisi hesabı mı? (hesap, hata); rol yoksa (None, None).
+
+    Yönetici hesabı kurum e-postasıyla açılır; hastanesi bu kiracıyla Microsoft
+    girişine açık olmalı. İlk girişte değişmez kimliğe bağlanır (doktorla aynı kural)."""
+    tenant_id, subject, upn = _kurum_kimligi(claims)
+    if "@" not in upn:
+        return None, None
+    account = db.manager_get(upn)
+    if not account:
+        return None, None
+    if (account.get("hospital_login_mode") != "microsoft"
+            or str(account.get("hospital_sso_tenant_id") or "").lower() != tenant_id):
+        return None, "Bu yönetici hesabı başka bir kurumda tanımlı."
+    bound = str(account.get("sso_subject") or "")
+    if bound and bound != subject:
+        return None, "Kurum hesabı bu OneNotes hesabıyla eşleşmiyor. Bize başvurun."
+    problem = hesap_engeli(account)
+    if problem:
+        return None, problem
+    if not bound:
+        db.manager_update(upn, sso_subject=subject)
+    return account, None
+
+
+def kurum_admin_mi(claims: dict) -> str | None:
+    """Microsoft kimliği Admin mi? Admin kullanıcı adı (e-posta) ya da None.
+    E-posta ADMIN_EMAILS'te olmalı ve kiracı OneNotes'ta tanımlı bir kurum olmalı."""
+    tenant_id, _, upn = _kurum_kimligi(claims)
+    if upn not in admin_emails() or not db.sso_hospitals(tenant_id):
+        return None
+    return upn
 
 
 def kurum_hesabi_girisi(claims: dict) -> tuple[dict | None, str | None]:
@@ -744,7 +796,8 @@ def token_bilgisi(token: str) -> dict | None:
         if marker not in {"web2", "web3"} or role not in {"doctor", "admin", "manager"}:
             return None
         user = _b64_decode(encoded_user)
-        if role == "admin" and not secrets.compare_digest(user, ADMIN_USER):
+        if role == "admin" and not (secrets.compare_digest(user, ADMIN_USER)
+                                    or user.lower() in admin_emails()):
             return None
         if (time.time() - int(ts)) >= (REMEMBER_MAX_AGE if remember else MAX_AGE):
             return None

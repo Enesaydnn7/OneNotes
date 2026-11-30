@@ -46,6 +46,7 @@ import db
 import auth
 import comed_api
 import console
+import roller
 import comed_integration
 import comed_view
 import sso
@@ -98,7 +99,8 @@ async def same_origin_writes(request: Request, call_next):
     origin = request.headers.get("origin")
     # Yalnız tarayıcı oturum çerezi taşıyan istekler: eklentinin (chrome-extension://)
     # ve mobilin çerezsiz istekleri bu kuraldan etkilenmez.
-    has_session_cookie = bool(request.cookies.get(auth.COOKIE) or request.cookies.get(console.MANAGER_COOKIE))
+    has_session_cookie = any(request.cookies.get(name) for name in
+                             (auth.COOKIE, auth.MANAGER_COOKIE, auth.ADMIN_COOKIE))
     if (request.method in _UNSAFE_METHODS and origin and origin != "null" and has_session_cookie
             and not request.headers.get("authorization")):
         allowed = {urlsplit(config.PUBLIC_BASE_URL).netloc.lower(), request.headers.get("host", "").lower()}
@@ -172,8 +174,8 @@ def web_session(request: Request) -> dict | None:
 
 def admin_auth(request: Request):
     """API uçları için: oturum yoksa 401."""
-    session = web_session(request)
-    if not session or session.get("role") != "admin":
+    session = roller.admin_oturumu(request)
+    if not session:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Yonetici oturumu gerekli")
     return session
 
@@ -699,15 +701,8 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    session = web_session(request)
-    if session and session.get("role") == "admin":
-        return RedirectResponse("/admin/yonetim", status_code=303)
-    if session and session.get("role") == "doctor":
-        return RedirectResponse("/doctor", status_code=303)
-    if console._manager_session(request):
-        return RedirectResponse("/hastane", status_code=303)
-    # Tanıtım onenotes.ai'de; uygulama adresinin kökü doğrudan doktor girişini açar.
-    return RedirectResponse("/doctor/login", status_code=303)
+    # Tanıtım onenotes.ai'de; uygulama adresinin kökü girişi ya da kişinin ilk panelini açar.
+    return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
 
 
 # Tanıtım sayfasındaki demo talepleri Yönetim Merkezi > Etkinlik'e düşer.
@@ -741,8 +736,8 @@ async def demo_request(
 
 @app.get("/legacy", response_class=HTMLResponse)
 async def legacy_index(request: Request):
-    if not (web_session(request) or {}).get("role") == "admin":
-        return RedirectResponse("/admin/login", status_code=303)
+    if not roller.admin_oturumu(request):
+        return RedirectResponse(LOGIN_PAGE, status_code=303)
     return templates.TemplateResponse(
         request, "index.html",
         {"provider": config.label(), "version": config.APP_VERSION},
@@ -1847,33 +1842,32 @@ async def privacy_page(request: Request):
     )
 
 
+# ---- Tek giriş (30 Kasım): doktor, hastane yöneticisi ve admin aynı kapıdan girer ----
+# Kişi e-postasını yazar; kurum hesabıysa Microsoft'a, değilse şifreye gider. Dönüşte
+# sahip olduğu her rolün oturumu açılır (bkz. roller.py). /doctor/login aynı sayfadır:
+# eklentinin köprüsü çıkışı bu adresten anlar (doctor_bridge.js), adres değişmemeli.
+LOGIN_PAGE = "/giris"
+
+
+@app.get("/giris", response_class=HTMLResponse)
 @app.get("/doctor/login", response_class=HTMLResponse)
-async def doctor_login_page(request: Request):
-    session = web_session(request)
-    if session and session.get("role") == "doctor":
-        return RedirectResponse("/doctor", status_code=303)
+async def login_page(request: Request):
+    # Oturumu açık olan da görür: aynı tarayıcıda başka hesapla girilebilsin.
+    # Panele gitmek için kök adres ya da /panel.
     return _doctor_login_page(request, None)
+
+
+@app.get("/panel")
+async def first_panel(request: Request):
+    return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
 
 
 def _doctor_login_page(request: Request, hata: str | None, status_code: int = 200, **extra):
     return templates.TemplateResponse(
-        request, "doctor_login.html",
+        request, "giris.html",
         {"hata": hata, "version": config.APP_VERSION, "sso": sso.etkin(), **extra},
         status_code=status_code,
     )
-
-
-def _doctor_session_response(username: str, target: str = "/doctor", remember: bool = False):
-    response = RedirectResponse(target, status_code=303)
-    response.set_cookie(
-        auth.COOKIE,
-        auth.token_uret(username, "doctor", remember=remember),
-        max_age=auth.REMEMBER_MAX_AGE if remember else auth.MAX_AGE,
-        httponly=True,
-        samesite="lax",
-        secure=config.COOKIE_SECURE,
-    )
-    return response
 
 
 # ---- Kurum hesabıyla giriş (Microsoft Entra ID) ----
@@ -1924,6 +1918,12 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
         if ext_app:
             return _extension_return(ext_app["redirect"], error="server_error", message=sso.hata_mesaji(None))
         return _doctor_login_page(request, sso.hata_mesaji(None), 502)
+    app_request = login_state.get("app")
+    if not (login_state.get("next") in {"/extension", "/mobile"} and app_request):
+        # Web girişi: kişinin bütün rolleri (doktor, hastane yöneticisi, admin).
+        response = _web_roles_login(request, claims, login_state.get("next") or "")
+        response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
+        return response
     account, problem = auth.kurum_hesabi_girisi(claims)
     if not account:
         if ext_app:
@@ -1932,7 +1932,6 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
             response = _doctor_login_page(request, problem, 401)
         response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
         return response
-    app_request = login_state.get("app")
     if login_state.get("next") == "/extension" and app_request:
         # Eklenti: tek kullanımlık kodu yalnız eklentinin kendi adresine ver;
         # kod, eklentinin sakladığı doğrulayıcı olmadan oturuma çevrilemez.
@@ -1947,16 +1946,47 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
         one_time = secrets.token_urlsafe(32)
         db.sso_mobile_put(MOBILE_CODE_PREFIX + one_time, app_request["challenge"], account["username"])
         response = templates.TemplateResponse(
-            request, "doctor_login.html",
+            request, "giris.html",
             {"hata": None, "bilgi": "Giriş tamamlandı. OneNotes uygulamasına dönülüyor…",
              "version": config.APP_VERSION, "sso": False, "yalniz_bilgi": True,
              "uygulamaya_don": f"onenotes://giris-tamam?code={one_time}"})
-    else:
-        _note_login(account["username"], "web-kurum")
-        response = _doctor_session_response(account["username"], login_state.get("next") or "/doctor",
-                                            remember=True)
     response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
     return response
+
+
+def _web_roles_login(request: Request, claims: dict, next_path: str) -> Response:
+    """Microsoft'tan dönen kişinin rollerini bul, her biri için oturum aç."""
+    manager, manager_problem = auth.kurum_yonetici_girisi(claims)
+    admin_user = auth.kurum_admin_mi(claims)
+    _, _, upn = auth._kurum_kimligi(claims)
+    doctor, doctor_problem = None, None
+    # Yalnız yönetici/admin olan kişiye (doktor kaydı yoksa) doktor hesabı aranmaz;
+    # "kendiliğinden katıl" açık hastanede onay bekleyen doktor kaydı da açılmaz.
+    if db.doctor_account_get(upn) or not (manager or admin_user):
+        doctor, doctor_problem = auth.kurum_hesabi_girisi(claims)
+    if not (doctor or manager or admin_user):
+        return _doctor_login_page(request, doctor_problem or manager_problem
+                                  or "OneNotes hesabınız yok. Hastane yöneticinize başvurun.", 401)
+    targets = {"doctor": "/doctor", "manager": "/hastane", "admin": ADMIN_HOME}
+    roles = [role for role, ok in (("doctor", doctor), ("manager", manager), ("admin", admin_user)) if ok]
+    target = next_path if next_path in {targets[r] for r in roles} else targets[roles[0]]
+    response = RedirectResponse(target, status_code=303)
+    if doctor:
+        _note_login(doctor["username"], "web-kurum")
+        roller.cerez_yaz(response, "doctor", doctor["username"], remember=True)
+    if manager:
+        _note_manager_login(manager)
+        roller.cerez_yaz(response, "manager", manager["username"], remember=True)
+    if admin_user:
+        db.activity_add(admin_user, "login", detail={"client": "web-kurum (admin)"})
+        roller.cerez_yaz(response, "admin", admin_user)
+    return response
+
+
+def _note_manager_login(account: dict) -> None:
+    db.manager_update(account["username"], last_login_at=datetime.now().isoformat(timespec="seconds"))
+    db.activity_add(account["username"], "login", detail={"client": "hastane paneli"},
+                    hospital_id=account["hospital_id"])
 
 
 @app.get("/api/v1/mobile/auth/method")
@@ -2032,47 +2062,66 @@ async def microsoft_admin_consent(request: Request, admin_consent: str = "", ten
                "(hesapları Yönetim Merkezi'nden açılmış olmalı)." if ok
                else "Onay tamamlanamadı: " + sso.hata_mesaji(error, error_description))
     return templates.TemplateResponse(
-        request, "doctor_login.html",
+        request, "giris.html",
         {"hata": None if ok else message, "bilgi": message if ok else None,
          "version": config.APP_VERSION, "sso": False, "yalniz_bilgi": ok},
         status_code=200 if ok else 400,
     )
 
 
+@app.post("/giris")
 @app.post("/doctor/login")
-async def doctor_login(
+async def unified_login(
     request: Request,
     user: str = Form(""),
     password: str = Form(""),
     remember: str = Form(""),
 ):
+    user = user.strip()
+    # Robot doğrulaması her adımda (e-posta ve şifre); kapalıysa geçer.
+    if not await console.captcha_ok(request):
+        return _doctor_login_page(request, captcha.MESSAGE, 400, kullanici=user,
+                                  parola_adimi=bool(password))
     # Kurum e-postası (örn. @mlpcare.com) yazıldıysa şifre sorulmaz, Microsoft açılır.
     if await asyncio.to_thread(auth.giris_yontemi, user) == "microsoft":
-        return RedirectResponse(f"/auth/microsoft/start?hint={quote(user.strip())}", status_code=303)
+        return RedirectResponse(f"/auth/microsoft/start?hint={quote(user)}&next=/panel", status_code=303)
     if not password:
         # Şifreli hesap: ikinci adımda şifre kutusu açılır.
-        return _doctor_login_page(request, None, 200, kullanici=user.strip(), parola_adimi=True)
-    if not await console.captcha_ok(request):
-        return _doctor_login_page(request, captcha.MESSAGE, 400, kullanici=user.strip(), parola_adimi=True)
-    account, problem = auth.doktor_girisi(user, password)
-    if not account:
-        return _doctor_login_page(
-            request, problem or "Doktor kullanıcı adı veya şifresi hatalı.", 401,
-            kullanici=user.strip(), parola_adimi=True)
-    username = account["username"]
-    _note_login(username, "web")
-    # "Beni hatırla" işaretliyse oturum 12 saat yerine 30 gün yaşar; doktor
-    # her gün yeniden giriş yapmak zorunda kalmaz.
+        return _doctor_login_page(request, None, 200, kullanici=user, parola_adimi=True)
+    # Şifreli giriş: bu kullanıcı adının doktor ve/veya yönetici kaydı. Yalnız var
+    # olan kayıt denenir (hatalı şifre sayacı bir kez artsın).
+    has_doctor = bool(db.doctor_account_get(user))
+    has_manager = bool(db.manager_get(user))
+    doctor = manager = None
+    problem = None
+    if has_doctor or not has_manager:
+        doctor, problem = auth.doktor_girisi(user, password)
+    if has_manager and (doctor or not has_doctor):
+        manager, manager_problem = auth.yonetici_girisi(user, password)
+        problem = problem or manager_problem
+    if not (doctor or manager):
+        return _doctor_login_page(request, problem or "Kullanıcı adı veya şifre hatalı.", 401,
+                                  kullanici=user, parola_adimi=True)
+    # "Beni hatırla" işaretliyse oturum 12 saat yerine 30 gün yaşar.
     hatirla = str(remember).strip().lower() in {"1", "true", "on", "yes"}
-    return _doctor_session_response(username, "/doctor", remember=hatirla)
+    response = RedirectResponse("/doctor" if doctor else "/hastane", status_code=303)
+    if doctor:
+        _note_login(doctor["username"], "web")
+        roller.cerez_yaz(response, "doctor", doctor["username"], remember=hatirla)
+    if manager:
+        _note_manager_login(manager)
+        roller.cerez_yaz(response, "manager", manager["username"], remember=hatirla)
+    return response
 
 
+@app.get("/cikis")
 @app.get("/doctor/logout")
-async def doctor_logout():
-    # ?cikis=1: sayfadaki eklenti köprüsü (doctor_bridge.js) eklentiyi de çıkarır;
-    # tek giriş gibi tek çıkış (26 Kasım: panelden çıkınca eklentide ad kalıyordu).
+@app.get("/admin/logout")
+async def logout_everywhere():
+    # Tek çıkış: bütün rol oturumları kapanır. ?cikis=1 ile /doctor/login'e dönülür;
+    # sayfadaki eklenti köprüsü (doctor_bridge.js) eklentiyi de çıkarır.
     response = RedirectResponse("/doctor/login?cikis=1", status_code=303)
-    response.delete_cookie(auth.COOKIE)
+    roller.hepsini_sil(response)
     return response
 
 
@@ -2080,11 +2129,11 @@ async def doctor_logout():
 async def doctor_panel(request: Request):
     session = web_session(request)
     if not session or session.get("role") != "doctor":
-        return RedirectResponse("/doctor/login", status_code=303)
+        return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
     return templates.TemplateResponse(
         request,
         "doctor.html",
-        {"user": session, "version": config.APP_VERSION},
+        {"user": session, "version": config.APP_VERSION, "roller": roller.sekmeler(request, "doctor")},
     )
 
 
@@ -2345,8 +2394,8 @@ async def doctor_pdf_report(kid: int, rec: str, request: Request):
 # ============================== ADMIN ==============================
 @app.get("/admin/login", response_class=HTMLResponse)
 async def admin_login_sayfa(request: Request):
-    session = web_session(request)
-    if session and session.get("role") == "admin":
+    # Acil durum girişi (ADMIN_USER/ADMIN_PASS). Admin normalde /giris'ten Microsoft ile girer.
+    if roller.admin_oturumu(request):
         return RedirectResponse(ADMIN_HOME, status_code=303)
     return templates.TemplateResponse(request, "login.html", {"hata": None})
 
@@ -2365,15 +2414,7 @@ async def admin_login(request: Request, user: str = Form(""), password: str = Fo
         return templates.TemplateResponse(
             request, "login.html", {"hata": hata}, status_code=401)
     resp = RedirectResponse(ADMIN_HOME, status_code=303)
-    resp.set_cookie(auth.COOKIE, auth.token_uret(user, "admin"), max_age=auth.MAX_AGE,
-                    httponly=True, samesite="lax", secure=config.COOKIE_SECURE)
-    return resp
-
-
-@app.get("/admin/logout")
-async def admin_logout():
-    resp = RedirectResponse("/admin/login", status_code=303)
-    resp.delete_cookie(auth.COOKIE)
+    roller.cerez_yaz(resp, "admin", user)
     return resp
 
 
@@ -2396,9 +2437,8 @@ def _with_doctor_and_hospital(kayitlar: list[dict]) -> list[dict]:
 
 @app.get("/admin", response_class=HTMLResponse)
 async def admin(request: Request):
-    session = web_session(request)
-    if not session or session.get("role") != "admin":
-        return RedirectResponse("/admin/login", status_code=303)
+    if not roller.admin_oturumu(request):
+        return RedirectResponse(LOGIN_PAGE, status_code=303)
     kayitlar = _with_doctor_and_hospital(db.liste())
     hospitals = sorted({(k["hospital_id"], k["hospital_name"]) for k in kayitlar if k["hospital_name"]},
                        key=lambda item: item[1])
@@ -2407,7 +2447,7 @@ async def admin(request: Request):
     return templates.TemplateResponse(
         request, "admin.html",
         {"kayitlar": kayitlar, "filter_hospitals": hospitals, "filter_doctors": doctors,
-         "stat": db.istatistik(), "user": auth.ADMIN_USER,
+         "stat": db.istatistik(), "user": auth.ADMIN_USER, "roller": roller.sekmeler(request, "admin"),
          "provider": config.label(), "version": config.APP_VERSION,
          "db_backend": "postgres" if db.DATABASE_URL else "sqlite"},
     )
@@ -2542,7 +2582,7 @@ async def admin_sil(kid: int, request: Request):
 
 @app.get("/health")
 async def public_health(request: Request):
-    if (web_session(request) or {}).get("role") == "admin":
+    if roller.admin_oturumu(request):
         return await health()
     return {"status": "ok", "version": config.APP_VERSION}
 

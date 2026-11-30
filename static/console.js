@@ -9,7 +9,8 @@
   const state = {hospitals: [], doctors: [], managers: [], today: "", creds: []};
   const ADMIN = document.body.dataset.mode !== "hospital";
   const API = ADMIN ? "/admin/api/yonetim" : "/hastane/api";
-  const LOGIN = ADMIN ? "/admin/login" : "/hastane/login";
+  // Tek giriş (30 Kasım): oturum düşünce herkes /giris'e döner.
+  const LOGIN = "/giris";
 
   function esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, (ch) => (
@@ -142,6 +143,18 @@
       </tr>`).join("") : '<tr><td colspan="7" class="c-empty">Henüz hastane yok. "Yeni hastane" ile başlayın.</td></tr>';
   }
 
+  // Rol: doktorun aynı hastanede yönetici kaydı var mı (aynı kullanıcı adı).
+  const isManager = (d) => state.managers.some((m) => m.username === d.username
+    && String(m.hospital_id) === String(d.hospital_id));
+
+  function roleButton(d) {
+    const on = isManager(d);
+    if (on && !ADMIN && d.username === state.me) return "";
+    return `<button class="mini-btn" data-act="d-role" data-user="${esc(d.username)}" title="${on
+      ? "Hastane yönetimi yetkisi kalkar; doktor olarak çalışmaya devam eder"
+      : "Aynı girişle Hastane Yönetimi sekmesi de açılır: doktor ekler, kullanımı görür"}">${on ? "Yöneticiliği kaldır" : "Yönetici yap"}</button>`;
+  }
+
   function renderDoctors() {
     const hid = $("#d-hospital").value;
     const q = $("#d-q").value.trim().toLocaleLowerCase("tr-TR");
@@ -157,6 +170,7 @@
           <button class="mini-btn primary" data-act="d-toggle" data-user="${esc(d.username)}"><i class="bi bi-check2"></i> Onayla</button>
           <button class="mini-btn danger" data-act="d-reject" data-user="${esc(d.username)}">Reddet</button>` : `
           ${ADMIN && (d.comed_user_id || d.comed_personnel_id) ? `<button class="mini-btn" data-act="d-unbind" data-user="${esc(d.username)}" title="Doktor başka bir COMED kullanıcısıyla çalışacaksa: eşleşme silinir, COMED'e bir sonraki girişinde yeniden öğrenilir">COMED eşleşmesini sıfırla</button>` : ""}
+          ${roleButton(d)}
           <button class="mini-btn" data-act="d-toggle" data-user="${esc(d.username)}" title="${d.active ? "Hesap durur, giriş yapamaz; kayıtları kalır. Sonra yeniden aktifleştirilebilir." : "Hesap yeniden giriş yapabilir"}">${d.active ? "Pasifleştir" : "Aktifleştir"}</button>
           <button class="mini-btn danger icon-only" data-act="d-delete" data-user="${esc(d.username)}" title="Hesabı kalıcı sil" aria-label="Sil"><i class="bi bi-trash"></i></button>`;
       // Ses izni: biz her zaman; hastane yöneticisi ancak bizden izni varsa değiştirir.
@@ -169,7 +183,7 @@
         : d.name_source === "comed" ? '<div class="c-sub" title="Ad COMED\'den alındı"><i class="bi bi-check2"></i> COMED\'deki ad</div>' : "";
       return `
       <tr class="${d.active ? "" : "off"}">
-        <td><div class="c-name">${esc(d.display_name)}</div>${namePending}</td>
+        <td><div class="c-name">${esc(d.display_name)}${isManager(d) ? ' <span class="c-badge role" title="Bu kişi aynı zamanda hastane yöneticisi">Yönetici</span>' : ""}</div>${namePending}</td>
         <td><span class="c-mono">${esc(d.username)}</span>${ldap ? '<div class="c-sub">kurumsal giriş</div>' : ""}</td>
         <td class="col-hospital">${esc(d.hospital_name || "—")}</td>
         <td>${fmtDate(d.last_login_at)}${d.last_login_client ? `<div class="c-sub">${esc(d.last_login_client)}</div>` : ""}</td>
@@ -203,7 +217,10 @@
       const data = await api(`${API}/overview`);
       state.hospitals = data.hospitals;
       state.doctors = data.doctors;
-      state.managers = data.managers || [];
+      // Hastane paneline yalnız kendi hastanesinin yönetici kullanıcı adları gelir.
+      state.managers = data.managers || (data.manager_users || []).map((username) => ({
+        username, hospital_id: data.hospitals[0]?.id}));
+      state.me = data.me || "";
       state.ssoReady = data.sso_ready;
       state.today = data.today;
       renderSummary(data.summary);
@@ -815,6 +832,13 @@
         await api(`${path}/active`, {method: "POST", body: {active: false}});
         toast("İstek reddedildi");
       }
+      if (button.dataset.act === "d-role") {
+        const on = isManager(d);
+        if (!confirm(on ? `${d.display_name} hastane yöneticiliğinden çıkarılsın mı? Doktor olarak çalışmaya devam eder.`
+          : `${d.display_name} aynı zamanda hastane yöneticisi olsun mu? Aynı girişle "Hastane Yönetimi" sekmesini de görür.`)) return;
+        await api(`${path}/manager`, {method: "POST", body: {manager: !on}});
+        toast(on ? "Yöneticilik kaldırıldı" : "Yönetici yapıldı");
+      }
       if (button.dataset.act === "d-unbind") {
         if (!confirm("Doktorun COMED eşleşmesi sıfırlansın mı? Doktor başka bir COMED kullanıcısıyla çalışacaksa gerekir; COMED'e bir sonraki girişinde yeniden öğrenilir.")) return;
         await api(`${path}/unbind-comed`, {method: "POST", body: {}});
@@ -839,7 +863,7 @@
         <td>${fmtDate(m.last_login_at)}</td>
         <td>${m.active ? '<span class="c-badge ok">Aktif</span>' : '<span class="c-badge off" title="Giriş yapamaz">Pasif</span>'}</td>
         <td><div class="c-row-act">
-          <button class="mini-btn" data-act="m-reset" data-user="${esc(m.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>
+          ${m.hospital_login_mode === "microsoft" ? "" : `<button class="mini-btn" data-act="m-reset" data-user="${esc(m.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>`}
           <button class="mini-btn" data-act="m-toggle" data-user="${esc(m.username)}">${m.active ? "Pasifleştir" : "Aktifleştir"}</button>
           <button class="mini-btn danger icon-only" data-act="m-delete" data-user="${esc(m.username)}" title="Hesabı kalıcı sil" aria-label="Sil"><i class="bi bi-trash"></i></button>
         </div></td>

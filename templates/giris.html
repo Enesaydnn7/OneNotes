@@ -1,8 +1,9 @@
 {% extends "auth_base.html" %}
-{% block title %}OneNotes Doktor Girişi{% endblock %}
+{% block title %}OneNotes Girişi{% endblock %}
 {% block headline %}<span>Ekrana değil,</span> <span class="dim">hastanıza bakın.</span>{% endblock %}
 {% block card %}
     <p class="prompt">{% if parola_adimi %}Şifrenizi girerek devam edin.{% else %}Kurum e-postanızla giriş yapın.{% endif %}</p>
+    {% if not parola_adimi and not yalniz_bilgi %}<p class="auth-hint">Doktorlar, hastane yöneticileri ve OneNotes ekibi buradan girer.</p>{% endif %}
     {% if hata %}<div class="auth-alert" role="alert">{{ hata }}</div>{% endif %}
     {% if bilgi %}<div class="auth-alert ok" role="status">{{ bilgi }}</div>{% endif %}
     {% if uygulamaya_don %}
@@ -15,7 +16,9 @@
     {% if not yalniz_bilgi %}
     <!-- Önce yalnız e-posta: kurum e-postasıysa sunucu Microsoft'a yönlendirir.
          Şifre kutusu yalnız şifreli hesaplarda ikinci adımda çıkar. -->
-    <form class="auth-form" method="post" action="/doctor/login">
+    <!-- Tek giriş: doktor, hastane yöneticisi ve admin. Kişinin rolleri girişten sonra
+         panelde sekme olarak görünür (bkz. roller.py). -->
+    <form class="auth-form" method="post" action="/giris">
       <label class="auth-field">Kurum e-postanız
         <input name="user" type="text" inputmode="email" autocomplete="username"
           placeholder="ad.soyad@hastane.com" value="{{ kullanici or '' }}" required {{ '' if parola_adimi else 'autofocus' }}>
@@ -35,6 +38,7 @@
       {% if captcha %}<div class="captcha-box {{ captcha.widget_class }}" data-sitekey="{{ captcha.site_key }}"></div>{% endif %}
       <button class="auth-btn" type="submit">Giriş yap</button>
       {% else %}
+      {% if captcha %}<div class="captcha-box {{ captcha.widget_class }}" data-sitekey="{{ captcha.site_key }}"></div>{% endif %}
       <button class="auth-btn" type="submit">Devam et</button>
       <p class="auth-hint">Kurum e-postanızla girin; hastanenizin giriş sayfasına yönlendirilirsiniz.</p>
       {% endif %}
@@ -42,6 +46,5 @@
     {% endif %}
 {% endblock %}
 {% block links %}
-      <a href="/hastane/login">Hastane yöneticisi girişi</a>
       <a href="https://onenotes.ai/?lang=tr">onenotes.ai</a>
 {% endblock %}

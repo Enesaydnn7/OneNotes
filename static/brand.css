@@ -178,3 +178,9 @@ input,button,select,textarea{font-family:inherit}
 /* Kayıt satırının tamamı tıklanır (doktor ve yönetici panelleri) */
 #rec-list .rec-row{cursor:pointer}
 #rec-list .rec-row:active{filter:brightness(.98)}
+/* Rol sekmeleri (roller.py): birden fazla rolü olan kişi panelden panele geçer. */
+.role-tabs{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--slate-soft);margin-right:6px}
+.role-tab{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:13px;color:var(--ink-2);text-decoration:none;white-space:nowrap}
+.role-tab:hover{background:#e6e6e2;color:var(--ink)}
+.role-tab.current{background:var(--ink);color:#fff;font-weight:500}
+@media (max-width:720px){.role-tabs{order:-1;width:100%;overflow-x:auto}}

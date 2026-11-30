@@ -189,7 +189,9 @@ def baslat(next_path: str = "/doctor", login_hint: str = "",
         app = {"redirect": app["redirect"], "challenge": app["challenge"]}
     else:
         app = None
-        next_path = next_path if re.match(r"^/doctor(/[\w/-]*)?$", next_path or "") else "/doctor"
+        # Web girişi yalnız kendi panellerimize döner (açık yönlendirme yok).
+        next_path = (next_path if re.match(r"^/(doctor|hastane|panel|admin/yonetim)(/[\w/-]*)?$", next_path or "")
+                     else "/panel")
     body = _b64url(json.dumps({"s": state, "n": nonce, "v": verifier, "next": next_path,
                                "app": app, "t": int(time.time())}).encode())
     cookie = f"{body}.{_sign(body)}"

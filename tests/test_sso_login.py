@@ -365,10 +365,14 @@ class SsoLoginTests(unittest.TestCase):
         self.assertEqual([i["username"] for i in bulk.json()["items"]],
                          ["ayse.yilmaz@mlpcare.com", "mehmet.kaya@mlpcare.com"])
         # Hastane yöneticisi (bilgi işlem) onay bağlantısını kendi panelinde görür.
+        # Microsoft hastanesinde yönetici kurum e-postasıyla eklenir, şifresi yoktur.
+        self.assertEqual(self.admin.post(f"/admin/api/yonetim/hospitals/{hid}/managers", headers=H,
+                                         json={"display_name": "Bilgi İşlem"}).status_code, 400)
         manager = self.admin.post(f"/admin/api/yonetim/hospitals/{hid}/managers", headers=H,
-                                  json={"display_name": "Bilgi İşlem"}).json()
+                                  json={"username": "bilgi.islem@mlpcare.com"}).json()
+        self.assertIsNone(manager["password"])
         mc = self.client()
-        mc.post("/hastane/login", data={"user": manager["username"], "password": manager["password"]})
+        mc.cookies.set(auth.MANAGER_COOKIE, auth.token_uret(manager["username"], "manager"))
         own = mc.get("/hastane/api/overview").json()["hospitals"][0]
         self.assertEqual(own["sso_consent_url"], link)
         self.assertNotIn("sso_tenant_id", own)
@@ -442,7 +446,7 @@ class SsoLoginTests(unittest.TestCase):
         response = self.client().post("/doctor/login", data={"user": "enes.aydin1@mlpcare.com", "password": ""},
                                       follow_redirects=False)
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(response.headers["location"], "/auth/microsoft/start?hint=enes.aydin1%40mlpcare.com")
+        self.assertEqual(response.headers["location"], "/auth/microsoft/start?hint=enes.aydin1%40mlpcare.com&next=/panel")
         # Şifreli hesap: ikinci adımda şifre kutusu açılır, kullanıcı adı korunur.
         step = self.client().post("/doctor/login", data={"user": "kaya", "password": ""})
         self.assertEqual(step.status_code, 200)

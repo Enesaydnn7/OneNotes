@@ -1668,6 +1668,9 @@ def _init_tenancy(c):
     # yazılır; aynı adı sonradan başka biri alırsa hesaba giremez.
     _add_columns(c, "doctor_accounts", {"pending": "INTEGER NOT NULL DEFAULT 0",
                                         "sso_subject": "TEXT NOT NULL DEFAULT ''"})
+    # Rol tabanlı giriş (30 Kasım): hastane yöneticisi de Microsoft ile girer;
+    # hesap doktorunki gibi ilk girişte değişmez kimliğe bağlanır.
+    _add_columns(c, "hospital_managers", {"sso_subject": "TEXT NOT NULL DEFAULT ''"})
     # Doktorun COMED iş listesinde seçili tarih aralığı (YYYY-MM-DD). Doktor
     # paneli görüşme süzgecini aynı aralıkla açar; eklenti her eşitlemede yazar.
     _add_columns(c, "doctor_accounts", {"worklist_from": "TEXT NOT NULL DEFAULT ''",
@@ -2196,7 +2199,8 @@ def doctor_username_taken(username: str) -> bool:
 
 _MANAGER_SELECT = """
     SELECT m.id, m.username, m.display_name, m.hospital_id, m.password_hash, m.active,
-           m.tokens_valid_after, m.created_at, m.last_login_at,
+           m.tokens_valid_after, m.created_at, m.last_login_at, m.sso_subject,
+           h.login_mode AS hospital_login_mode, h.sso_tenant_id AS hospital_sso_tenant_id,
            h.name AS hospital_name, h.active AS hospital_active, h.license_from, h.license_until,
            h.monthly_quota, h.seat_limit, h.quota_unlimited, h.seat_unlimited, h.audio_manager
     FROM hospital_managers m JOIN hospitals h ON h.id = m.hospital_id
@@ -2233,7 +2237,8 @@ def manager_create(username: str, display_name: str, hospital_id: int, password_
 
 
 def manager_update(username: str, **values) -> bool:
-    allowed = {"display_name", "password_hash", "active", "tokens_valid_after", "last_login_at"}
+    allowed = {"display_name", "password_hash", "active", "tokens_valid_after", "last_login_at",
+               "sso_subject"}
     fields = {key: value for key, value in values.items() if key in allowed}
     if "active" in fields:
         fields["active"] = 1 if fields["active"] else 0

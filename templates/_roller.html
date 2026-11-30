@@ -1,0 +1,6 @@
+{# Rol sekmeleri (roller.py): kişinin birden fazla rolü varsa panelin üstünde görünür. #}
+{% if roller %}
+<nav class="role-tabs" aria-label="Rol">
+  {% for r in roller %}<a class="role-tab{{ ' current' if r.aktif }}" href="{{ r.adres }}"{% if r.aktif %} aria-current="page"{% endif %}><i class="bi {{ r.simge }}"></i> {{ r.ad }}</a>{% endfor %}
+</nav>
+{% endif %}

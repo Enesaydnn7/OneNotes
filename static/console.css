@@ -237,3 +237,4 @@
 .perf-card.clickable:hover{border-color:#cfcfc9;box-shadow:0 8px 22px rgba(13,13,13,.07);transform:translateY(-1px)}
 .perf-card.clickable:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .perf-card.picked{border-color:var(--ink);box-shadow:0 0 0 3px var(--teal-soft)}
+.c-badge.role{background:#eef2ff;color:#3346a8;margin-left:4px}

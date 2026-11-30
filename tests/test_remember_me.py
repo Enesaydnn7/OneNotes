@@ -97,7 +97,7 @@ class RememberLoginFlowTests(unittest.TestCase):
         self.assertIn("samesite=lax", cookie)
 
     def test_login_page_offers_the_checkbox(self):
-        html = (ROOT / "templates" / "doctor_login.html").read_text(encoding="utf-8")
+        html = (ROOT / "templates" / "giris.html").read_text(encoding="utf-8")
         self.assertIn('name="remember"', html)
         self.assertIn('type="checkbox"', html)
         self.assertIn("Beni hatırla", html)

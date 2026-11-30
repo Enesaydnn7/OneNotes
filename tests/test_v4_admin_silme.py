@@ -66,7 +66,8 @@ def test_admin_menu_has_no_name_badge_and_a_fixed_order():
         html = (ROOT / "templates" / name).read_text(encoding="utf-8")
         # Yönetici kısmı: üst menü (console.html'de {% else %} sonrası hastane yöneticisinin).
         header = html.split('class="topbar-meta"', 1)[1].split("</header>", 1)[0].split("{% else %}")[0]
-        menu = re.findall(r'href="(/admin(?:/yonetim|/eklenti|/logout)?)"', header)
-        assert menu == ["/admin/yonetim", "/admin", "/admin/eklenti", "/admin/logout"], (name, menu)
+        menu = re.findall(r'href="(/admin(?:/yonetim|/eklenti)?|/cikis)"', header)
+        # Tek çıkış (30 Kasım): bütün rol oturumları /cikis ile kapanır.
+        assert menu == ["/admin/yonetim", "/admin", "/admin/eklenti", "/cikis"], (name, menu)
         assert "{{ user }}" not in header, name
         assert '<span class="pill"><i class="bi bi-shield-lock"></i> {{ user }}</span>\n        {% if admin %}' not in html

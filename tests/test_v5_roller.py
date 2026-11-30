@@ -1,0 +1,219 @@
+"""Rol tabanlı tek giriş (30 Kasım 2026).
+
+Bir kişinin tek girişi var; rolleri (Doktor, Hastane Yöneticisi, Admin) kayıttır.
+Doktor aynı zamanda hastane yöneticisi olabilir: tek girişle iki panele de girer,
+panelin üstünde rol sekmeleri görünür. Eski giriş adresleri tek girişe gider.
+"""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+import auth
+import captcha
+import db
+import main
+import sso
+
+H = {"X-OneNotes-Console": "1"}
+TENANT = "89f96904-e340-4784-8463-e6254692d040"
+
+
+def claims(email, oid="oid-1", tenant=TENANT, name="Dr. Deneme"):
+    return {"tid": tenant, "oid": oid, "preferred_username": email, "name": name}
+
+
+@pytest.mark.real_accounts
+class RoleLoginTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_patch = patch.object(db, "DB_PATH", str(Path(self.tmp.name) / "roller.db"))
+        self.db_patch.start()
+        db.init()
+        auth._LOGIN_FAILURES.clear()
+        self.admin = TestClient(main.app)
+        self.admin.cookies.set(auth.ADMIN_COOKIE, auth.token_uret(auth.ADMIN_USER, "admin"))
+        self.clients = [self.admin]
+        # Şifreli hastane (kurum girişi yok)
+        self.pw_hid = self.admin.post("/admin/api/yonetim/hospitals", headers=H, json={
+            "name": "Şifreli Hastane"}).json()["id"]
+        created = self.admin.post("/admin/api/yonetim/doctors", headers=H, json={
+            "hospital_id": self.pw_hid, "display_name": "Doktor Başhekim"}).json()
+        self.doctor, self.password = created["username"], created["password"]
+        # Microsoft hastanesi
+        self.ms_hid = db.hospital_save({"name": "Kurum Hastanesi", "login_mode": "microsoft",
+                                        "sso_tenant_id": TENANT, "sso_domain": "mlpcare.com",
+                                        "active": True, "seat_unlimited": True, "quota_unlimited": True})
+
+    def tearDown(self):
+        for client in self.clients:
+            client.close()
+        self.db_patch.stop()
+        self.tmp.cleanup()
+
+    def client(self):
+        c = TestClient(main.app)
+        self.clients.append(c)
+        return c
+
+    def make_manager(self, username, on=True, client=None):
+        return (client or self.admin).post(f"/admin/api/yonetim/doctors/{username}/manager", headers=H,
+                                           json={"manager": on})
+
+    def sso_login(self, claim, next_path="/panel"):
+        c = self.client()
+        with patch.object(sso, "tamamla", return_value=(claim, {"next": next_path, "app": None})):
+            response = c.get(sso.CALLBACK_PATH + "?code=x&state=y", follow_redirects=False)
+        return c, response
+
+    # ---------------------------------------------------------------- şifreli giriş
+    def test_doctor_who_is_also_manager_gets_both_panels_with_one_login(self):
+        self.assertEqual(self.make_manager(self.doctor).status_code, 200)
+        c = self.client()
+        r = c.post("/giris", data={"user": self.doctor, "password": self.password}, follow_redirects=False)
+        self.assertEqual(r.headers["location"], "/doctor")
+        self.assertEqual(c.get("/doctor").status_code, 200)
+        self.assertEqual(c.get("/hastane").status_code, 200)
+        page = c.get("/doctor").text
+        self.assertIn('class="role-tabs"', page)
+        self.assertIn('href="/hastane"', page)
+        self.assertIn("Hastane Yönetimi", c.get("/hastane").text)
+
+    def test_single_role_doctor_sees_no_role_tabs(self):
+        c = self.client()
+        c.post("/giris", data={"user": self.doctor, "password": self.password})
+        self.assertNotIn('class="role-tabs"', c.get("/doctor").text)
+        self.assertEqual(c.get("/hastane", follow_redirects=False).headers["location"], "/doctor")
+
+    def test_removing_the_role_closes_the_manager_panel(self):
+        self.make_manager(self.doctor)
+        c = self.client()
+        c.post("/giris", data={"user": self.doctor, "password": self.password})
+        self.assertEqual(c.get("/hastane").status_code, 200)
+        self.assertEqual(self.make_manager(self.doctor, on=False).json()["manager"], False)
+        self.assertEqual(c.get("/hastane/api/overview").status_code, 401)
+        self.assertEqual(c.get("/doctor").status_code, 200)
+
+    def test_manager_cannot_grant_roles_outside_own_hospital_or_drop_own(self):
+        self.make_manager(self.doctor)
+        c = self.client()
+        c.post("/giris", data={"user": self.doctor, "password": self.password})
+        other = self.admin.post("/admin/api/yonetim/doctors", headers=H, json={
+            "hospital_id": self.ms_hid, "email": "baska@mlpcare.com"}).json()["username"]
+        self.assertEqual(c.post(f"/hastane/api/doctors/{other}/manager", headers=H,
+                                json={"manager": True}).status_code, 404)
+        self.assertEqual(c.post(f"/hastane/api/doctors/{self.doctor}/manager", headers=H,
+                                json={"manager": False}).status_code, 409)
+        # Hastane paneline yönetici listesi gitmez; yalnız kendi yöneticilerinin adları.
+        overview = c.get("/hastane/api/overview").json()
+        self.assertNotIn("managers", overview)
+        self.assertEqual(overview["manager_users"], [self.doctor])
+
+    def test_password_reset_keeps_one_password_for_both_roles(self):
+        self.make_manager(self.doctor)
+        new = self.admin.post(f"/admin/api/yonetim/doctors/{self.doctor}/reset-password",
+                              headers=H, json={}).json()["password"]
+        c = self.client()
+        c.post("/giris", data={"user": self.doctor, "password": new})
+        self.assertEqual(c.get("/hastane").status_code, 200)
+
+    # ---------------------------------------------------------------- Microsoft
+    def test_microsoft_doctor_and_manager_roles_open_together(self):
+        email = "basekim@mlpcare.com"
+        self.admin.post("/admin/api/yonetim/doctors", headers=H, json={"hospital_id": self.ms_hid, "email": email})
+        self.make_manager(email)
+        c, r = self.sso_login(claims(email))
+        self.assertEqual(r.headers["location"], "/doctor")
+        cookies = r.headers.get_list("set-cookie")
+        self.assertTrue(any(x.startswith(auth.COOKIE + "=") for x in cookies))
+        self.assertTrue(any(x.startswith(auth.MANAGER_COOKIE + "=") for x in cookies))
+        self.assertEqual(c.get("/hastane").status_code, 200)
+        self.assertEqual(db.manager_get(email)["sso_subject"], f"{TENANT}:oid-1")
+
+    def test_manager_only_person_gets_no_doctor_account(self):
+        email = "bilgi.islem@mlpcare.com"
+        self.assertEqual(self.admin.post(f"/admin/api/yonetim/hospitals/{self.ms_hid}/managers", headers=H,
+                                         json={"username": email}).status_code, 200)
+        c, r = self.sso_login(claims(email, oid="oid-2"))
+        self.assertEqual(r.headers["location"], "/hastane")
+        self.assertIsNone(db.doctor_account_get(email))
+        self.assertEqual(c.get("/doctor", follow_redirects=False).headers["location"], "/hastane")
+
+    def test_manager_identity_is_pinned_after_first_login(self):
+        email = "bilgi.islem@mlpcare.com"
+        self.admin.post(f"/admin/api/yonetim/hospitals/{self.ms_hid}/managers", headers=H, json={"username": email})
+        self.sso_login(claims(email, oid="oid-2"))
+        _, r = self.sso_login(claims(email, oid="baska-kisi"))
+        self.assertEqual(r.status_code, 401)
+
+    def test_manager_of_another_tenant_is_refused(self):
+        email = "bilgi.islem@mlpcare.com"
+        self.admin.post(f"/admin/api/yonetim/hospitals/{self.ms_hid}/managers", headers=H, json={"username": email})
+        _, r = self.sso_login(claims(email, tenant="11111111-2222-3333-4444-555555555555"))
+        self.assertEqual(r.status_code, 401)
+
+    def test_admin_role_comes_only_from_the_admin_list(self):
+        email = "enes.aydin1@mlpcare.com"
+        _, r = self.sso_login(claims(email))
+        self.assertEqual(r.status_code, 401)  # rolü yok
+        with patch.dict("os.environ", {"ADMIN_EMAILS": email}):
+            c, r = self.sso_login(claims(email))
+            self.assertEqual(r.headers["location"], "/admin/yonetim")
+            self.assertEqual(c.get("/admin/api/yonetim/overview").status_code, 200)
+        # Listeden çıkan kişinin admin oturumu hemen geçersiz.
+        self.assertEqual(c.get("/admin/api/yonetim/overview").status_code, 401)
+
+    def test_manager_password_cannot_be_used_on_microsoft_hospital(self):
+        email = "bilgi.islem@mlpcare.com"
+        created = self.admin.post(f"/admin/api/yonetim/hospitals/{self.ms_hid}/managers", headers=H,
+                                  json={"username": email}).json()
+        self.assertIsNone(created["password"])
+        self.assertEqual(self.admin.post(f"/admin/api/yonetim/managers/{email}/reset-password",
+                                         headers=H, json={}).status_code, 409)
+        r = self.client().post("/giris", data={"user": email, "password": auth.SSO_PASSWORD_HASH},
+                               follow_redirects=False)
+        self.assertEqual(r.status_code, 401)
+
+    # ---------------------------------------------------------------- tek kapı
+    def test_old_login_addresses_lead_to_the_single_login(self):
+        c = self.client()
+        self.assertEqual(c.get("/hastane/login", follow_redirects=False).headers["location"], "/giris")
+        self.assertEqual(c.get("/", follow_redirects=False).headers["location"], "/giris")
+        page = c.get("/doctor/login")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('action="/giris"', page.text)
+        self.assertNotIn("Hastane yöneticisi girişi", page.text)
+
+    def test_logout_closes_every_role_and_tells_the_extension(self):
+        self.make_manager(self.doctor)
+        c = self.client()
+        c.post("/giris", data={"user": self.doctor, "password": self.password})
+        r = c.get("/cikis", follow_redirects=False)
+        self.assertEqual(r.headers["location"], "/doctor/login?cikis=1")
+        cleared = " ".join(r.headers.get_list("set-cookie"))
+        for name in (auth.COOKIE, auth.MANAGER_COOKIE, auth.ADMIN_COOKIE):
+            self.assertIn(f'{name}=""', cleared)
+        for path in ("/hastane/logout", "/doctor/logout", "/admin/logout"):
+            self.assertEqual(c.get(path, follow_redirects=False).headers["location"], "/doctor/login?cikis=1")
+
+    def test_robot_check_is_on_every_step_of_the_single_login(self):
+        with patch.object(captcha, "etkin", return_value=True), \
+                patch.object(captcha, "dogrula", return_value=False):
+            r = self.client().post("/giris", data={"user": "biri@mlpcare.com"})
+            self.assertEqual(r.status_code, 400)
+            r = self.client().post("/giris", data={"user": self.doctor, "password": self.password})
+            self.assertEqual(r.status_code, 400)
+
+    def test_foreign_origin_cannot_post_with_role_cookies(self):
+        c = self.client()
+        c.cookies.set(auth.ADMIN_COOKIE, auth.token_uret(auth.ADMIN_USER, "admin"))
+        r = c.post("/admin/api/yonetim/hospitals", headers={**H, "Origin": "https://evil.example"},
+                   json={"name": "x"})
+        self.assertEqual(r.status_code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()
