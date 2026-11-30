@@ -177,8 +177,9 @@
           <button class="mini-btn" data-act="d-toggle" data-user="${esc(d.username)}" title="${d.active ? "Hesap durur, giriş yapamaz; kayıtları kalır. Sonra yeniden aktifleştirilebilir." : "Hesap yeniden giriş yapabilir"}">${d.active ? "Pasifleştir" : "Aktifleştir"}</button>
           <button class="mini-btn danger icon-only" data-act="d-delete" data-user="${esc(d.username)}" title="Hesabı kalıcı sil" aria-label="Sil"><i class="bi bi-trash"></i></button>`;
       // Ses izni: biz her zaman; hastane yöneticisi ancak bizden izni varsa değiştirir.
-      const canToggleAudio = ADMIN || state.hospitals[0]?.audio_manager;
-      const audio = `<label class="c-switch c-switch-sm" title="${d.audio_access ? "Doktor kendi görüşmelerinin sesini dinleyebilir" : "Doktor ses kayıtlarını dinleyemez"}">
+      const canToggleAudio = ADMIN || state.canHear;
+      // Ses izni olmayan yönetici doktorların ses anahtarını hiç görmez.
+      const audio = !canToggleAudio ? '<span class="c-sub">—</span>' : `<label class="c-switch c-switch-sm" title="${d.audio_access ? "Doktor kendi görüşmelerinin sesini dinleyebilir" : "Doktor ses kayıtlarını dinleyemez"}">
           <input type="checkbox" data-act="d-audio" data-user="${esc(d.username)}" ${d.audio_access ? "checked" : ""} ${canToggleAudio ? "" : "disabled"}>
           <span class="c-switch-ui" aria-hidden="true"></span></label>`;
       const namePending = d.name_source === "email"
@@ -224,6 +225,8 @@
       state.managers = data.managers || (data.manager_users || []).map((username) => ({
         username, hospital_id: data.hospitals[0]?.id}));
       state.me = data.me || "";
+      // Hastane paneli: bu yönetici sesleri dinleyebilir mi (üç kademe, sunucu karar verir).
+      state.canHear = ADMIN || data.can_hear === true;
       state.ssoReady = data.sso_ready;
       state.today = data.today;
       renderSummary(data.summary);
@@ -741,6 +744,10 @@
   /* Kurumsal girişli hastanede şifre üretilmez; kullanıcı adı dizindeki addır. */
   function syncLoginLabels(form) {
     const hospital = state.hospitals.find((h) => String(h.id) === String(form.elements.hospital_id?.value));
+    // Ses izni kademeleri: hastane saklamıyorsa/yöneticiye izin yoksa düğme hiç görünmez.
+    const keeps = hospital ? hospital.audio_store !== false : true;
+    for (const el of $$("[data-manager-audio]", form)) el.classList.toggle("hidden", !(keeps && hospital?.audio_manager !== false));
+    for (const el of $$("[data-doctor-audio]", form)) el.classList.toggle("hidden", !(keeps && (ADMIN || state.canHear)));
     const mode = hospital?.login_mode || "password";
     const ldap = mode === "ldap" || mode === "microsoft";
     for (const el of $$("[data-ldap-label]", form)) {
@@ -755,7 +762,7 @@
     for (const el of $$("[data-password-only]", form)) el.classList.toggle("hidden", ldap);
     if (userField) userField.required = ldap;
   }
-  for (const id of ["#d-form", "#d-bulk"]) {
+  for (const id of ["#d-form", "#d-bulk", "#m-form"].filter((sel) => $(sel))) {
     $(id).elements.hospital_id.addEventListener("change", () => syncLoginLabels($(id)));
   }
 
@@ -776,8 +783,10 @@
     const f = event.target.elements;
     try {
       // Yalnız e-posta: ad soyad doktor COMED'e ilk girdiğinde COMED'den gelir.
+      const audioRow = event.target.querySelector("[data-doctor-audio]");
       const created = await api(`${API}/doctors`, {method: "POST", body: {
         hospital_id: Number(f.hospital_id.value), email: f.email.value.trim(),
+        ...(audioRow && !audioRow.classList.contains("hidden") ? {audio: f.audio.checked} : {}),
       }});
       event.target.classList.add("hidden");
       showCreds([created]);
@@ -882,10 +891,47 @@
         <td>${fmtDate(m.last_login_at)}</td>
         <td>${m.active ? '<span class="c-badge ok">Aktif</span>' : '<span class="c-badge off" title="Giriş yapamaz">Pasif</span>'}</td>
         <td><div class="c-row-act">
+          <button class="mini-btn" data-act="m-edit" data-user="${esc(m.username)}"><i class="bi bi-pencil"></i> Düzenle</button>
           <button class="mini-btn" data-act="m-toggle" data-user="${esc(m.username)}">${m.active ? "Pasifleştir" : "Aktifleştir"}</button>
           <button class="mini-btn danger icon-only" data-act="m-delete" data-user="${esc(m.username)}" title="Hesabı kalıcı sil" aria-label="Sil"><i class="bi bi-trash"></i></button>
         </div></td>
       </tr>`).join("") : '<tr><td colspan="6" class="c-empty">Hastane yöneticisi yok. "Yönetici ekle" ile açın.</td></tr>';
+  }
+
+  // Yönetici düzenle: ses izni (yalnız hastane izin veriyorsa) ve "doktor olarak da kullansın".
+  function openManagerEdit(m) {
+    const form = $("#m-edit");
+    const hospital = state.hospitals.find((h) => h.id === m.hospital_id) || {};
+    const isDoctor = state.doctors.some((d) => d.username === m.username);
+    form.dataset.user = m.username;
+    form.dataset.wasDoctor = isDoctor ? "1" : "";
+    $("#m-edit-who").textContent = `${m.display_name} · ${m.username} · ${m.hospital_name}`;
+    form.elements.doctor.checked = isDoctor;
+    form.elements.audio.checked = m.audio_access !== false;
+    form.querySelector("[data-manager-audio]").classList.toggle("hidden",
+      !(hospital.audio_store !== false && hospital.audio_manager !== false));
+    form.classList.remove("hidden");
+    form.scrollIntoView({behavior: "smooth", block: "nearest"});
+  }
+
+  if ($("#m-edit")) {
+    $("#m-edit").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      const f = form.elements;
+      const body = {doctor: f.doctor.checked};
+      if (!form.querySelector("[data-manager-audio]").classList.contains("hidden")) body.audio = f.audio.checked;
+      if (form.dataset.wasDoctor && !f.doctor.checked
+        && !confirm("Doktor rolü kaldırılsın mı? Doktor hesabı silinir (görüşme kayıtları kalır); kişi yalnız yönetici olur.")) return;
+      try {
+        await api(`${API}/managers/${encodeURIComponent(form.dataset.user)}`, {method: "PUT", body});
+        form.classList.add("hidden");
+        toast("Yönetici güncellendi");
+        await load();
+      } catch (error) {
+        toast(error.message, true);
+      }
+    });
   }
 
   if ($("#m-form")) {
@@ -900,6 +946,7 @@
       try {
         await api(`${API}/hospitals/${Number(f.hospital_id.value)}/managers`, {method: "POST", body: {
           username: f.username.value.trim().toLowerCase(), doctor: f.doctor.checked,
+          audio: !event.target.querySelector("[data-manager-audio]").classList.contains("hidden") && f.audio.checked,
         }});
         event.target.reset();
         event.target.classList.add("hidden");
@@ -921,6 +968,7 @@
           const result = await api(`${path}/reset-password`, {method: "POST", body: {}});
           showCreds([{...result, display_name: m.display_name, hospital: m.hospital_name}]);
         }
+        if (button.dataset.act === "m-edit") return openManagerEdit(m);
         if (button.dataset.act === "m-toggle") {
           if (m.active && !confirm(`${m.display_name} pasifleştirilsin mi? Hastane paneli oturumu hemen düşer.`)) return;
           await api(`${path}/active`, {method: "POST", body: {active: !m.active}});

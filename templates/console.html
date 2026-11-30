@@ -201,6 +201,8 @@
         <div class="c-grid">
           <label class="{{ '' if admin else 'hidden' }}">Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
           <label>Doktorun e-postası<input name="email" type="email" required maxlength="120" placeholder="ayse.yilmaz@hastane.com" inputmode="email" spellcheck="false"></label>
+          <label class="c-switch c-switch-row c-wide" data-doctor-audio><input type="checkbox" name="audio" checked><span class="c-switch-ui" aria-hidden="true"></span>
+            <span>Ses kayıtlarını dinleyebilsin <small>Doktor kendi görüşmelerinin sesini dinler. Sonradan listedeki "Ses" anahtarıyla değişir.</small></span></label>
         </div>
         <p class="c-hint c-hint-ico"><i class="bi bi-person-check"></i> Ad soyad yazmanız gerekmez: doktor COMED'e ilk girdiğinde adı COMED'den alınır.
           <span data-ldap-only class="hidden">Kurum girişi: şifre üretilmez, doktor kurumdaki kendi hesabıyla girer.</span></p>
@@ -245,12 +247,28 @@
           <label>Kurum e-postası<input name="username" type="email" maxlength="120" required placeholder="ali.veli@hastane.com"></label>
           <label class="c-switch c-switch-row c-wide"><input type="checkbox" name="doctor"><span class="c-switch-ui" aria-hidden="true"></span>
             <span>Doktor olarak da kullansın <small>Hem doktor hem yönetici olur: girişte "Görüşmelerim" ve "Hastane Yönetimi" sekmelerini görür, kayıt alır. Bir doktor koltuğu kullanır.</small></span></label>
+          <label class="c-switch c-switch-row c-wide" data-manager-audio><input type="checkbox" name="audio" checked><span class="c-switch-ui" aria-hidden="true"></span>
+            <span>Ses kayıtlarını dinleyebilsin <small>Hastanenin görüşme seslerini dinler ve doktorlarına ses izni verebilir. Yalnız hastanede "Hastane yöneticisi ses kayıtlarını dinleyebilir" açıksa görünür.</small></span></label>
         </div>
         <p class="c-sub">Şifre yok: yönetici kurum hesabıyla (Microsoft) girer. Adı kendiliğinden gelir (doktorsa COMED'deki adı, değilse Microsoft'taki adı).
           Yönetici aynı zamanda doktorsa buradan değil, Doktorlar sekmesinde "Yönetici yap" ile ekleyin: tek girişle iki paneli de görür.</p>
         <div class="c-actions">
           <button type="button" class="mini-btn" data-close="m-form">Vazgeç</button>
           <button type="submit" class="mini-btn primary"><i class="bi bi-person-plus"></i> Yöneticiyi ekle</button>
+        </div>
+      </form>
+      <form class="c-card c-form hidden" id="m-edit" autocomplete="off">
+        <h3>Yöneticiyi düzenle</h3>
+        <p class="c-sub" id="m-edit-who"></p>
+        <div class="c-grid">
+          <label class="c-switch c-switch-row c-wide"><input type="checkbox" name="doctor"><span class="c-switch-ui" aria-hidden="true"></span>
+            <span>Doktor olarak da kullansın <small>İşaretlenirse doktor hesabı açılır (bir koltuk kullanır); kaldırılırsa doktor hesabı silinir, kayıtları kalır.</small></span></label>
+          <label class="c-switch c-switch-row c-wide" data-manager-audio><input type="checkbox" name="audio"><span class="c-switch-ui" aria-hidden="true"></span>
+            <span>Ses kayıtlarını dinleyebilsin <small>Hastanenin görüşme seslerini dinler ve doktorlarına ses izni verebilir.</small></span></label>
+        </div>
+        <div class="c-actions">
+          <button type="button" class="mini-btn" data-close="m-edit">Vazgeç</button>
+          <button type="submit" class="mini-btn primary"><i class="bi bi-check2"></i> Kaydet</button>
         </div>
       </form>
       <div class="c-table-wrap">

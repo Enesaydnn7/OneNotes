@@ -109,6 +109,7 @@ class DoctorIn(BaseModel):
     email: str | None = None
     display_name: str = ""
     username: str | None = None
+    audio: bool | None = None  # doktor kendi görüşmesinin sesini dinleyebilsin mi
 
 
 class DoctorBulkIn(BaseModel):
@@ -133,12 +134,19 @@ class ManagerIn(BaseModel):
     display_name: str = ""
     username: str | None = None
     doctor: bool = False  # yönetici aynı zamanda doktor (koltuk kullanır, kayıt alır)
+    audio: bool = True  # ses izni 2. kademe (hastane izni kapalıysa etkisiz)
+
+
+class ManagerUpdateIn(BaseModel):
+    audio: bool | None = None
+    doctor: bool | None = None
 
 
 class OwnDoctorIn(BaseModel):
     email: str | None = None
     display_name: str = ""
     username: str | None = None
+    audio: bool | None = None  # ses izni 3. kademe; yalnız sesi dinleyebilen yönetici verir
 
 
 class OwnDoctorBulkIn(BaseModel):
@@ -449,7 +457,9 @@ def _create_doctor_by_email(session: dict, hospital: dict, raw_email: str) -> di
             )
         password = auth.sifre_uret()
         password_hash = auth.sifre_hashle(password)
-    if db.doctor_username_taken(username):
+    # Aynı hastanenin yöneticisi doktor da olabilir (rol); başka her çakışma reddedilir.
+    same_manager = (db.manager_get(username) or {}).get("hospital_id") == hospital["id"]
+    if db.doctor_account_get(username) or (db.doctor_username_taken(username) and not same_manager):
         raise HTTPException(status_code=409, detail=f"'{username}' zaten kayıtlı")
     db.doctor_account_create(username, placeholder, hospital["id"], password_hash, name_source="email")
     _audit(session, "doctor.create", username, {"email": email, "login": mode},
@@ -712,8 +722,11 @@ async def console_doctor_manager(username: str, body: ManagerRoleIn,
 
 @router.post("/admin/api/yonetim/doctors")
 async def console_doctor_create(body: DoctorIn, session: dict = Depends(console_admin)):
-    return _add_doctor(session, _hospital_or_404(body.hospital_id), body.display_name, body.username,
-                       email=body.email)
+    created = _add_doctor(session, _hospital_or_404(body.hospital_id), body.display_name, body.username,
+                          email=body.email)
+    if body.audio is not None:
+        db.doctor_account_update(created["username"], audio_access=body.audio)
+    return created
 
 
 @router.post("/admin/api/yonetim/doctors/bulk")
@@ -804,6 +817,7 @@ async def console_manager_create(hospital_id: int, body: ManagerIn,
                 raise HTTPException(status_code=409, detail="Hastanenin doktor koltuğu dolu")
             _create_doctor_by_email(session, hospital, email)
         db.manager_create(email, display_name, hospital["id"], auth.SSO_PASSWORD_HASH)
+        db.manager_update(email, audio_access=body.audio)
         _audit(session, "manager.create", email, {"display_name": display_name,
                                                   "rol": "doktor + yönetici" if body.doctor else "yönetici"},
                hospital_id=hospital["id"])
@@ -828,6 +842,30 @@ async def console_manager_reset(username: str, session: dict = Depends(console_a
                       tokens_valid_after=int(time.time()))
     _audit(session, "manager.reset_password", username, hospital_id=account["hospital_id"])
     return {"username": username, "password": password}
+
+
+@router.put("/admin/api/yonetim/managers/{username}")
+async def console_manager_update(username: str, body: ManagerUpdateIn,
+                                 session: dict = Depends(console_admin)):
+    """Yönetici düzenle: ses izni (2. kademe) ve "doktor olarak da kullansın"."""
+    account = _manager_or_404(username)
+    hospital = _hospital_or_404(account["hospital_id"])
+    if body.audio is not None:
+        db.manager_update(username, audio_access=body.audio)
+        _audit(session, "manager.audio_on" if body.audio else "manager.audio_off", username,
+               hospital_id=hospital["id"])
+    if body.doctor is not None:
+        doctor = db.doctor_account_get(username)
+        if body.doctor and not doctor:
+            if _seats_left(hospital) == 0:
+                raise HTTPException(status_code=409, detail="Hastanenin doktor koltuğu dolu")
+            _create_doctor_by_email(session, hospital, username)
+        elif not body.doctor and doctor:
+            if doctor.get("hospital_id") != hospital["id"]:
+                raise HTTPException(status_code=409, detail="Bu kişi başka bir hastanede doktor")
+            _delete_doctor(session, doctor)
+    return {"username": username, "audio": bool(db.manager_get(username)["audio_access"]),
+            "doctor": bool(db.doctor_account_get(username))}
 
 
 @router.post("/admin/api/yonetim/managers/{username}/active")
@@ -985,6 +1023,7 @@ async def hospital_overview(session: dict = Depends(hospital_manager)):
                        "sso_consent_url": _with_sso_link(hospital)["sso_consent_url"]}],
         "doctors": doctors,
         "manager_users": [m["username"] for m in db.manager_list(session["hospital_id"])],
+        "can_hear": manager_can_hear(session),
         "me": session["user"],
         "today": date.today().isoformat(),
     }
@@ -1014,8 +1053,12 @@ async def hospital_activity(
 
 @router.post("/hastane/api/doctors")
 async def hospital_doctor_create(body: OwnDoctorIn, session: dict = Depends(hospital_manager)):
-    return _add_doctor(session, _own_hospital(session), body.display_name, body.username,
-                       email=body.email)
+    created = _add_doctor(session, _own_hospital(session), body.display_name, body.username,
+                          email=body.email)
+    # Ses izni yalnız sesi dinleyebilen yöneticiden; yoksa varsayılan kalır.
+    if body.audio is not None and manager_can_hear(session):
+        db.doctor_account_update(created["username"], audio_access=body.audio)
+    return created
 
 
 @router.post("/hastane/api/doctors/bulk")
@@ -1044,7 +1087,7 @@ async def hospital_doctor_audio(username: str, body: DoctorAudioIn,
                                 session: dict = Depends(hospital_manager)):
     """Ses izni zinciri: Yönetim Merkezi hastane yöneticisine "ses kayıtlarını
     dinleyebilir" iznini verir; yönetici de bu izni kendi doktorlarına açıp kapatır."""
-    if not _own_hospital(session).get("audio_manager"):
+    if not manager_can_hear(session):
         raise HTTPException(status_code=403, detail="Ses kayıtları izniniz yok. OneNotes ile görüşün.")
     return _set_doctor_audio(session, _own_doctor(session, username), body.allowed)
 
@@ -1117,9 +1160,12 @@ async def hospital_record(kid: int, session: dict = Depends(hospital_manager)):
 
 
 def manager_can_hear(session: dict) -> bool:
-    """Hastane yöneticisi ses kayıtlarını dinleyebilir mi (Yönetim Merkezi izni)."""
+    """Hastane yöneticisi ses kayıtlarını dinleyebilir ve doktorlarına ses izni
+    verebilir mi? Üç kademe (Yönetim Merkezi): hastane sesleri saklıyor, hastanede
+    yöneticiye ses izni açık ve bu yöneticiye açık."""
     hospital = db.hospital_get(session["hospital_id"]) or {}
-    return bool(hospital.get("audio_manager"))
+    manager = db.manager_get(session["user"]) or {}
+    return bool(hospital.get("audio_store") and hospital.get("audio_manager") and manager.get("audio_access"))
 
 
 # ------------------------------------------------------------------ eklenti ayarları

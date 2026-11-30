@@ -376,3 +376,60 @@ class LoginPageRedirectTests(_RoleBase):
         admin_only = self.client()
         admin_only.cookies.set(auth.ADMIN_COOKIE, auth.token_uret(auth.ADMIN_USER, "admin"))
         self.assertEqual(admin_only.get("/doctor/login", follow_redirects=False).status_code, 200)
+
+
+@pytest.mark.real_accounts
+class AudioTierTests(_RoleBase):
+    """1 Aralık: ses izni üç kademe — hastane -> yönetici -> doktor; yönetici düzenleme."""
+
+    def manager_session(self, email):
+        c = self.client()
+        c.cookies.set(auth.MANAGER_COOKIE, auth.token_uret(email, "manager"))
+        return c
+
+    def add_manager(self, email, **body):
+        r = self.admin.post(f"/admin/api/yonetim/hospitals/{self.ms_hid}/managers", headers=H,
+                            json={"username": email, **body})
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def set_hospital(self, **flags):
+        h = db.hospital_get(self.ms_hid)
+        db.hospital_save({**h, **flags}, self.ms_hid)
+
+    def test_three_tiers(self):
+        self.set_hospital(audio_store=True, audio_manager=True)
+        self.add_manager("acik@mlpcare.com", audio=True)
+        self.add_manager("kapali@mlpcare.com", audio=False)
+        doc = self.admin.post("/admin/api/yonetim/doctors", headers=H, json={
+            "hospital_id": self.ms_hid, "email": "dr@mlpcare.com", "audio": False}).json()["username"]
+        self.assertFalse(db.doctor_account_get(doc)["audio_access"])
+        open_ = self.manager_session("acik@mlpcare.com")
+        closed = self.manager_session("kapali@mlpcare.com")
+        self.assertTrue(open_.get("/hastane/api/overview").json()["can_hear"])
+        self.assertFalse(closed.get("/hastane/api/overview").json()["can_hear"])
+        self.assertEqual(open_.post(f"/hastane/api/doctors/{doc}/audio", headers=H, json={"allowed": True}).status_code, 200)
+        self.assertEqual(closed.post(f"/hastane/api/doctors/{doc}/audio", headers=H, json={"allowed": False}).status_code, 403)
+        # Ses izni olmayan yönetici doktor eklerken ses izni veremez (varsayılan kalır).
+        made = closed.post("/hastane/api/doctors", headers=H, json={"email": "dr2@mlpcare.com", "audio": False}).json()
+        self.assertTrue(db.doctor_account_get(made["username"])["audio_access"])
+        made = open_.post("/hastane/api/doctors", headers=H, json={"email": "dr3@mlpcare.com", "audio": False}).json()
+        self.assertFalse(db.doctor_account_get(made["username"])["audio_access"])
+        # Hastane kademesi kapanınca açık yönetici de dinleyemez.
+        self.set_hospital(audio_manager=False)
+        self.assertFalse(open_.get("/hastane/api/overview").json()["can_hear"])
+        self.set_hospital(audio_manager=True, audio_store=False)
+        self.assertFalse(open_.get("/hastane/api/overview").json()["can_hear"])
+
+    def test_manager_edit_audio_and_doctor_role(self):
+        email = "yonetici@mlpcare.com"
+        self.add_manager(email, audio=False)
+        r = self.admin.put(f"/admin/api/yonetim/managers/{email}", headers=H, json={"audio": True, "doctor": True})
+        self.assertEqual(r.json(), {"username": email, "audio": True, "doctor": True})
+        self.assertIsNotNone(db.doctor_account_get(email))
+        r = self.admin.put(f"/admin/api/yonetim/managers/{email}", headers=H, json={"doctor": False})
+        self.assertFalse(r.json()["doctor"])
+        self.assertIsNone(db.doctor_account_get(email))
+        self.assertIsNotNone(db.manager_get(email))
+        # Yalnız admin düzenler.
+        self.assertEqual(self.manager_session(email).put(f"/admin/api/yonetim/managers/{email}", headers=H,
+                                                         json={"audio": True}).status_code, 401)
