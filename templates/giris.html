@@ -3,7 +3,7 @@
 {% block headline %}<span>Ekrana değil,</span> <span class="dim">hastanıza bakın.</span>{% endblock %}
 {% block card %}
     <p class="prompt">{% if parola_adimi %}Şifrenizi girerek devam edin.{% else %}Kurum e-postanızla giriş yapın.{% endif %}</p>
-    {% if not parola_adimi and not yalniz_bilgi %}<p class="auth-hint">Doktorlar, hastane yöneticileri ve OneNotes ekibi buradan girer.</p>{% endif %}
+    {% if not parola_adimi and not yalniz_bilgi %}<p class="auth-hint">Doktorlar ve hastane yöneticileri buradan girer.</p>{% endif %}
     {% if hata %}<div class="auth-alert" role="alert">{{ hata }}</div>{% endif %}
     {% if bilgi %}<div class="auth-alert ok" role="status">{{ bilgi }}</div>{% endif %}
     {% if uygulamaya_don %}

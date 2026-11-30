@@ -1,0 +1,32 @@
+{# Bütün panellerin ortak üst çubuğu (30 Kasım).
+   Solda marka (+ hastane panelinde hastane adı), ortada kişinin ROLLERİ (roller.py;
+   tek rolü olana menü çıkmaz), sağda hesap menüsü. Admin'e özel sayfalar burada
+   değil, Yönetim Merkezi'nin içindeki alt menüdedir (_admin_alt.html).
+   Değişkenler: roller, ad, rol_adi, baglam (isteğe bağlı). #}
+{% set _ad = (ad or "") | string %}
+{% set _bas = _ad.split() %}
+<header class="topbar app-bar">
+  <div class="topbar-inner app-bar-inner">
+    <a class="app-brand" href="/panel" aria-label="OneNotes">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0d0d0d"/><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <span class="app-brand-name">OneNotes</span>
+      {% if baglam %}<span class="app-brand-ctx">{{ baglam }}</span>{% endif %}
+    </a>
+    {% if roller %}
+    <nav class="app-nav role-tabs" aria-label="Rol">
+      {% for r in roller %}<a class="app-nav-item{{ ' current' if r.aktif }}" href="{{ r.adres }}"{% if r.aktif %} aria-current="page"{% endif %}><i class="bi {{ r.simge }}"></i><span>{{ r.ad }}</span></a>{% endfor %}
+    </nav>
+    {% endif %}
+    <details class="app-account">
+      <summary aria-label="Hesap">
+        <span class="app-avatar" aria-hidden="true">{% for p in _bas[:2] %}{{ p[:1] | upper }}{% endfor %}{% if not _bas %}?{% endif %}</span>
+        <span class="app-account-name">{{ _ad }}</span>
+        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+      </summary>
+      <div class="app-account-menu">
+        <div class="app-account-head"><strong>{{ _ad }}</strong>{% if rol_adi %}<small>{{ rol_adi }}</small>{% endif %}</div>
+        <a href="/cikis"><i class="bi bi-box-arrow-right"></i> Çıkış yap</a>
+      </div>
+    </details>
+  </div>
+</header>

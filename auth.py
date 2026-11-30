@@ -38,11 +38,6 @@ ADMIN_PASS = os.getenv("ADMIN_PASS", "admin")
 ADMIN_COOKIE = "onenotes_admin"
 MANAGER_COOKIE = "onenotes_hastane"
 
-
-def admin_emails() -> set[str]:
-    """Microsoft ile Admin rolüne giren kurum e-postaları (ADMIN_EMAILS, virgülle).
-    Listede olmayan kişi Admin olamaz; acil durum girişi ADMIN_USER/ADMIN_PASS'tır."""
-    return {item.strip().lower() for item in os.getenv("ADMIN_EMAILS", "").split(",") if "@" in item}
 _DEFAULT_DOCTOR_ACCOUNTS = {
     # COMED test ortamindaki tek aktif doktor hesabi.
     # Bicim: <comed_kullanici>;<tracer_kullanici>|tracer
@@ -387,15 +382,6 @@ def kurum_yonetici_girisi(claims: dict) -> tuple[dict | None, str | None]:
     if not bound:
         db.manager_update(upn, sso_subject=subject)
     return account, None
-
-
-def kurum_admin_mi(claims: dict) -> str | None:
-    """Microsoft kimliği Admin mi? Admin kullanıcı adı (e-posta) ya da None.
-    E-posta ADMIN_EMAILS'te olmalı ve kiracı OneNotes'ta tanımlı bir kurum olmalı."""
-    tenant_id, _, upn = _kurum_kimligi(claims)
-    if upn not in admin_emails() or not db.sso_hospitals(tenant_id):
-        return None
-    return upn
 
 
 def kurum_hesabi_girisi(claims: dict) -> tuple[dict | None, str | None]:
@@ -796,8 +782,7 @@ def token_bilgisi(token: str) -> dict | None:
         if marker not in {"web2", "web3"} or role not in {"doctor", "admin", "manager"}:
             return None
         user = _b64_decode(encoded_user)
-        if role == "admin" and not (secrets.compare_digest(user, ADMIN_USER)
-                                    or user.lower() in admin_emails()):
+        if role == "admin" and not secrets.compare_digest(user, ADMIN_USER):
             return None
         if (time.time() - int(ts)) >= (REMEMBER_MAX_AGE if remember else MAX_AGE):
             return None

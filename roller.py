@@ -5,9 +5,9 @@ için ayrı bir çerez yazılır:
 
     Doktor              auth.COOKIE          -> /doctor        (eklenti bu çerezi bilir)
     Hastane Yöneticisi  auth.MANAGER_COOKIE  -> /hastane
-    Admin               auth.ADMIN_COOKIE    -> /admin/yonetim
 
-Rol bir kayıttır: doktor hesabı, hastane yöneticisi hesabı ve Admin listesi.
+Rol bir kayıttır: doktor hesabı ve hastane yöneticisi hesabı. Admin bunun dışında
+ve ayrıdır (/admin/login, kendi çerezi auth.ADMIN_COOKIE).
 Aynı e-postanın doktor ve yönetici kaydı varsa kişi ikisine de sahiptir; panelin
 üstünde rol sekmeleri görünür. Yeni bir rol = yeni bir kayıt türü + bir sekme.
 """
@@ -17,10 +17,11 @@ import auth
 import config
 
 # (rol, sekme adı, adres, simge). Sıra: girişten sonra ilk açılan panel.
+# Admin (Yönetim Merkezi) bu sistemin dışında: kendi girişi (/admin/login) ve
+# kendi paneli var, rol sekmelerinde görünmez.
 ROLLER = (
     ("doctor", "Görüşmelerim", "/doctor", "bi-mic"),
     ("manager", "Hastane Yönetimi", "/hastane", "bi-hospital"),
-    ("admin", "Yönetim Merkezi", "/admin/yonetim", "bi-gear"),
 )
 _COOKIES = {"doctor": auth.COOKIE, "manager": auth.MANAGER_COOKIE, "admin": auth.ADMIN_COOKIE}
 
@@ -44,9 +45,6 @@ def oturumlar(request: Request) -> dict[str, dict]:
     manager = auth.token_bilgisi(request.cookies.get(auth.MANAGER_COOKIE, ""))
     if manager and manager.get("role") == "manager" and auth.yonetici_bilgisi(manager["user"]):
         found["manager"] = manager
-    admin = admin_oturumu(request)
-    if admin:
-        found["admin"] = admin
     return found
 
 
@@ -61,7 +59,8 @@ def sekmeler(request: Request, aktif: str) -> list[dict]:
 
 def ilk_panel(request: Request) -> str | None:
     found = oturumlar(request)
-    return next((adres for rol, _, adres, _ in ROLLER if rol in found), None)
+    target = next((adres for rol, _, adres, _ in ROLLER if rol in found), None)
+    return target or ("/admin/yonetim" if admin_oturumu(request) else None)
 
 
 def cerez_yaz(response, rol: str, user: str, remember: bool = False) -> None:
@@ -73,6 +72,6 @@ def cerez_yaz(response, rol: str, user: str, remember: bool = False) -> None:
 
 
 def hepsini_sil(response) -> None:
-    """Tek çıkış: bütün rol oturumları birden kapanır."""
-    for name in _COOKIES.values():
+    """Tek çıkış: doktor ve hastane yöneticisi oturumları birden kapanır (admin ayrı)."""
+    for name in (auth.COOKIE, auth.MANAGER_COOKIE):
         response.delete_cookie(name)

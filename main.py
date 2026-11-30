@@ -737,7 +737,7 @@ async def demo_request(
 @app.get("/legacy", response_class=HTMLResponse)
 async def legacy_index(request: Request):
     if not roller.admin_oturumu(request):
-        return RedirectResponse(LOGIN_PAGE, status_code=303)
+        return RedirectResponse("/admin/login", status_code=303)
     return templates.TemplateResponse(
         request, "index.html",
         {"provider": config.label(), "version": config.APP_VERSION},
@@ -1957,18 +1957,17 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
 def _web_roles_login(request: Request, claims: dict, next_path: str) -> Response:
     """Microsoft'tan dönen kişinin rollerini bul, her biri için oturum aç."""
     manager, manager_problem = auth.kurum_yonetici_girisi(claims)
-    admin_user = auth.kurum_admin_mi(claims)
     _, _, upn = auth._kurum_kimligi(claims)
     doctor, doctor_problem = None, None
-    # Yalnız yönetici/admin olan kişiye (doktor kaydı yoksa) doktor hesabı aranmaz;
+    # Yalnız yönetici olan kişiye (doktor kaydı yoksa) doktor hesabı aranmaz;
     # "kendiliğinden katıl" açık hastanede onay bekleyen doktor kaydı da açılmaz.
-    if db.doctor_account_get(upn) or not (manager or admin_user):
+    if db.doctor_account_get(upn) or not manager:
         doctor, doctor_problem = auth.kurum_hesabi_girisi(claims)
-    if not (doctor or manager or admin_user):
+    if not (doctor or manager):
         return _doctor_login_page(request, doctor_problem or manager_problem
                                   or "OneNotes hesabınız yok. Hastane yöneticinize başvurun.", 401)
-    targets = {"doctor": "/doctor", "manager": "/hastane", "admin": ADMIN_HOME}
-    roles = [role for role, ok in (("doctor", doctor), ("manager", manager), ("admin", admin_user)) if ok]
+    targets = {"doctor": "/doctor", "manager": "/hastane"}
+    roles = [role for role, ok in (("doctor", doctor), ("manager", manager)) if ok]
     target = next_path if next_path in {targets[r] for r in roles} else targets[roles[0]]
     response = RedirectResponse(target, status_code=303)
     if doctor:
@@ -1977,9 +1976,6 @@ def _web_roles_login(request: Request, claims: dict, next_path: str) -> Response
     if manager:
         _note_manager_login(manager)
         roller.cerez_yaz(response, "manager", manager["username"], remember=True)
-    if admin_user:
-        db.activity_add(admin_user, "login", detail={"client": "web-kurum (admin)"})
-        roller.cerez_yaz(response, "admin", admin_user)
     return response
 
 
@@ -2116,7 +2112,6 @@ async def unified_login(
 
 @app.get("/cikis")
 @app.get("/doctor/logout")
-@app.get("/admin/logout")
 async def logout_everywhere():
     # Tek çıkış: bütün rol oturumları kapanır. ?cikis=1 ile /doctor/login'e dönülür;
     # sayfadaki eklenti köprüsü (doctor_bridge.js) eklentiyi de çıkarır.
@@ -2394,7 +2389,6 @@ async def doctor_pdf_report(kid: int, rec: str, request: Request):
 # ============================== ADMIN ==============================
 @app.get("/admin/login", response_class=HTMLResponse)
 async def admin_login_sayfa(request: Request):
-    # Acil durum girişi (ADMIN_USER/ADMIN_PASS). Admin normalde /giris'ten Microsoft ile girer.
     if roller.admin_oturumu(request):
         return RedirectResponse(ADMIN_HOME, status_code=303)
     return templates.TemplateResponse(request, "login.html", {"hata": None})
@@ -2418,6 +2412,14 @@ async def admin_login(request: Request, user: str = Form(""), password: str = Fo
     return resp
 
 
+@app.get("/admin/logout")
+async def admin_logout():
+    # Admin ayrı: yalnız admin oturumu kapanır, admin girişine dönülür.
+    resp = RedirectResponse("/admin/login", status_code=303)
+    resp.delete_cookie(auth.ADMIN_COOKIE)
+    return resp
+
+
 def _with_doctor_and_hospital(kayitlar: list[dict]) -> list[dict]:
     """Yönetici listesinde her kaydın doktoru ve hastanesi görünsün (süzmek için)."""
     accounts = {a["username"]: a for a in db.doctor_account_list()}
@@ -2438,7 +2440,7 @@ def _with_doctor_and_hospital(kayitlar: list[dict]) -> list[dict]:
 @app.get("/admin", response_class=HTMLResponse)
 async def admin(request: Request):
     if not roller.admin_oturumu(request):
-        return RedirectResponse(LOGIN_PAGE, status_code=303)
+        return RedirectResponse("/admin/login", status_code=303)
     kayitlar = _with_doctor_and_hospital(db.liste())
     hospitals = sorted({(k["hospital_id"], k["hospital_name"]) for k in kayitlar if k["hospital_name"]},
                        key=lambda item: item[1])
@@ -2447,7 +2449,7 @@ async def admin(request: Request):
     return templates.TemplateResponse(
         request, "admin.html",
         {"kayitlar": kayitlar, "filter_hospitals": hospitals, "filter_doctors": doctors,
-         "stat": db.istatistik(), "user": auth.ADMIN_USER, "roller": roller.sekmeler(request, "admin"),
+         "stat": db.istatistik(), "user": auth.ADMIN_USER,
          "provider": config.label(), "version": config.APP_VERSION,
          "db_backend": "postgres" if db.DATABASE_URL else "sqlite"},
     )

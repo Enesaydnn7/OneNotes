@@ -78,14 +78,14 @@ class RoleLoginTests(unittest.TestCase):
         self.assertEqual(c.get("/doctor").status_code, 200)
         self.assertEqual(c.get("/hastane").status_code, 200)
         page = c.get("/doctor").text
-        self.assertIn('class="role-tabs"', page)
+        self.assertIn('role-tabs', page)
         self.assertIn('href="/hastane"', page)
         self.assertIn("Hastane Yönetimi", c.get("/hastane").text)
 
     def test_single_role_doctor_sees_no_role_tabs(self):
         c = self.client()
         c.post("/giris", data={"user": self.doctor, "password": self.password})
-        self.assertNotIn('class="role-tabs"', c.get("/doctor").text)
+        self.assertNotIn('role-tabs', c.get("/doctor").text)
         self.assertEqual(c.get("/hastane", follow_redirects=False).headers["location"], "/doctor")
 
     def test_removing_the_role_closes_the_manager_panel(self):
@@ -155,16 +155,24 @@ class RoleLoginTests(unittest.TestCase):
         _, r = self.sso_login(claims(email, tenant="11111111-2222-3333-4444-555555555555"))
         self.assertEqual(r.status_code, 401)
 
-    def test_admin_role_comes_only_from_the_admin_list(self):
+    def test_admin_stays_separate_from_the_role_login(self):
+        """Admin paneli ayrı: Microsoft/tek giriş admin oturumu açmaz, rol sekmesinde görünmez."""
         email = "enes.aydin1@mlpcare.com"
-        _, r = self.sso_login(claims(email))
-        self.assertEqual(r.status_code, 401)  # rolü yok
+        self.admin.post("/admin/api/yonetim/doctors", headers=H, json={"hospital_id": self.ms_hid, "email": email})
         with patch.dict("os.environ", {"ADMIN_EMAILS": email}):
             c, r = self.sso_login(claims(email))
-            self.assertEqual(r.headers["location"], "/admin/yonetim")
-            self.assertEqual(c.get("/admin/api/yonetim/overview").status_code, 200)
-        # Listeden çıkan kişinin admin oturumu hemen geçersiz.
+        self.assertEqual(r.headers["location"], "/doctor")
+        self.assertNotIn(auth.ADMIN_COOKIE, " ".join(r.headers.get_list("set-cookie")))
         self.assertEqual(c.get("/admin/api/yonetim/overview").status_code, 401)
+        self.assertEqual(c.get("/admin/yonetim", follow_redirects=False).headers["location"], "/admin/login")
+        self.assertNotIn("/admin/yonetim", c.get("/doctor").text)
+        # Admin kendi girişiyle girer, kendi çıkışıyla çıkar; doktor oturumuna dokunmaz.
+        a = self.client()
+        a.post("/admin/login", data={"user": auth.ADMIN_USER, "password": auth.ADMIN_PASS})
+        self.assertEqual(a.get("/admin/yonetim").status_code, 200)
+        out = a.get("/admin/logout", follow_redirects=False)
+        self.assertEqual(out.headers["location"], "/admin/login")
+        self.assertNotIn(f'{auth.COOKIE}=""', " ".join(out.headers.get_list("set-cookie")))
 
     def test_manager_password_cannot_be_used_on_microsoft_hospital(self):
         email = "bilgi.islem@mlpcare.com"
@@ -194,9 +202,9 @@ class RoleLoginTests(unittest.TestCase):
         r = c.get("/cikis", follow_redirects=False)
         self.assertEqual(r.headers["location"], "/doctor/login?cikis=1")
         cleared = " ".join(r.headers.get_list("set-cookie"))
-        for name in (auth.COOKIE, auth.MANAGER_COOKIE, auth.ADMIN_COOKIE):
+        for name in (auth.COOKIE, auth.MANAGER_COOKIE):
             self.assertIn(f'{name}=""', cleared)
-        for path in ("/hastane/logout", "/doctor/logout", "/admin/logout"):
+        for path in ("/hastane/logout", "/doctor/logout"):
             self.assertEqual(c.get(path, follow_redirects=False).headers["location"], "/doctor/login?cikis=1")
 
     def test_robot_check_is_on_every_step_of_the_single_login(self):

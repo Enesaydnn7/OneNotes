@@ -14,22 +14,8 @@
 </head>
 <body>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-mark brand-new"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0d0d0d"/><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.4" stroke-linecap="round"/></svg></span>
-        <div>
-          <div class="brand-name">Doktor · Görüşme Kayıtları</div>
-          <div class="brand-sub">COMED iş listesi · ses kayıtları · raporlar</div>
-        </div>
-      </div>
-      <div class="topbar-meta">
-        {% include "_roller.html" %}
-        <span class="pill"><i class="bi bi-person-badge"></i> {{ user.display_name }}</span>
-        <a class="pill pill-out" href="/cikis"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
-      </div>
-    </div>
-  </header>
+  {% set ad = user.display_name %}{% set rol_adi = "Doktor" %}
+  {% include "_topbar.html" %}
 
   <main class="wrap wrap-wide">
 

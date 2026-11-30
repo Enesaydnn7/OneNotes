@@ -467,13 +467,11 @@ def _doctor_or_404(username: str) -> dict:
 # ------------------------------------------------------------------ sayfa
 @router.get("/admin/yonetim", response_class=HTMLResponse)
 async def console_page(request: Request):
-    session = _admin_session(request)
-    if not session:
-        return RedirectResponse(LOGIN_PAGE, status_code=303)
+    if not _admin_session(request):
+        return RedirectResponse("/admin/login", status_code=303)
     return templates.TemplateResponse(
         request, "console.html",
-        {"version": config.APP_VERSION, "user": session["user"], "mode": "admin",
-         "roller": roller.sekmeler(request, "admin")},
+        {"version": config.APP_VERSION, "user": auth.ADMIN_USER, "mode": "admin"},
     )
 
 
