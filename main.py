@@ -70,7 +70,9 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 _CAPTCHA_SCRIPTS, _CAPTCHA_FRAMES = captcha.csp_kaynaklari()
 _CSP = "; ".join((
     "default-src 'self'",
-    " ".join(("script-src 'self' 'unsafe-inline'", *_CAPTCHA_SCRIPTS)),
+    # Satır içi betik yok (1 Aralık): sayfaya sızdırılan <script> ya da onclick çalışmaz.
+    " ".join(("script-src 'self'", *_CAPTCHA_SCRIPTS)),
+    "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
     "font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com",
     "img-src 'self' data: blob:",

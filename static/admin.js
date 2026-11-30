@@ -179,3 +179,6 @@ async function indirPdf(btn) {
   finally { btn.disabled = false; btn.innerHTML = orig; }
 }
 
+
+// "Yenile" (sayfada satır içi onclick yok: CSP satır içi betiğe izin vermez).
+document.getElementById("admin-reload")?.addEventListener("click", () => location.reload());

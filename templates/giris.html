@@ -8,10 +8,9 @@
     {% if bilgi %}<div class="auth-alert ok" role="status">{{ bilgi }}</div>{% endif %}
     {% if uygulamaya_don %}
     <div class="auth-form">
-      <a class="auth-btn" href="{{ uygulamaya_don }}">OneNotes uygulamasına dön</a>
+      <a class="auth-btn" href="{{ uygulamaya_don }}" data-otomatik-don>OneNotes uygulamasına dön</a>
       <p class="auth-hint">Uygulama kendiliğinden açılmazsa düğmeye basın ya da bu pencereyi kapatın.</p>
     </div>
-    <script>setTimeout(function () { location.href = "{{ uygulamaya_don }}"; }, 300);</script>
     {% endif %}
     {% if not yalniz_bilgi %}
     <!-- Önce yalnız e-posta: kurum e-postasıysa sunucu Microsoft'a yönlendirir.

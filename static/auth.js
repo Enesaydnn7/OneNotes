@@ -9,3 +9,9 @@ document.querySelectorAll(".eye").forEach(function (btn) {
     input.focus();
   });
 });
+
+// Mobil kurum girişi bitti: uygulamaya kendiliğinden dön (sayfada satır içi betik yok, CSP).
+document.addEventListener("DOMContentLoaded", () => {
+  const link = document.querySelector("[data-otomatik-don]");
+  if (link) setTimeout(() => { location.href = link.getAttribute("href"); }, 300);
+});
