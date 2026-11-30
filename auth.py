@@ -379,8 +379,15 @@ def kurum_yonetici_girisi(claims: dict) -> tuple[dict | None, str | None]:
     problem = hesap_engeli(account)
     if problem:
         return None, problem
-    if not bound:
-        db.manager_update(upn, sso_subject=subject)
+    updates = {} if bound else {"sso_subject": subject}
+    # Ad elle girilmez: doktorsa COMED'deki adı (manager_get onu verir), değilse
+    # Microsoft'taki ad.
+    name = str(claims.get("name") or "").strip()[:120]
+    if name and account.get("display_name") in {"", upn}:
+        updates["display_name"] = name
+        account["display_name"] = name
+    if updates:
+        db.manager_update(upn, **updates)
     return account, None
 
 

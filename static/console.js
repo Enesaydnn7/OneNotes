@@ -139,6 +139,7 @@
           <button class="mini-btn" data-act="h-edit" data-id="${h.id}"><i class="bi bi-pencil"></i> Düzenle</button>
           <button class="mini-btn" data-act="h-doctors" data-id="${h.id}"><i class="bi bi-people"></i> Doktorlar</button>
           <button class="mini-btn ${h.active ? "danger" : ""}" data-act="h-toggle" data-id="${h.id}">${h.active ? "Erişimi kapat" : "Erişimi aç"}</button>
+          <button class="mini-btn danger icon-only" data-act="h-delete" data-id="${h.id}" title="Hastaneyi kalıcı sil" aria-label="Sil"><i class="bi bi-trash"></i></button>
         </div></td>
       </tr>`).join("") : '<tr><td colspan="7" class="c-empty">Henüz hastane yok. "Yeni hastane" ile başlayın.</td></tr>';
   }
@@ -692,6 +693,19 @@
     const h = state.hospitals.find((item) => String(item.id) === button.dataset.id);
     if (!h) return;
     if (button.dataset.act === "h-edit") openHospitalForm(h);
+    if (button.dataset.act === "h-delete") {
+      const doctors = state.doctors.filter((d) => d.hospital_id === h.id).length;
+      const managers = state.managers.filter((m) => m.hospital_id === h.id).length;
+      if (!confirm(`${h.name} KALICI olarak silinsin mi?\n\n${doctors} doktor ve ${managers} yönetici hesabı da silinir, açık oturumları kapanır.\nGörüşme kayıtları ve raporlar silinmez.\n\nBu geri alınamaz.`)) return;
+      try {
+        await api(`${API}/hospitals/${h.id}`, {method: "DELETE"});
+        toast("Hastane silindi");
+        await load();
+      } catch (error) {
+        toast(error.message, true);
+      }
+      return;
+    }
     if (button.dataset.act === "h-doctors") {
       $("#d-hospital").value = String(h.id);
       openTab("doctors");
@@ -863,7 +877,6 @@
         <td>${fmtDate(m.last_login_at)}</td>
         <td>${m.active ? '<span class="c-badge ok">Aktif</span>' : '<span class="c-badge off" title="Giriş yapamaz">Pasif</span>'}</td>
         <td><div class="c-row-act">
-          ${m.hospital_login_mode === "microsoft" ? "" : `<button class="mini-btn" data-act="m-reset" data-user="${esc(m.username)}"><i class="bi bi-key"></i> Şifre sıfırla</button>`}
           <button class="mini-btn" data-act="m-toggle" data-user="${esc(m.username)}">${m.active ? "Pasifleştir" : "Aktifleştir"}</button>
           <button class="mini-btn danger icon-only" data-act="m-delete" data-user="${esc(m.username)}" title="Hesabı kalıcı sil" aria-label="Sil"><i class="bi bi-trash"></i></button>
         </div></td>
@@ -880,11 +893,12 @@
       event.preventDefault();
       const f = event.target.elements;
       try {
-        const created = await api(`${API}/hospitals/${Number(f.hospital_id.value)}/managers`, {method: "POST", body: {
-          display_name: f.display_name.value, username: f.username.value.trim() || null,
+        await api(`${API}/hospitals/${Number(f.hospital_id.value)}/managers`, {method: "POST", body: {
+          username: f.username.value.trim().toLowerCase(),
         }});
+        event.target.reset();
         event.target.classList.add("hidden");
-        showCreds([created]);
+        toast("Yönetici eklendi; kurum hesabıyla (Microsoft) girecek");
         await load();
       } catch (error) {
         toast(error.message, true);

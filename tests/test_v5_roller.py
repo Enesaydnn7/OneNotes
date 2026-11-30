@@ -26,8 +26,9 @@ def claims(email, oid="oid-1", tenant=TENANT, name="Dr. Deneme"):
     return {"tid": tenant, "oid": oid, "preferred_username": email, "name": name}
 
 
-@pytest.mark.real_accounts
-class RoleLoginTests(unittest.TestCase):
+class _RoleBase(unittest.TestCase):
+    """Ortak hazırlık: şifreli hastane + doktoru, Microsoft hastanesi."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db_patch = patch.object(db, "DB_PATH", str(Path(self.tmp.name) / "roller.db"))
@@ -69,6 +70,9 @@ class RoleLoginTests(unittest.TestCase):
             response = c.get(sso.CALLBACK_PATH + "?code=x&state=y", follow_redirects=False)
         return c, response
 
+
+@pytest.mark.real_accounts
+class RoleLoginTests(_RoleBase):
     # ---------------------------------------------------------------- şifreli giriş
     def test_doctor_who_is_also_manager_gets_both_panels_with_one_login(self):
         self.assertEqual(self.make_manager(self.doctor).status_code, 200)
@@ -225,3 +229,37 @@ class RoleLoginTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.real_accounts
+class HospitalDeleteAndNameTests(_RoleBase):
+    """30 Kasım: hastane çöp kutusuyla silinir; yöneticinin adı elle girilmez."""
+
+    def test_hospital_delete_removes_accounts_but_keeps_records(self):
+        rid = db.kaydet("Doktor: merhaba", {}, {}, {}, source="mobile", owner_user=self.doctor)
+        self.make_manager(self.doctor)
+        r = self.admin.delete(f"/admin/api/yonetim/hospitals/{self.pw_hid}", headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((r.json()["doctors"], r.json()["managers"]), (1, 1))
+        self.assertIsNone(db.doctor_account_get(self.doctor))
+        self.assertIsNone(db.manager_get(self.doctor))
+        self.assertIsNotNone(db.getir(rid))
+        self.assertNotIn(self.pw_hid, [h["id"] for h in db.hospital_list()])
+        c = self.client()
+        r = c.post("/giris", data={"user": self.doctor, "password": self.password}, follow_redirects=False)
+        self.assertEqual(r.status_code, 401)
+        # Yönetim Merkezi dışından silinemez.
+        mc = self.client()
+        mc.cookies.set(auth.MANAGER_COOKIE, auth.token_uret("x", "manager"))
+        self.assertEqual(mc.delete(f"/admin/api/yonetim/hospitals/{self.ms_hid}", headers=H).status_code, 401)
+
+    def test_manager_name_follows_the_doctor_and_microsoft(self):
+        email = "basekim@mlpcare.com"
+        self.admin.post("/admin/api/yonetim/doctors", headers=H, json={"hospital_id": self.ms_hid, "email": email})
+        self.make_manager(email)
+        db.doctor_account_update(email, display_name="PROF. DR. COMED ADI", name_source="comed")
+        self.assertEqual(db.manager_get(email)["display_name"], "PROF. DR. COMED ADI")
+        only = "bilgi.islem@mlpcare.com"
+        self.admin.post(f"/admin/api/yonetim/hospitals/{self.ms_hid}/managers", headers=H, json={"username": only})
+        self.sso_login(claims(only, oid="oid-9", name="Ali Veli"))
+        self.assertEqual(db.manager_get(only)["display_name"], "Ali Veli")

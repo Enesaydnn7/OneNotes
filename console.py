@@ -541,6 +541,15 @@ async def console_hospital_update(hospital_id: int, body: HospitalIn,
     return {"id": hospital_id}
 
 
+@router.delete("/admin/api/yonetim/hospitals/{hospital_id}")
+async def console_hospital_delete(hospital_id: int, session: dict = Depends(console_admin)):
+    hospital = _hospital_or_404(hospital_id)
+    result = db.hospital_delete(hospital_id)
+    _audit(session, "hospital.delete", hospital["name"],
+           {"doctors": result["doctors"], "managers": result["managers"]}, hospital_id=hospital_id)
+    return {"id": hospital_id, **result}
+
+
 @router.post("/admin/api/yonetim/hospitals/{hospital_id}/ldap-test")
 async def console_hospital_ldap_test(hospital_id: int, session: dict = Depends(console_admin)):
     """Kayıtlı dizin ayarıyla sunucuya şifreli bağlanılabiliyor mu (kimseyle girmeden)."""

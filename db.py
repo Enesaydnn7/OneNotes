@@ -2198,12 +2198,15 @@ def doctor_username_taken(username: str) -> bool:
 
 
 _MANAGER_SELECT = """
-    SELECT m.id, m.username, m.display_name, m.hospital_id, m.password_hash, m.active,
+    SELECT m.id, m.username,
+           COALESCE(NULLIF(d.display_name, ''), m.display_name) AS display_name,
+           m.hospital_id, m.password_hash, m.active,
            m.tokens_valid_after, m.created_at, m.last_login_at, m.sso_subject,
            h.login_mode AS hospital_login_mode, h.sso_tenant_id AS hospital_sso_tenant_id,
            h.name AS hospital_name, h.active AS hospital_active, h.license_from, h.license_until,
            h.monthly_quota, h.seat_limit, h.quota_unlimited, h.seat_unlimited, h.audio_manager
     FROM hospital_managers m JOIN hospitals h ON h.id = m.hospital_id
+    LEFT JOIN doctor_accounts d ON d.username = m.username AND d.hospital_id = m.hospital_id
 """
 
 
@@ -2249,6 +2252,20 @@ def manager_update(username: str, **values) -> bool:
         cur = c.execute(f"UPDATE hospital_managers SET {sets} WHERE username=?",
                         (*fields.values(), username))
         return cur.rowcount > 0
+
+
+def hospital_delete(hospital_id: int) -> dict:
+    """Hastaneyi kalıcı sil: doktor ve yönetici hesapları gider (açık oturumları
+    düşer); görüşme kayıtları ve raporlar silinmez (doktor silmedeki gibi)."""
+    with _lock, _conn() as c:
+        doctors = [row["username"] for row in c.execute(
+            "SELECT username FROM doctor_accounts WHERE hospital_id=?", (hospital_id,)).fetchall()]
+    for username in doctors:
+        doctor_account_delete(username)
+    with _lock, _conn() as c:
+        managers = c.execute("DELETE FROM hospital_managers WHERE hospital_id=?", (hospital_id,)).rowcount
+        gone = c.execute("DELETE FROM hospitals WHERE id=?", (hospital_id,)).rowcount
+    return {"deleted": gone > 0, "doctors": len(doctors), "managers": managers}
 
 
 def manager_delete(username: str) -> bool:

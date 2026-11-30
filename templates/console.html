@@ -240,10 +240,10 @@
         <h3>Hastane yöneticisi ekle</h3>
         <div class="c-grid">
           <label>Hastane<select name="hospital_id" class="c-hospital-select" required></select></label>
-          <label>Kurum e-postası <small>(Microsoft hastanesinde zorunlu; şifreli hastanede kullanıcı adı, boşsa üretilir)</small><input name="username" maxlength="120" placeholder="ali.veli@hastane.com"></label>
-          <label>Ad soyad <small>(boşsa Microsoft'taki ad)</small><input name="display_name" maxlength="120" placeholder="Bilgi İşlem — Ali Veli"></label>
+          <label>Kurum e-postası<input name="username" type="email" maxlength="120" required placeholder="ali.veli@hastane.com"></label>
         </div>
-        <p class="c-sub">Yönetici aynı zamanda doktorsa buradan değil, Doktorlar sekmesinde "Yönetici yap" ile ekleyin: tek girişle iki paneli de görür.</p>
+        <p class="c-sub">Şifre yok: yönetici kurum hesabıyla (Microsoft) girer. Adı kendiliğinden gelir (doktorsa COMED'deki adı, değilse Microsoft'taki adı).
+          Yönetici aynı zamanda doktorsa buradan değil, Doktorlar sekmesinde "Yönetici yap" ile ekleyin: tek girişle iki paneli de görür.</p>
         <div class="c-actions">
           <button type="button" class="mini-btn" data-close="m-form">Vazgeç</button>
           <button type="submit" class="mini-btn primary"><i class="bi bi-person-plus"></i> Yöneticiyi ekle</button>
@@ -251,7 +251,7 @@
       </form>
       <div class="c-table-wrap">
         <table class="c-table">
-          <thead><tr><th>Yönetici</th><th>Kullanıcı adı</th><th>Hastane</th><th>Son giriş</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
+          <thead><tr><th>Yönetici</th><th>E-posta</th><th>Hastane</th><th>Son giriş</th><th>Durum</th><th class="ta-r">İşlem</th></tr></thead>
           <tbody id="m-body"><tr><td colspan="6" class="c-empty">Yükleniyor…</td></tr></tbody>
         </table>
       </div>
