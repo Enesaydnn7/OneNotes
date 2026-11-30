@@ -149,6 +149,8 @@
     && String(m.hospital_id) === String(d.hospital_id));
 
   function roleButton(d) {
+    // Yönetici rolünü yalnız admin verir/alır; hastane panelinde düğme yok, yalnız rozet.
+    if (!ADMIN) return "";
     const on = isManager(d);
     if (on && !ADMIN && d.username === state.me) return "";
     return `<button class="mini-btn" data-act="d-role" data-user="${esc(d.username)}" title="${on
@@ -897,7 +899,7 @@
       const f = event.target.elements;
       try {
         await api(`${API}/hospitals/${Number(f.hospital_id.value)}/managers`, {method: "POST", body: {
-          username: f.username.value.trim().toLowerCase(),
+          username: f.username.value.trim().toLowerCase(), doctor: f.doctor.checked,
         }});
         event.target.reset();
         event.target.classList.add("hidden");

@@ -1858,6 +1858,24 @@ async def login_page(request: Request):
     return _doctor_login_page(request, None)
 
 
+@app.get("/rol/{rol}")
+async def switch_role(rol: str, request: Request):
+    """Rol sekmesi: o rolün oturumu yoksa kişinin kendi kimliğiyle açılır.
+    Kurum hesabıysa Microsoft'a (çoğunlukla tek tıkla döner), değilse girişe."""
+    target = {"doctor": "/doctor", "manager": "/hastane"}.get(rol)
+    found = roller.oturumlar(request)
+    if not target or not found:
+        return RedirectResponse(LOGIN_PAGE, status_code=303)
+    if rol in found:
+        return RedirectResponse(target, status_code=303)
+    user = next(iter(found.values()))["user"]
+    if rol not in roller.kisinin_rolleri(request):
+        return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
+    if await asyncio.to_thread(auth.giris_yontemi, user) == "microsoft":
+        return RedirectResponse(f"/auth/microsoft/start?hint={quote(user)}&next={target}", status_code=303)
+    return RedirectResponse(LOGIN_PAGE, status_code=303)
+
+
 @app.get("/panel")
 async def first_panel(request: Request):
     return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)

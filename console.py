@@ -132,6 +132,7 @@ class DoctorEditIn(BaseModel):
 class ManagerIn(BaseModel):
     display_name: str = ""
     username: str | None = None
+    doctor: bool = False  # yönetici aynı zamanda doktor (koltuk kullanır, kayıt alır)
 
 
 class OwnDoctorIn(BaseModel):
@@ -670,7 +671,7 @@ class ManagerRoleIn(BaseModel):
 
 
 def _set_manager_role(session: dict, account: dict, on: bool) -> dict:
-    """Rol: doktoru aynı hastanenin yöneticisi yap ya da yöneticiliğini kaldır.
+    """Rol: doktoru aynı hastanenin yöneticisi yap ya da yöneticiliğini kaldır (yalnız admin).
 
     Yönetici kaydı doktorla aynı kullanıcı adını ve aynı giriş bilgisini taşır
     (Microsoft'ta kurum hesabı, şifreli hastanede doktorun şifresi); kişi tek
@@ -797,11 +798,17 @@ async def console_manager_create(hospital_id: int, body: ManagerIn,
         if db.manager_get(email):
             raise HTTPException(status_code=409, detail="Bu e-posta zaten yönetici")
         display_name = (body.display_name or "").strip() or email
+        if body.doctor and not db.doctor_account_get(email):
+            # Önce doktor hesabı (koltuk kontrolü burada); sonra aynı e-postayla yönetici.
+            if _seats_left(hospital) == 0:
+                raise HTTPException(status_code=409, detail="Hastanenin doktor koltuğu dolu")
+            _create_doctor_by_email(session, hospital, email)
         db.manager_create(email, display_name, hospital["id"], auth.SSO_PASSWORD_HASH)
-        _audit(session, "manager.create", email, {"display_name": display_name},
+        _audit(session, "manager.create", email, {"display_name": display_name,
+                                                  "rol": "doktor + yönetici" if body.doctor else "yönetici"},
                hospital_id=hospital["id"])
         return {"username": email, "display_name": display_name, "password": None,
-                "hospital": hospital["name"], "login": "microsoft"}
+                "hospital": hospital["name"], "login": "microsoft", "doctor": body.doctor}
     display_name, username = _new_identity(body.display_name, body.username, "Yönetici")
     password = auth.sifre_uret()
     db.manager_create(username, display_name, hospital["id"], auth.sifre_hashle(password))
@@ -1025,12 +1032,6 @@ async def hospital_doctor_reset(username: str, session: dict = Depends(hospital_
 async def hospital_doctor_active(username: str, body: DoctorActiveIn,
                                  session: dict = Depends(hospital_manager)):
     return _set_doctor_active(session, _own_doctor(session, username), body.active)
-
-
-@router.post("/hastane/api/doctors/{username}/manager")
-async def hospital_doctor_manager(username: str, body: ManagerRoleIn,
-                                  session: dict = Depends(hospital_manager)):
-    return _set_manager_role(session, _own_doctor(session, username), body.manager)
 
 
 @router.delete("/hastane/api/doctors/{username}")

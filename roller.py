@@ -48,13 +48,30 @@ def oturumlar(request: Request) -> dict[str, dict]:
     return found
 
 
-def sekmeler(request: Request, aktif: str) -> list[dict]:
-    """Panelin üstündeki rol sekmeleri. Tek rolü olana boş liste (sekme çubuğu çıkmaz)."""
+def kisinin_rolleri(request: Request) -> set[str]:
+    """Bu kişinin (açık oturumundaki kullanıcı adı) sahip olduğu roller; o rolün
+    oturumu bu tarayıcıda açık olmasa da (ör. yalnız yönetici olarak girmiş doktor)."""
     found = oturumlar(request)
-    if len(found) < 2:
+    roles = set(found)
+    for session in found.values():
+        user = session["user"]
+        if auth.doktor_bilgisi(user):
+            roles.add("doctor")
+        if auth.yonetici_bilgisi(user):
+            roles.add("manager")
+    return roles
+
+
+def sekmeler(request: Request, aktif: str) -> list[dict]:
+    """Panelin üstündeki rol sekmeleri. Tek rolü olana boş liste (sekme çubuğu çıkmaz).
+    Oturumu açık olmayan rolün sekmesi /rol/<rol>'e gider: girişi o rol için tamamlar."""
+    roles = kisinin_rolleri(request)
+    if len(roles) < 2:
         return []
-    return [{"rol": rol, "ad": ad, "adres": adres, "simge": simge, "aktif": rol == aktif}
-            for rol, ad, adres, simge in ROLLER if rol in found]
+    found = oturumlar(request)
+    return [{"rol": rol, "ad": ad, "adres": adres if rol in found else f"/rol/{rol}",
+             "simge": simge, "aktif": rol == aktif}
+            for rol, ad, adres, simge in ROLLER if rol in roles]
 
 
 def ilk_panel(request: Request) -> str | None:

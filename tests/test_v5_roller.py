@@ -101,20 +101,49 @@ class RoleLoginTests(_RoleBase):
         self.assertEqual(c.get("/hastane/api/overview").status_code, 401)
         self.assertEqual(c.get("/doctor").status_code, 200)
 
-    def test_manager_cannot_grant_roles_outside_own_hospital_or_drop_own(self):
+    def test_only_admin_grants_the_manager_role(self):
+        """Yönetici rolünü yalnız admin verir; hastane yöneticisinin panelinde bu yetki yok."""
         self.make_manager(self.doctor)
         c = self.client()
         c.post("/giris", data={"user": self.doctor, "password": self.password})
-        other = self.admin.post("/admin/api/yonetim/doctors", headers=H, json={
-            "hospital_id": self.ms_hid, "email": "baska@mlpcare.com"}).json()["username"]
-        self.assertEqual(c.post(f"/hastane/api/doctors/{other}/manager", headers=H,
-                                json={"manager": True}).status_code, 404)
-        self.assertEqual(c.post(f"/hastane/api/doctors/{self.doctor}/manager", headers=H,
-                                json={"manager": False}).status_code, 409)
-        # Hastane paneline yönetici listesi gitmez; yalnız kendi yöneticilerinin adları.
+        for on in (True, False):
+            r = c.post(f"/hastane/api/doctors/{self.doctor}/manager", headers=H, json={"manager": on})
+            self.assertIn(r.status_code, (404, 405))
+        self.assertIsNotNone(db.manager_get(self.doctor))
+        self.assertEqual(c.post(f"/admin/api/yonetim/doctors/{self.doctor}/manager", headers=H,
+                                json={"manager": False}).status_code, 401)
         overview = c.get("/hastane/api/overview").json()
         self.assertNotIn("managers", overview)
         self.assertEqual(overview["manager_users"], [self.doctor])
+
+    def test_admin_adds_manager_who_is_also_doctor(self):
+        email = "bashekim@mlpcare.com"
+        r = self.admin.post(f"/admin/api/yonetim/hospitals/{self.ms_hid}/managers", headers=H,
+                            json={"username": email, "doctor": True})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIsNotNone(db.doctor_account_get(email))
+        self.assertIsNotNone(db.manager_get(email))
+        c, login = self.sso_login(claims(email, oid="oid-7"))
+        self.assertEqual(login.headers["location"], "/doctor")
+        self.assertIn("role-tabs", c.get("/hastane").text)
+
+    def test_tab_for_role_without_open_session_leads_through_login(self):
+        """Yalnız yönetici olarak girmiş doktor da "Görüşmelerim" sekmesini görür."""
+        email = "basekim@mlpcare.com"
+        self.admin.post("/admin/api/yonetim/doctors", headers=H, json={"hospital_id": self.ms_hid, "email": email})
+        self.make_manager(email)
+        c = self.client()
+        c.cookies.set(auth.MANAGER_COOKIE, auth.token_uret(email, "manager"))
+        page = c.get("/hastane").text
+        self.assertIn('href="/rol/doctor"', page)
+        with patch.object(auth, "giris_yontemi", return_value="microsoft"):
+            r = c.get("/rol/doctor", follow_redirects=False)
+        self.assertTrue(r.headers["location"].startswith("/auth/microsoft/start?hint=basekim%40mlpcare.com&next=/doctor"))
+        # Rolü olmayan sekmeye gidilemez.
+        stranger = self.client()
+        stranger.cookies.set(auth.MANAGER_COOKIE, auth.token_uret(email, "manager"))
+        self.make_manager(email, on=False)
+        self.assertEqual(stranger.get("/rol/manager", follow_redirects=False).headers["location"], "/giris")
 
     def test_password_reset_keeps_one_password_for_both_roles(self):
         self.make_manager(self.doctor)
