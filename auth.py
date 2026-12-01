@@ -16,6 +16,7 @@ import logging
 import threading
 from datetime import date, datetime
 
+import config
 import db
 import ldap_auth
 
@@ -328,7 +329,7 @@ SSO_ONLY_MESSAGE = ("Bu hesap kurum hesabıyla girer: \"Kurum hesabıyla giriş 
 
 
 def giris_yontemi(user: str) -> str:
-    """'microsoft' ya da 'password'.
+    """'microsoft', 'password' ya da (şifreli giriş kapalıyken) 'kayitsiz'.
 
     Bu soru giriş ekranında herkese açık; yanıtı hangi kurumlarla çalıştığımızı
     ele vermemeli. Bu yüzden kurum girişi açık müşterinin alan adı da, Microsoft
@@ -336,6 +337,12 @@ def giris_yontemi(user: str) -> str:
     müşteri olmayan kurum Microsoft'tan döndükten sonra reddedilir. Şifreli
     hesabı olan e-posta (ör. şifreli şubede açılmış doktor) şifreye gider.
     """
+    method = _giris_yontemi(user)
+    # Şifreli giriş kapalı (config.PASSWORD_LOGIN): şifre kutusu hiç açılmaz.
+    return method if method == "microsoft" or config.PASSWORD_LOGIN else "kayitsiz"
+
+
+def _giris_yontemi(user: str) -> str:
     import sso  # döngüsel içe aktarmayı önle
     user = (user or "").strip().lower()
     if not sso.etkin() or "@" not in user:

@@ -277,7 +277,7 @@ void main() {
     );
 
     expect(find.text('OneNotes'), findsOneWidget);
-    expect(find.textContaining('v4.2.2'), findsOneWidget);
+    expect(find.textContaining('v4.3.0'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('usernameField')), 'admin');
     await tester.enterText(find.byKey(const Key('passwordField')), 'secret');
     await tester.tap(find.byKey(const Key('loginButton')));

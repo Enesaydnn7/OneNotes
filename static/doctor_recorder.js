@@ -11,6 +11,7 @@
 const REC_SIGNAL_THRESHOLD = 0.006;     // app.js ile ayni sessizlik esigi
 const REC_POLL_MS = 2500;
 const REC_POLL_LIMIT_MS = 20 * 60 * 1000;
+const REC_LIVE_MS = 30 * 1000;           // "Görüşmede" yoklaması (sunucu 90 sn bekler)
 
 const rec = {
   state: "idle",        // idle | recording | uploading | transcribing | analyzing | error
@@ -28,6 +29,23 @@ function recPatientJson(p) {
   const keys = ["visit_id", "clinical_card_id", "patient_id", "patient_name", "patient_no",
                 "protocol_no", "department", "doctor_name", "task", "status", "clinical_card_url"];
   return Object.fromEntries(keys.map(k => [k, String(p?.[k] ?? "")]));
+}
+
+/* Hastane yöneticisi panelindeki "Görüşmede" durumu. Kayıt sürerken yarım
+   dakikada bir yoklanır; ses gönderilince sunucu kendisi "analiz" der.
+   Yoklama düşerse kayıt etkilenmez. */
+function recLive(state) {
+  const p = rec.patient || {};
+  const patient = [p.patient_name, p.protocol_no || (p.visit_id ? `V-${p.visit_id}` : "")].filter(Boolean).join(" · ");
+  fetch("/doctor/api/live", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({state, patient: patient.slice(0, 160)}), keepalive: true,
+  }).catch(() => {});
+}
+
+function recLiveStop() {
+  clearInterval(rec.liveTimer);
+  rec.liveTimer = null;
 }
 
 function recBusy() { return !["idle", "error"].includes(rec.state); }
@@ -187,6 +205,9 @@ async function recStart() {
   rec.startedAt = Date.now();
   rec.media.start(1000);
   recSet("recording", {patient, error: ""});
+  recLive("recording");
+  recLiveStop();
+  rec.liveTimer = setInterval(() => recLive("recording"), REC_LIVE_MS);
   recStartMeter(rec.stream);
   rec.timer = setInterval(() => { const c = $("rc-clock"); if (c) c.textContent = recClock(); }, 500);
 }
@@ -202,8 +223,11 @@ function recFinished() {
   const blob = new Blob(rec.chunks, {type: mime});
   const peak = rec.peak;
   recReleaseMic();
+  recLiveStop();
   rec.media = null;
   rec.chunks = [];
+  // Gönderilmeyecek kayıt: "Görüşmede" hemen düşer (gönderilende sunucu "analiz" yazar).
+  if (rec.cancelled || rec.lost || (peak !== null && peak < REC_SIGNAL_THRESHOLD) || blob.size < 1000) recLive("idle");
   if (rec.cancelled) { recSet("idle", {patient: null, blob: null}); toast("Kayıt iptal edildi, gönderilmedi."); return; }
   if (rec.lost) { recSet("error", {error: "Mikrofon bağlantısı kayıt sırasında kesildi.", blob: null}); return; }
   if (peak !== null && peak < REC_SIGNAL_THRESHOLD) {

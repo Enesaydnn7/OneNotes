@@ -7,6 +7,7 @@ LLM katmanı — tek motor: Gemini.
 """
 import json
 import asyncio
+import logging
 from copy import deepcopy
 import re
 import time
@@ -16,6 +17,8 @@ import config
 import prompts
 import pricing
 from api_resilience import call_with_retry
+
+logger = logging.getLogger("klinik")
 
 
 def _extract_json(text: str) -> dict:
@@ -345,22 +348,50 @@ async def analyze_all(transcript: str, progress=None) -> dict:
                 await _progress(progress, step, "completed", completed)
         return data, usage
 
-    (hasta, uh), (doktor, ud), (yonetim, uy), (comed, uc) = await asyncio.gather(
+    async def run_level():
+        # Veri seviyesi yan bilgidir: alınamazsa raporlar yine kaydedilir.
+        try:
+            return await asyncio.to_thread(_gemini, prompts.SYSTEM_SEVIYE, user)
+        except Exception:  # noqa: BLE001
+            logger.warning("Veri seviyesi alınamadı", exc_info=True)
+            return None, {"input": 0, "output": 0, "total": 0}
+
+    (hasta, uh), (doktor, ud), (yonetim, uy), (comed, uc), (seviye, us) = await asyncio.gather(
         run_report("hasta", prompts.SYSTEM_HASTA),
         run_report("doktor", prompts.SYSTEM_DOKTOR),
         run_report("yonetim", prompts.SYSTEM_YONETIM),
         run_report("comed", prompts.SYSTEM_COMED, visible=False),
+        run_level(),
     )
     comed = _reconcile_comed_with_epicrisis(transcript, doktor, comed)
     secs = round(time.time() - t0, 1)
-    inp = uh["input"] + ud["input"] + uy["input"] + uc["input"]
-    out = uh["output"] + ud["output"] + uy["output"] + uc["output"]
+    inp = uh["input"] + ud["input"] + uy["input"] + uc["input"] + us["input"]
+    out = uh["output"] + ud["output"] + uy["output"] + uc["output"] + us["output"]
     return {
         "hasta": hasta, "doktor": doktor, "yonetim": yonetim, "comed": comed,
+        "veri_seviyesi": veri_seviyesi(seviye),
         "provider": config.label(),
         "usage": {
             "input": inp, "output": out, "total": inp + out,
             "cost_usd": round(pricing.text_cost(inp, out), 6),
-            "seconds": secs, "calls": 4, "parallel": True,
+            "seconds": secs, "calls": 5, "parallel": True,
         },
     }
+
+
+def veri_seviyesi(data) -> dict | None:
+    """Modelin yanıtını {seviye: S1|S2|S3, gerekce, eksikler} biçimine indir; geçersizse None."""
+    if not isinstance(data, dict):
+        return None
+    level = str(data.get("seviye") or "").strip().upper()
+    if level not in {"S1", "S2", "S3"}:
+        return None
+    missing = data.get("eksikler") if isinstance(data.get("eksikler"), list) else []
+    return {"seviye": level, "gerekce": str(data.get("gerekce") or "").strip()[:400],
+            "eksikler": [str(item).strip()[:60] for item in missing if str(item).strip()][:4]}
+
+
+def seviye_belirle(transcript: str) -> dict | None:
+    """Eski kayıtlar için tek başına veri seviyesi (scripts/veri_seviyesi_doldur.py)."""
+    data, _ = _gemini(prompts.SYSTEM_SEVIYE, _user_message(transcript))
+    return veri_seviyesi(data)

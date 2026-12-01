@@ -19,7 +19,7 @@ import time
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -1755,6 +1755,37 @@ def _init_tenancy(c):
     # henüz yok), "microsoft", "comed" ya da "" (elle girildi; kendiliğinden değişmez).
     _add_columns(c, "doctor_accounts", {"audio_access": "INTEGER NOT NULL DEFAULT 1",
                                         "name_source": "TEXT NOT NULL DEFAULT ''"})
+    # Giriş denemeleri (1 Aralık): giriş ekranına yazılan her e-posta ve sonucu
+    # (Microsoft'a gitti, kayıtlı değil, girdi, giremedi). Admin panelinde listelenir;
+    # LOGIN_ATTEMPT_DAYS günden eskisi silinir.
+    c.execute(f"""
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            id {pk},
+            at TEXT NOT NULL,
+            email TEXT NOT NULL DEFAULT '',
+            result TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT '',
+            client TEXT NOT NULL DEFAULT '',
+            ip TEXT NOT NULL DEFAULT '',
+            user_agent TEXT NOT NULL DEFAULT '',
+            hospital_id INTEGER
+        )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS ix_login_attempts_at ON login_attempts(at)")
+    # Doktorun o anki görüşmesi (hastane yöneticisi panelinde "Görüşmede"). Kayıt
+    # sürerken istemci yarım dakikada bir yoklar; kayıt bitince analiz, sonra rapor.
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS live_sessions (
+            doctor_user TEXT PRIMARY KEY,
+            hospital_id INTEGER,
+            state TEXT NOT NULL,
+            patient TEXT NOT NULL DEFAULT '',
+            client TEXT NOT NULL DEFAULT '',
+            started_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            record_id BIGINT
+        )
+    """)
     c.execute("CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY, at TEXT NOT NULL)")
     if _migration_once(c, "owner_role_v1"):
         # Hasta uygulamasından gelen eski kayıtlar: metadata'da api_role=patient ya da
@@ -2380,3 +2411,94 @@ def comed_api_run_merge(transfer_id: int, new_results: dict) -> dict:
 def comed_api_run_clear(transfer_id: int) -> None:
     with _lock, _conn() as c:
         c.execute("DELETE FROM comed_api_runs WHERE transfer_id=?", (transfer_id,))
+
+
+# ---- Giriş denemeleri (admin panelinde "Giriş denemeleri") ----
+LOGIN_ATTEMPT_DAYS = 90
+
+
+def _tr_now() -> datetime:
+    """Türkiye saati (UTC+3, yaz saati yok). Sunucu kabı UTC'de çalışır; giriş
+    kaydı adminin okuyacağı saatle yazılır."""
+    return datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=3)
+
+
+def login_attempt_add(email: str, result: str, detail: str = "", client: str = "",
+                      ip: str = "", user_agent: str = "", hospital_id: int | None = None) -> None:
+    now = _tr_now()
+    cutoff = (now - timedelta(days=LOGIN_ATTEMPT_DAYS)).isoformat(timespec="seconds")
+    with _lock, _conn() as c:
+        c.execute(
+            """INSERT INTO login_attempts (at, email, result, detail, client, ip, user_agent, hospital_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (now.isoformat(timespec="seconds"), (email or "").strip().lower()[:200], result[:30], (detail or "")[:300],
+             (client or "")[:30], (ip or "")[:64], (user_agent or "")[:300], hospital_id),
+        )
+        c.execute("DELETE FROM login_attempts WHERE at < ?", (cutoff,))
+
+
+def login_attempt_list(limit: int = 300, result: str | None = None, q: str | None = None) -> list[dict]:
+    where, params = [], []
+    if result:
+        where.append("result=?")
+        params.append(result)
+    if q:
+        where.append("(LOWER(email) LIKE ? OR ip LIKE ?)")
+        params += [f"%{q.strip().lower()}%", f"%{q.strip()}%"]
+    sql = "SELECT * FROM login_attempts"
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY id DESC LIMIT ?"
+    params.append(max(1, min(int(limit), 1000)))
+    with _lock, _conn() as c:
+        return [dict(row) for row in c.execute(sql, params).fetchall()]
+
+
+# ---- Doktorun o anki görüşmesi (hastane yöneticisi panelinde "Görüşmede") ----
+# Yoklama gelmezse durum düşer: kayıt sürerken 90 sn, analizde 10 dk; rapor hazır
+# bilgisi 3 dk görünür.
+LIVE_TTL = {"recording": 90, "processing": 600, "done": 180}
+
+
+def live_set(doctor_user: str, state: str, hospital_id: int | None = None,
+             patient: str = "", client: str = "", record_id: int | None = None) -> dict:
+    now = _now()
+    with _lock, _conn() as c:
+        row = c.execute("SELECT * FROM live_sessions WHERE doctor_user=?", (doctor_user,)).fetchone()
+        fresh = row and _live_fresh(dict(row))
+        if row and fresh and row["state"] == "recording" and state == "recording":
+            # Aynı görüşmenin yoklaması: başlama saati ve hasta korunur.
+            c.execute("""UPDATE live_sessions SET updated_at=?, patient=COALESCE(NULLIF(?, ''), patient),
+                         client=COALESCE(NULLIF(?, ''), client) WHERE doctor_user=?""",
+                      (now, patient, client, doctor_user))
+        elif row:
+            started = row["started_at"] if (fresh and state != "recording") else now
+            c.execute("""UPDATE live_sessions SET hospital_id=?, state=?, patient=?, client=?,
+                         started_at=?, updated_at=?, record_id=? WHERE doctor_user=?""",
+                      (hospital_id, state, patient or (row["patient"] if fresh else ""),
+                       client or row["client"], started, now, record_id, doctor_user))
+        else:
+            c.execute("""INSERT INTO live_sessions (doctor_user, hospital_id, state, patient, client,
+                         started_at, updated_at, record_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                      (doctor_user, hospital_id, state, patient, client, now, now, record_id))
+        return dict(c.execute("SELECT * FROM live_sessions WHERE doctor_user=?", (doctor_user,)).fetchone())
+
+
+def live_clear(doctor_user: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM live_sessions WHERE doctor_user=?", (doctor_user,))
+
+
+def _live_fresh(row: dict) -> bool:
+    try:
+        age = (datetime.now() - datetime.fromisoformat(row["updated_at"])).total_seconds()
+    except (TypeError, ValueError):
+        return False
+    return age <= LIVE_TTL.get(row.get("state"), 0)
+
+
+def live_for_hospital(hospital_id: int) -> list[dict]:
+    with _lock, _conn() as c:
+        rows = [dict(row) for row in c.execute(
+            "SELECT * FROM live_sessions WHERE hospital_id=?", (hospital_id,)).fetchall()]
+    return [row for row in rows if _live_fresh(row)]

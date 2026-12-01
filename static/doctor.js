@@ -396,6 +396,39 @@ function restoreLiveAudio(root) {
   slot.replaceWith(kept || createAudioPlayer(src));
 }
 
+/* Ziyaret Diyalog Veri Seviyesi: yapay zekâ görüşmeyi kartı ne kadar doldurmaya
+   yettiğine göre S1/S2/S3'e ayırır (llm.veri_seviyesi). (i) balonu üç seviyeyi
+   anlatır, bu görüşmeninkini öne çıkarır. Seviyesi olmayan eski kayıtta görünmez. */
+const VERI_SEVIYELERI = [
+  ["S1", "Yalnız zorunlu", "Görüşmede yalnız kartın zorunlu alanlarına yetecek bilgi var: şikayet, süre, kısa öykü, ön tanı."],
+  ["S2", "Ortalama (en uygun)", "Zorunlu bilgilere ek olarak özgeçmiş, ilaçlar, alerji, muayene bulguları ve planın çoğu konuşulmuş."],
+  ["S3", "Kapsamlı", "Kartın neredeyse her bölümü dolduracak kadar bilgi var: sistem sorgusu, soygeçmiş, vital, ayrıntılı muayene, kontrol planı."],
+];
+
+function levelBadge(level) {
+  const current = VERI_SEVIYELERI.find(([key]) => key === level?.seviye);
+  if (!current) return "";
+  const n = Number(current[0].slice(1));
+  const rows = VERI_SEVIYELERI.map(([key, label, text]) => `<li class="${key === current[0] ? "on" : ""}">
+      <b>${key}</b><span><em>${label}</em>${text}</span></li>`).join("");
+  const missing = (level.eksikler || []).length
+    ? `<p class="vl-miss"><b>Üst seviye için eksik:</b> ${level.eksikler.map(esc).join(", ")}</p>` : "";
+  return `<span class="veri-lvl lvl-${n}">
+    <span class="vl-name">Ziyaret Diyalog Veri Seviyesi</span>
+    <b class="vl-badge"><span class="vl-bars" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>
+      ${current[0]} · ${current[1]}</b>
+    <span class="vl-info" tabindex="0" role="button" aria-label="Veri seviyesi nedir?" aria-describedby="vl-tip-${n}">
+      <i class="bi bi-info-circle"></i>
+      <span class="vl-tip" role="tooltip" id="vl-tip-${n}">
+        <strong>Ziyaret Diyalog Veri Seviyesi</strong>
+        <small>Yapay zekâ, görüşmede konuşulan bilginin tıbbi kartı ne kadar doldurmaya yettiğine bakar.</small>
+        <ul>${rows}</ul>
+        ${level.gerekce ? `<p><b>Bu görüşme:</b> ${esc(level.gerekce)}</p>` : ""}${missing}
+      </span>
+    </span>
+  </span>`;
+}
+
 function drawDetail(id, sekme) {
   const k = cache[id];
   const det = $("det-" + id);
@@ -404,6 +437,7 @@ function drawDetail(id, sekme) {
   const meta = `<div class="det-meta">
     <span>Kayıt <b>#${k.id}</b></span>
     <span>Tarih <b>${esc((k.olusturma || "").replace("T", " "))}</b></span>
+    ${levelBadge((k.metadata || {}).veri_seviyesi)}
   </div>`;
 
   const audio = k.ses_var ? `<div class="det-audio">

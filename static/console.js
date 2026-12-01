@@ -187,7 +187,7 @@
         : d.name_source === "comed" ? '<div class="c-sub" title="Ad COMED\'den alındı"><i class="bi bi-check2"></i> COMED\'deki ad</div>' : "";
       return `
       <tr class="${d.active ? "" : "off"}">
-        <td><div class="c-name">${esc(d.display_name)}${isManager(d) ? ' <span class="c-badge role" title="Bu kişi aynı zamanda hastane yöneticisi">Yönetici</span>' : ""}</div>${namePending}</td>
+        <td><div class="c-name">${esc(d.display_name)}${isManager(d) ? ' <span class="c-badge role" title="Bu kişi aynı zamanda hastane yöneticisi">Yönetici</span>' : ""}${liveBadge(d.username)}</div>${namePending}</td>
         <td><span class="c-mono">${esc(d.username)}</span>${ldap ? '<div class="c-sub">kurumsal giriş</div>' : ""}</td>
         <td class="col-hospital">${esc(d.hospital_name || "—")}</td>
         <td>${fmtDate(d.last_login_at)}${d.last_login_client ? `<div class="c-sub">${esc(d.last_login_client)}</div>` : ""}</td>
@@ -214,6 +214,15 @@
       select.innerHTML = options;
       if (current) select.value = current;
     }
+  }
+
+  // Hastane paneli: doktor şu an görüşmedeyse satırında rozet (durum: reports.live, bkz. loadLive).
+  const liveNow = {};
+  function liveBadge(username) {
+    const item = liveNow[username];
+    if (!item || item.state === "done") return "";
+    return ` <span class="r-chip lv-chip lv-${item.state}" title="${item.state === "recording" ? "Şu an görüşmede" : "Görüşme analiz ediliyor"}">${
+      item.state === "recording" ? '<span class="lv-dot" aria-hidden="true"></span> Görüşmede' : '<span class="lv-spin" aria-hidden="true"></span> Analiz'}</span>`;
   }
 
   async function load() {
@@ -266,6 +275,70 @@
     } catch (error) {
       toast(error.message, true);
     }
+  }
+
+  // ------------------------------------------------------------ giriş denemeleri (yalnız admin)
+  // [renk, simge]; sunucu sonucun Türkçe adını da gönderir.
+  const LOGIN_TONES = {
+    basarili: ["ok", "check-circle-fill"], yonlendirildi: ["info", "microsoft"],
+    kayitsiz: ["warn", "person-x"], reddedildi: ["bad", "x-octagon"],
+    hata: ["bad", "exclamation-triangle"], robot: ["plain", "robot"],
+  };
+  const CLIENT_LABELS = {web: "Web", eklenti: "Eklenti", mobil: "Mobil", uygulama: "Eklenti / mobil"};
+
+  async function loadLogins() {
+    if (!ADMIN || !$("#pane-logins")) return;
+    const params = new URLSearchParams({limit: "500"});
+    if ($("#l-result").value) params.set("result", $("#l-result").value);
+    if ($("#l-q").value.trim()) params.set("q", $("#l-q").value.trim());
+    let data;
+    try {
+      data = await api(`${API}/login-attempts?${params}`);
+    } catch (error) {
+      toast(error.message, true);
+      return;
+    }
+    const select = $("#l-result");
+    if (select.options.length < 2) {
+      select.innerHTML += Object.entries(data.results)
+        .map(([key, label]) => `<option value="${esc(key)}">${esc(label)}</option>`).join("");
+    }
+    // Özet: son 24 saat, sonuca göre (yalnız süzgeçsiz listede anlamlı).
+    if (!$("#l-result").value && !$("#l-q").value.trim()) {
+      const since = new Date(Date.now() - 864e5 + 3 * 36e5).toISOString().slice(0, 19);
+      const counts = {};
+      for (const item of data.items) if (item.at >= since) counts[item.result] = (counts[item.result] || 0) + 1;
+      $("#l-summary").innerHTML = `<span class="c-sub">Son 24 saat</span>` + Object.entries(data.results)
+        .map(([key, label]) => {
+          const [color, icon] = LOGIN_TONES[key] || ["plain", "dot"];
+          return `<button type="button" class="l-sum r-chip ${color}${counts[key] ? "" : " zero"}" data-result="${esc(key)}" title="Yalnız bunları göster">
+            <i class="bi bi-${icon}"></i> ${esc(label)} <b>${counts[key] || 0}</b></button>`;
+        }).join("");
+    }
+    $("#l-body").innerHTML = data.items.length ? data.items.map((item) => {
+      const [color, icon] = LOGIN_TONES[item.result] || ["plain", "dot"];
+      return `<tr>
+        <td class="l-time">${fmtDate(item.at)}</td>
+        <td class="c-mono">${esc(item.email || "—")}${item.hospital ? `<div class="c-sub">${esc(item.hospital)}</div>` : ""}</td>
+        <td><span class="r-chip ${color}"><i class="bi bi-${icon}"></i> ${esc(item.result_label)}</span></td>
+        <td>${esc(CLIENT_LABELS[item.client] || item.client || "—")}</td>
+        <td class="c-mono">${esc(item.ip || "—")}</td>
+        <td class="c-sub" title="${esc(item.user_agent || "")}">${esc(item.detail || "")}</td>
+      </tr>`;
+    }).join("") : '<tr><td colspan="6" class="c-empty">Bu süzgeçte giriş denemesi yok.</td></tr>';
+  }
+
+  if (ADMIN && $("#pane-logins")) {
+    let typing;
+    $("#l-q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(loadLogins, 300); });
+    $("#l-result").addEventListener("change", loadLogins);
+    $("#l-refresh").addEventListener("click", loadLogins);
+    $("#l-summary").addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-result]");
+      if (!chip) return;
+      $("#l-result").value = chip.dataset.result;
+      loadLogins();
+    });
   }
 
   // ------------------------------------------------------------ şifre penceresi
@@ -362,12 +435,14 @@
       for (const other of $$(".c-tab")) other.classList.toggle("active", other === tab);
       for (const pane of $$(".c-pane")) pane.classList.toggle("hidden", pane.id !== `pane-${tab.dataset.tab}`);
       if (tab.dataset.tab === "activity") loadActivity();
+      if (tab.dataset.tab === "logins") loadLogins();
       if (tab.dataset.tab === "reports") loadReports();
     });
   }
 
   // ------------------------------------------------------------ görüşmeler ve verimlilik (hastane kipi)
-  const reports = {items: [], doctors: [], open: null, tab: "doktor", cache: {}};
+  const reports = {items: [], doctors: [], open: null, tab: "doktor", cache: {},
+    live: {}, liveAt: 0, liveSig: "", liveOpen: null, liveLast: null};
   // [etiket, renk, simge]; bilinmeyen durum ham adıyla değil "Aktarılmadı" gibi görünmesin diye ayrı ele alınır
   const COMED_LABELS = {
     ready_for_review: ["COMED'e aktarıldı", "ok", "check-circle-fill"],
@@ -403,12 +478,13 @@
 
   function doctorCard(d) {
     const s = d.scores || {};
-    // Kartın tamamı tıklanır: o doktorun görüşmeleri süzülür.
+    // Kartın tamamı tıklanır: o doktorun görüşmeleri süzülür; görüşmedeyse canlı durum açılır.
     const picked = $("#r-doctor")?.value === d.username;
-    return `<article class="perf-card clickable${picked ? " picked" : ""}" data-doctor="${esc(d.username)}" tabindex="0"
-        role="button" aria-pressed="${picked}" title="${esc(d.doctor)} — görüşmelerini göster">
+    const live = reports.live[d.username];
+    return `<article class="perf-card clickable${picked ? " picked" : ""}${live ? ` live lv-${live.state}` : ""}" data-doctor="${esc(d.username)}" tabindex="0"
+        role="button" aria-pressed="${picked}" title="${esc(d.doctor)} — ${live ? LIVE_TEXT[live.state][0] : "görüşmelerini göster"}">
       <header class="perf-head">
-        <span class="r-avatar">${esc(initials(d.doctor))}</span>
+        <span class="r-avatar">${esc(initials(d.doctor))}${live ? '<span class="lv-dot" aria-hidden="true"></span>' : ""}</span>
         <div class="perf-who"><div class="c-name">${esc(d.doctor)}</div><div class="c-sub">${esc(d.username)}</div></div>
         ${scoreRing(s.genel, "genel")}
       </header>
@@ -418,10 +494,171 @@
         <div><b>${d.transfers}</b><span>COMED aktarımı</span></div>
       </div>
       <div class="perf-bars">${SCORE_PARTS.map(([key, label]) => scoreBar(s[key], label)).join("")}</div>
-      <footer class="perf-foot ${d.flags ? "warn" : ""}">${d.flags
+      ${live ? liveFoot(live) : `<footer class="perf-foot ${d.flags ? "warn" : ""}">${d.flags
         ? `<i class="bi bi-exclamation-circle-fill"></i> ${d.flags} görüşme dikkat istiyor`
-        : '<i class="bi bi-check2-circle"></i> Dikkat gerektiren görüşme yok'}</footer>
+        : '<i class="bi bi-check2-circle"></i> Dikkat gerektiren görüşme yok'}</footer>`}
     </article>`;
+  }
+
+  // ------------------------------------------------------------ "Görüşmede" (canlı durum)
+  // [başlık, alt yazı]; durumlar sunucudan: recording → processing → done.
+  const LIVE_TEXT = {
+    recording: ["Görüşmede", "Kayıt sürüyor"],
+    processing: ["Analiz ediliyor", "Ses metne dökülüyor, raporlar hazırlanıyor"],
+    done: ["Rapor hazır", "Görüşme analiz edildi"],
+  };
+  const LIVE_CLIENT = {web: "Doktor paneli", eklenti: "COMED eklentisi", mobil: "Mobil uygulama"};
+  const EQ = '<span class="lv-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+
+  function liveSeconds(item) {
+    // Sunucunun verdiği süre + son yoklamadan beri geçen.
+    return item.seconds + (item.state === "done" ? 0 : Math.floor((Date.now() - reports.liveAt) / 1000));
+  }
+
+  function clock(sec) {
+    const m = Math.floor(sec / 60), ss = String(sec % 60).padStart(2, "0");
+    return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${ss}` : `${String(m).padStart(2, "0")}:${ss}`;
+  }
+
+  function liveIcon(state) {
+    return state === "recording" ? EQ : state === "processing"
+      ? '<span class="lv-spin" aria-hidden="true"></span>' : '<i class="bi bi-check2-circle"></i>';
+  }
+
+  function liveFoot(item) {
+    const [title, sub] = LIVE_TEXT[item.state];
+    return `<footer class="perf-live">
+      <div class="lv-row">${liveIcon(item.state)}
+        <span class="lv-txt"><b>${title}</b><small>${esc(item.patient || sub)}</small></span>
+        ${item.state === "done" ? '<span class="lv-open">Raporu aç <i class="bi bi-arrow-right"></i></span>'
+          : `<span class="lv-clock" data-live-clock="${esc(item.username)}">${clock(liveSeconds(item))}</span>`}
+      </div>
+      <div class="lv-track" aria-hidden="true"><span></span></div>
+    </footer>`;
+  }
+
+  function liveRow(item) {
+    const [title, sub] = LIVE_TEXT[item.state];
+    const icon = item.client === "mobil" ? "phone" : item.client === "eklenti" ? "puzzle" : "display";
+    return `<article class="visit live-visit lv-${item.state}">
+      <button class="visit-main" data-act="live-open" data-user="${esc(item.username)}">
+        <span class="visit-date"><b>Şimdi</b><small data-live-clock="${esc(item.username)}">${item.state === "done" ? "" : clock(liveSeconds(item))}</small></span>
+        <span class="visit-doc"><span class="r-avatar sm">${esc(initials(item.doctor))}<span class="lv-dot" aria-hidden="true"></span></span>${esc(item.doctor)}</span>
+        <span class="visit-sum"><span class="visit-text">${esc(item.patient || sub)}</span>
+          <span class="visit-chips"><span class="r-chip lv-chip">${liveIcon(item.state)} ${title}</span>
+            <span class="r-chip plain"><i class="bi bi-${icon}"></i> ${esc(LIVE_CLIENT[item.client] || "OneNotes")}</span></span></span>
+        <span class="visit-score"><span class="lv-skel" aria-hidden="true"></span></span>
+        <span class="visit-go">${item.state === "done" ? "Raporu aç" : "Durumu gör"} <i class="bi bi-chevron-right"></i></span>
+      </button>
+    </article>`;
+  }
+
+  function drawLiveModal() {
+    const name = reports.liveOpen;
+    if (!name) return;
+    const item = reports.live[name] || reports.liveLast;
+    if (!item) return;
+    // Yoklamadan düşen görüşme: rapor kaydedilmeden durum kayboldu (vazgeçildi ya da yarıda kaldı).
+    const ended = !reports.live[name];
+    const state = ended && item.state !== "done" ? "ended" : item.state;
+    const [title, sub] = LIVE_TEXT[state] || ["Görüşme sona erdi", "Kayıt gönderilmedi ya da yarıda kaldı"];
+    const steps = [["recording", "Görüşme"], ["processing", "Analiz"], ["done", "Rapor hazır"]];
+    const at = steps.findIndex(([key]) => key === state);
+    const orb = state === "recording" ? EQ : state === "processing" ? '<span class="lv-spin"></span>'
+      : state === "done" ? '<i class="bi bi-check-lg"></i>' : '<i class="bi bi-dash-lg"></i>';
+    const note = state === "recording"
+      ? "Ses, doktor kaydı bitirince gönderilir; o zamana kadar görüşmenin içeriği görünmez. Bu ekran kendiliğinden yenilenir."
+      : state === "processing" ? "Görüşme bitti. Rapor birkaç dakika içinde hazır olur; hazır olunca buradan açabilirsiniz."
+      : state === "done" ? "Rapor hazır. Aşağıdan açabilirsiniz." : "Doktor kaydı iptal etmiş ya da kayıt gönderilememiş olabilir.";
+    $("#live-body").innerHTML = `
+      <div class="lv-hero">
+        <span class="r-avatar">${esc(initials(item.doctor))}</span>
+        <div><h3 id="live-title">${esc(item.doctor)}</h3>
+          <div class="c-sub">${esc(LIVE_CLIENT[item.client] || "OneNotes")} üzerinden</div></div>
+      </div>
+      <div class="lv-stage lv-${state}">
+        <div class="lv-orb">${orb}</div>
+        <div class="lv-state">${title}</div>
+        ${state === "recording" || state === "processing"
+          ? `<div class="lv-big" data-live-clock="${esc(item.username)}">${clock(liveSeconds(item))}</div>` : ""}
+        <div class="lv-patient">${item.patient ? `<i class="bi bi-person"></i> ${esc(item.patient)}` : esc(sub)}</div>
+      </div>
+      <ol class="lv-steps">${steps.map(([key, label], i) => `<li class="${at < 0 ? "" : i < at || (i === at && key === "done") ? "done" : i === at ? "active" : ""}">
+        <span>${i < at || (i === at && key === "done") ? '<i class="bi bi-check2"></i>' : i + 1}</span>${label}</li>`).join("")}</ol>
+      <p class="c-hint lv-note"><i class="bi bi-info-circle"></i> ${note}</p>
+      <div class="c-actions">${state === "done" && item.record_id
+        ? `<button class="mini-btn primary" data-act="live-report" data-rid="${item.record_id}" data-user="${esc(item.username)}"><i class="bi bi-file-earmark-medical"></i> Raporu aç</button>`
+        : '<button class="mini-btn" data-act="live-close">Kapat</button>'}</div>`;
+  }
+
+  function openLive(username) {
+    reports.liveOpen = username;
+    reports.liveLast = reports.live[username] || null;
+    drawLiveModal();
+    $("#live-modal").classList.remove("hidden");
+    $("#live-close").focus();
+  }
+
+  function closeLive() {
+    reports.liveOpen = null;
+    $("#live-modal").classList.add("hidden");
+  }
+
+  async function showLiveReport(recordId, username) {
+    closeLive();
+    if ($("#pane-reports").classList.contains("hidden")) openTab("reports");
+    if (!reports.items.some((r) => r.id === recordId)) await loadReports();
+    $("#r-doctor").value = username;
+    reports.open = null;
+    renderDoctorCards();
+    renderLiveRows();
+    await openReport(recordId);
+    $(`#r-det-${recordId}`)?.closest(".visit")?.scrollIntoView({behavior: "smooth", block: "start"});
+  }
+
+  function renderDoctorCards() {
+    // Raporu olmayan doktor da görüşmedeyse kartı görünsün.
+    const known = new Set(reports.doctors.map((d) => d.username));
+    const extra = Object.values(reports.live).filter((item) => !known.has(item.username)).map((item) => ({
+      username: item.username, doctor: item.doctor, count: 0, month: 0, transfers: 0, scores: {}, flags: 0}));
+    const cards = [...reports.doctors, ...extra];
+    $("#r-doctors").innerHTML = cards.length ? cards.map(doctorCard).join("")
+      : '<div class="r-empty"><i class="bi bi-people"></i> Henüz görüşme yapan doktor yok.</div>';
+  }
+
+  function renderLiveRows() {
+    const box = $("#r-live");
+    if (!box) return;
+    const who = $("#r-doctor").value;
+    box.innerHTML = Object.values(reports.live).filter((item) => !who || item.username === who).map(liveRow).join("");
+  }
+
+  async function loadLive() {
+    if (ADMIN || !$("#pane-reports")) return;
+    let data;
+    try {
+      data = await api(`${API}/live`);
+    } catch (_) {
+      return;  // yoklama düşerse panel bozulmaz
+    }
+    const items = data.items || [];
+    reports.live = Object.fromEntries(items.map((item) => [item.username, item]));
+    for (const key of Object.keys(liveNow)) delete liveNow[key];
+    Object.assign(liveNow, reports.live);
+    reports.liveAt = Date.now();
+    if (reports.liveOpen && reports.live[reports.liveOpen]) reports.liveLast = reports.live[reports.liveOpen];
+    const sig = JSON.stringify(items.map((i) => [i.username, i.state, i.patient, i.record_id]));
+    if (sig === reports.liveSig) return;
+    reports.liveSig = sig;
+    // Yeni hazır olan rapor listede yoksa liste yenilenir (açık rapor okunmuyorsa).
+    const fresh = items.some((i) => i.state === "done" && !reports.items.some((r) => r.id === i.record_id));
+    if (fresh && !reports.open) await loadReports();
+    else {
+      renderDoctorCards();
+      renderLiveRows();
+    }
+    renderDoctors();
+    drawLiveModal();
   }
 
   async function loadReports() {
@@ -439,8 +676,8 @@
     select.innerHTML = '<option value="">Tüm doktorlar</option>' + reports.doctors
       .map((d) => `<option value="${esc(d.username)}">${esc(d.doctor)}</option>`).join("");
     select.value = chosen;
-    $("#r-doctors").innerHTML = reports.doctors.length ? reports.doctors.map(doctorCard).join("")
-      : '<div class="r-empty"><i class="bi bi-people"></i> Henüz görüşme yapan doktor yok.</div>';
+    renderDoctorCards();
+    renderLiveRows();
     renderReports();
   }
 
@@ -510,9 +747,16 @@
   }
 
   function pickDoctorCard(card) {
+    const live = reports.live[card.dataset.doctor];
+    if (live) {
+      if (live.state === "done" && live.record_id) showLiveReport(live.record_id, live.username);
+      else openLive(live.username);
+      return;
+    }
     const select = $("#r-doctor");
     select.value = select.value === card.dataset.doctor ? "" : card.dataset.doctor;
-    $("#r-doctors").innerHTML = reports.doctors.map(doctorCard).join("");
+    renderDoctorCards();
+    renderLiveRows();
     renderReports();
     if (select.value) $("#r-body").scrollIntoView({behavior: "smooth", block: "start"});
   }
@@ -520,7 +764,8 @@
   if (!ADMIN && $("#pane-reports")) {
     $("#r-q").addEventListener("input", renderReports);
     $("#r-doctor").addEventListener("change", () => {
-      $("#r-doctors").innerHTML = reports.doctors.length ? reports.doctors.map(doctorCard).join("") : $("#r-doctors").innerHTML;
+      renderDoctorCards();
+      renderLiveRows();
       renderReports();
     });
     $("#r-doctors").addEventListener("click", (event) => {
@@ -539,7 +784,31 @@
       if (!button) return;
       if (button.dataset.act === "r-open") openReport(Number(button.dataset.rid));
       if (button.dataset.act === "r-tab") drawReport(Number(button.dataset.rid), button.dataset.tabName);
+      if (button.dataset.act === "live-open") {
+        const live = reports.live[button.dataset.user];
+        if (live?.state === "done" && live.record_id) showLiveReport(live.record_id, live.username);
+        else openLive(button.dataset.user);
+      }
     });
+    $("#live-close").addEventListener("click", closeLive);
+    $("#live-modal").addEventListener("click", (event) => {
+      if (event.target.id === "live-modal") return closeLive();
+      const button = event.target.closest("button[data-act]");
+      if (button?.dataset.act === "live-close") closeLive();
+      if (button?.dataset.act === "live-report") showLiveReport(Number(button.dataset.rid), button.dataset.user);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && reports.liveOpen) closeLive();
+    });
+    // Saatler her saniye; durum 5 sn'de bir sunucudan.
+    setInterval(() => {
+      for (const el of $$("[data-live-clock]")) {
+        const item = reports.live[el.dataset.liveClock];
+        if (item && item.state !== "done") el.textContent = clock(liveSeconds(item));
+      }
+    }, 1000);
+    setInterval(() => { if (document.visibilityState === "visible") loadLive(); }, 5000);
+    loadLive();
   }
 
 
@@ -994,6 +1263,7 @@
   async function refreshAll() {
     await load();
     if (!$("#pane-activity").classList.contains("hidden")) await loadActivity();
+    if ($("#pane-logins") && !$("#pane-logins").classList.contains("hidden")) await loadLogins();
     // Açık rapor okunurken liste yenilenip kapanmasın.
     if ($("#pane-reports") && !$("#pane-reports").classList.contains("hidden") && !reports.open) await loadReports();
   }

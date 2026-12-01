@@ -73,6 +73,9 @@
       <button class="c-tab" data-tab="reports" role="tab"><i class="bi bi-clipboard2-data"></i> Görüşmeler ve verimlilik</button>
       {% endif %}
       <button class="c-tab" data-tab="activity" role="tab"><i class="bi bi-activity"></i> Etkinlik</button>
+      {% if admin %}
+      <button class="c-tab" data-tab="logins" role="tab"><i class="bi bi-door-open"></i> Giriş denemeleri</button>
+      {% endif %}
       <span class="c-refresh"><small id="c-updated"></small>
         <button class="mini-btn" id="c-refresh" type="button"><i class="bi bi-arrow-clockwise"></i> Yenile</button></span>
     </nav>
@@ -130,7 +133,7 @@
           <!-- COMED API adresi web adresinden kendiliğinden bulunur (db._site_dict); eski kayıtlarda girilmiş değer korunur. -->
           <input type="hidden" name="comed_api_base">
           <label class="c-wide">Not<input name="notes" maxlength="500" placeholder="Sözleşme, iletişim kişisi..."></label>
-          <label class="c-check"><input name="active" type="checkbox" checked> Erişim açık</label>
+          <label class="c-switch c-switch-row"><input name="active" type="checkbox" checked><span class="c-switch-ui" aria-hidden="true"></span> Erişim açık</label>
           <!-- 25 Kasım: doktorlar yalnız kurum hesabıyla (Microsoft Entra) girer; şifre
                ve LDAP seçeneği arayüzden kalktı. Hastane yöneticisi yine şifreyle girer. -->
           <input type="hidden" name="login_mode" value="microsoft">
@@ -142,7 +145,7 @@
             (gerekirse telefon onayıyla) girer. Şifre OneNotes'a hiç gelmez. Hesabı açıp kapatmak yine bizde.</p>
           <div class="c-grid">
             <label class="c-wide">Kurumun Microsoft alan adı <small>(örn. mlpcare.com — ya da kiracı kimliği)</small><input name="sso_domain" placeholder="hastane.com"></label>
-            <label class="c-check c-wide"><input name="sso_auto_join" type="checkbox"> Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</label>
+            <label class="c-switch c-switch-row c-wide"><input name="sso_auto_join" type="checkbox"><span class="c-switch-ui" aria-hidden="true"></span> <span>Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</span></label>
           </div>
           <div class="c-sso-consent hidden" id="h-sso-consent">
             <b>Bilgi işleme gönderilecek onay bağlantısı</b>
@@ -164,7 +167,7 @@
             <label>Arama kökü (Base DN) <small>(ad ve grup için)</small><input name="ldap_base_dn" placeholder="DC=hastane,DC=com"></label>
             <label class="c-wide">Yalnız bu grup girebilir <small>(isteğe bağlı; grup adı ya da tam DN)</small><input name="ldap_group" placeholder="OneNotes-Doktorlar"></label>
             <label class="c-wide">Kök sertifika (PEM) <small>(sunucu sertifikası hastanenin kendi CA'sından ise)</small><textarea name="ldap_ca_pem" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
-            <label class="c-check c-wide"><input name="ldap_auto_join" type="checkbox"> Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</label>
+            <label class="c-switch c-switch-row c-wide"><input name="ldap_auto_join" type="checkbox"><span class="c-switch-ui" aria-hidden="true"></span> <span>Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</span></label>
           </div>
           <div class="c-actions c-actions-left">
             <button type="button" class="mini-btn" id="h-ldap-test"><i class="bi bi-plug"></i> Bağlantıyı dene</button>
@@ -303,6 +306,8 @@
             <select id="r-doctor"><option value="">Tüm doktorlar</option></select></label>
         </div>
       </div>
+      <!-- Şu an süren görüşmeler (rapor listesinden ayrı: açık rapor yeniden çizilmesin) -->
+      <div class="visit-list live-list" id="r-live"></div>
       <div class="visit-list" id="r-body"><div class="r-empty">Yükleniyor…</div></div>
     </section>
     {% endif %}
@@ -329,6 +334,24 @@
         </table>
       </div>
     </section>
+    {% if admin %}
+    <!-- GİRİŞ DENEMELERİ: /giris'e (ve eklenti/mobil girişine) yazılan e-postalar ve sonuçları -->
+    <section class="c-pane hidden" id="pane-logins">
+      <div class="l-summary" id="l-summary"></div>
+      <div class="admin-tools">
+        <div class="search-wrap"><i class="bi bi-search"></i><input id="l-q" type="search" placeholder="E-posta ya da IP ara..."></div>
+        <select id="l-result" class="c-select"><option value="">Tüm sonuçlar</option></select>
+        <button class="mini-btn" id="l-refresh"><i class="bi bi-arrow-clockwise"></i> Yenile</button>
+      </div>
+      <p class="c-hint l-hint"><i class="bi bi-info-circle"></i> Saatler Türkiye saatidir. Kayıtlar 90 gün tutulur.</p>
+      <div class="c-table-wrap">
+        <table class="c-table l-table">
+          <thead><tr><th>Zaman</th><th>E-posta</th><th>Sonuç</th><th>Nereden</th><th>IP</th><th>Ayrıntı</th></tr></thead>
+          <tbody id="l-body"><tr><td colspan="6" class="c-empty">Yükleniyor…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
   </main>
 
   <!-- Şifre bir kez gösterilir -->
@@ -345,6 +368,15 @@
     </div>
   </div>
 
+  {% if not admin %}
+  <!-- Görüşmedeki doktor: karta basınca açılır, durum birkaç saniyede bir yenilenir -->
+  <div class="c-modal hidden" id="live-modal" role="dialog" aria-modal="true" aria-labelledby="live-title">
+    <div class="c-modal-box live-box">
+      <button type="button" class="c-icon-btn live-x" id="live-close" aria-label="Kapat"><i class="bi bi-x-lg"></i></button>
+      <div id="live-body"></div>
+    </div>
+  </div>
+  {% endif %}
   <div class="c-toast hidden" id="toast" role="status"></div>
   {% if not admin %}<script src="/static/report_view.js?v={{ asset_v }}"></script>{% endif %}
   <script src="/static/console.js?v={{ asset_v }}"></script>

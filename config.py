@@ -7,7 +7,7 @@ load_dotenv(override=True)  # .env her zaman kazanır
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-APP_VERSION = os.getenv("APP_VERSION", "v4.2.2")
+APP_VERSION = os.getenv("APP_VERSION", "v4.3.0")
 
 # COMED test ortamı. Kimlik doğrulama anahtarları uygulama sunucusunda tutulmaz;
 # aktarım, kurumsal ağdaki yetkili tarayıcı köprüsü üzerinden tamamlanır.
@@ -87,6 +87,10 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true" if PUBLIC_BASE_URL.startswith(
 # Giriş ekranı müşteri olmayan kurum alan adlarına da "Microsoft" diyebilsin
 # diye alan adı Microsoft'a sorulur (bkz. auth.giris_yontemi). Testlerde kapalı.
 SSO_DOMAIN_PROBE = os.getenv("SSO_DOMAIN_PROBE", "true").strip().lower() in {"1", "true", "yes", "on"}
+# Doktor ve hastane yöneticisi OneNotes şifresiyle giremez (1 Aralık): yalnız kurum
+# hesabı (Microsoft). Kayıtlı olmayan e-postaya şifre sorulmaz, "kayıtlı değil" denir.
+# Admin girişi (/admin/login) bundan etkilenmez. Testler eski şifreli akış için açar.
+PASSWORD_LOGIN = os.getenv("PASSWORD_LOGIN", "false").strip().lower() in {"1", "true", "yes", "on"}
 # Eklentinin Microsoft girişi yalnız bu eklenti kimliklerine dönebilir
 # (virgülle; boşsa her chromiumapp.org eklenti adresi kabul edilir).
 EXTENSION_IDS = {item.strip() for item in os.getenv("EXTENSION_IDS", "").split(",") if item.strip()}

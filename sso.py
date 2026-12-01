@@ -193,7 +193,9 @@ def baslat(next_path: str = "/doctor", login_hint: str = "",
         next_path = (next_path if re.fullmatch(r"/(doctor|hastane|panel|admin/yonetim)(/[\w/-]*)?", next_path or "")
                      else "/panel")
     body = _b64url(json.dumps({"s": state, "n": nonce, "v": verifier, "next": next_path,
-                               "app": app, "t": int(time.time())}).encode())
+                               "app": app, "t": int(time.time()),
+                               # Giriş denemesi kaydı: Microsoft hata dönerse kim denemişti.
+                               "h": (login_hint or "")[:200]}).encode())
     cookie = f"{body}.{_sign(body)}"
     params = {
         "client_id": config.MICROSOFT_CLIENT_ID,

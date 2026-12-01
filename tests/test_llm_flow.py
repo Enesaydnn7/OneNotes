@@ -10,7 +10,7 @@ class AnalyzeFlowTests(unittest.IsolatedAsyncioTestCase):
         events = []
         progress_events = []
         usage = {"input": 1, "output": 1, "total": 2}
-        barrier = threading.Barrier(4, timeout=3)
+        barrier = threading.Barrier(5, timeout=3)
 
         def fake_gemini(system, _user):
             events.append(system)
@@ -30,15 +30,18 @@ class AnalyzeFlowTests(unittest.IsolatedAsyncioTestCase):
             llm.prompts.SYSTEM_DOKTOR,
             llm.prompts.SYSTEM_YONETIM,
             llm.prompts.SYSTEM_COMED,
+            llm.prompts.SYSTEM_SEVIYE,
         ])
         running = [event for event in progress_events if event["status"] == "running"]
         completed = [event for event in progress_events if event["status"] == "completed"]
         self.assertCountEqual([event["step"] for event in running], ["hasta", "doktor", "yonetim"])
         self.assertEqual(sorted(event["percent"] for event in completed), [33, 67, 100])
         self.assertEqual(result["comed"], {"ok": True})
-        self.assertEqual(result["usage"]["calls"], 4)
+        self.assertEqual(result["usage"]["calls"], 5)
         self.assertTrue(result["usage"]["parallel"])
-        self.assertEqual(result["usage"]["total"], 8)
+        self.assertEqual(result["usage"]["total"], 10)
+        # {"ok": True} geçerli bir seviye değil: alan boş kalır, analiz yine biter.
+        self.assertIsNone(result["veri_seviyesi"])
 
     def test_comed_is_reconciled_with_epicrisis_without_confusing_duration_and_score(self):
         transcript = (

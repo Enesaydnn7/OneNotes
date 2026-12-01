@@ -157,6 +157,10 @@ async function login() {
       // Sunucuya sorulamazsa şifreli girişle devam edilir.
     }
     if (method === "microsoft") return msLogin();
+    // Şifreli giriş kapalı (sunucu "kayitsiz" der): şifre kutusu açılmaz.
+    if (method === "kayitsiz") {
+      return loginStatus("Bu e-posta OneNotes'a kayıtlı değil. Hastane yöneticinizle görüşün.", "bad");
+    }
     passwordStep(true);
     $("password").focus();
     return loginStatus("");
@@ -777,6 +781,21 @@ function recResume() {
   recSet("recording", {pausedTotal: rec.pausedTotal + (Date.now() - rec.pausedAt), pausedAt: 0});
 }
 
+/* Hastane yöneticisi panelindeki "Görüşmede" durumu: kayıt (duraklatılmış da)
+   sürerken yarım dakikada bir yoklanır; ses gönderilince sunucu "analiz" der.
+   Yoklama düşerse kayıt etkilenmez. */
+function recLive(state) {
+  const p = rec.patient || {};
+  const patient = [p.patient_name, p.protocol_no || (p.visit_id ? `V-${p.visit_id}` : "")].filter(Boolean).join(" · ");
+  api("/api/v1/mobile/live", {method: "POST", token: rec.token,
+    body: JSON.stringify({state, patient: patient.slice(0, 160), client: "extension"})}).catch(() => {});
+}
+
+function recLiveStop() {
+  clearInterval(rec.liveTimer);
+  rec.liveTimer = null;
+}
+
 function recFilename(mime) {
   if ((mime || "").includes("mp4")) return "onenotes-kayit.m4a";
   if ((mime || "").includes("ogg")) return "onenotes-kayit.ogg";
@@ -890,6 +909,9 @@ async function recStart() {
   rec.pausedTotal = 0;
   rec.media.start(1000);
   recSet("recording", {patient, error: ""});
+  recLive("recording");
+  recLiveStop();
+  rec.liveTimer = setInterval(() => recLive("recording"), 30 * 1000);
   recStartMeter(rec.stream);
   rec.timer = setInterval(() => { const clock = $("rec-clock"); if (clock) clock.textContent = recClock(); }, 500);
 }
@@ -906,8 +928,11 @@ function recFinished() {
   const blob = new Blob(rec.chunks, {type: mime});
   const peak = rec.meterLive ? rec.peak : null;
   recReleaseMic();
+  recLiveStop();
   rec.media = null;
   rec.chunks = [];
+  // Gönderilmeyecek kayıt: "Görüşmede" hemen düşer (gönderilende sunucu "analiz" yazar).
+  if (rec.cancelled || rec.lost || (peak !== null && peak < SIGNAL_THRESHOLD) || blob.size < 1000) recLive("idle");
   if (rec.cancelled) { recSet("idle", {patient: null, blob: null}); toast("Kayıt iptal edildi, gönderilmedi."); return; }
   if (rec.lost) { recSet("error", {error: "Mikrofon bağlantısı kayıt sırasında kesildi.", blob: null}); return; }
   if (peak !== null && peak < SIGNAL_THRESHOLD) {

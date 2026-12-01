@@ -530,6 +530,29 @@ async def console_activity(
     return {"items": items}
 
 
+LOGIN_RESULTS = {
+    "basarili": "Giriş yaptı", "yonlendirildi": "Microsoft'a yönlendirildi",
+    "kayitsiz": "Kayıtlı değil", "reddedildi": "Giremedi", "hata": "Microsoft girişi tamamlanmadı",
+    "robot": "Robot doğrulaması geçmedi",
+}
+
+
+@router.get("/admin/api/yonetim/login-attempts")
+async def console_login_attempts(
+    result: str = "",
+    q: str = "",
+    limit: int = 300,
+    session: dict = Depends(console_admin),
+):
+    """Giriş ekranına yazılan e-postalar ve sonuçları (yalnız admin)."""
+    items = db.login_attempt_list(limit=limit, result=result or None, q=q or None)
+    names = {h["id"]: h["name"] for h in db.hospital_list()}
+    for item in items:
+        item["result_label"] = LOGIN_RESULTS.get(item["result"], item["result"])
+        item["hospital"] = names.get(item.get("hospital_id"), "")
+    return {"items": items, "results": LOGIN_RESULTS}
+
+
 @router.post("/admin/api/yonetim/hospitals")
 async def console_hospital_create(body: HospitalIn, session: dict = Depends(console_admin)):
     values = {**_hospital_values(body, creating=True), **await _sso_values(body)}
@@ -960,6 +983,9 @@ async def hospital_login_page(request: Request):
 @router.post("/hastane/login")
 async def hospital_login(request: Request, user: str = Form(""), password: str = Form(""),
                          remember: str = Form("")):
+    if not config.PASSWORD_LOGIN:
+        # Şifreli giriş kapalı (1 Aralık): yönetici de /giris'ten kurum hesabıyla girer.
+        return RedirectResponse(LOGIN_PAGE, status_code=303)
     if not await captcha_ok(request):
         return _hospital_login_page(request, captcha.MESSAGE, 400)
     account, problem = auth.yonetici_girisi(user.strip(), password)
@@ -1039,6 +1065,25 @@ async def hospital_overview(session: dict = Depends(hospital_manager)):
         "me": session["user"],
         "today": date.today().isoformat(),
     }
+
+
+@router.get("/hastane/api/live")
+async def hospital_live(session: dict = Depends(hospital_manager)):
+    """O an görüşmede / analizde olan doktorlar (panel birkaç saniyede bir yoklar)."""
+    names = {d["username"]: d["display_name"] for d in db.doctor_account_list(session["hospital_id"])}
+    now = datetime.now()
+    items = []
+    for row in db.live_for_hospital(session["hospital_id"]):
+        if row["doctor_user"] not in names:
+            continue
+        try:
+            seconds = max(0, int((now - datetime.fromisoformat(row["started_at"])).total_seconds()))
+        except (TypeError, ValueError):
+            seconds = 0
+        items.append({"username": row["doctor_user"], "doctor": names[row["doctor_user"]],
+                      "state": row["state"], "patient": row["patient"], "client": row["client"],
+                      "seconds": seconds, "record_id": row["record_id"]})
+    return {"items": items}
 
 
 @router.get("/hastane/api/whoami")

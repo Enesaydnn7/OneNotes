@@ -34,7 +34,7 @@ from fastapi import (
 from fastapi.responses import HTMLResponse, JSONResponse, Response, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import httpx
 
 import captcha
@@ -673,6 +673,9 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
     if not stt_usage and body.audio_id and owned:
         # İstemci artık döküm maliyetini görmüyor; aynı iş kaydından alınır.
         stt_usage = (db.transcription_job_get(body.audio_id) or {}).get("usage") or {}
+    if result.get("veri_seviyesi"):
+        # Ziyaret Diyalog Veri Seviyesi (S1/S2/S3): doktor panelinde kaydın üstünde.
+        metadata = {**metadata, "veri_seviyesi": result["veri_seviyesi"]}
     owner_user = metadata.get("api_user")
     assigned_doctor_user = None
     if metadata.get("api_role") == "patient":
@@ -699,6 +702,7 @@ def _store_analysis(body: AnalyzeIn, text: str, result: dict) -> dict:
             db.bekleyen_ses_al(body.audio_id, sil=True)
         if owner_user and metadata.get("api_role") != "patient":
             _note_usage(owner_user, "analysis", target=f"kayıt #{kid}")
+            _live_mark(owner_user, "done", record_id=kid)
         result["kayit_id"] = kid
         result["comed_patient"] = (body.metadata or {}).get("comed_patient")
     except Exception as e:  # noqa: BLE001
@@ -910,9 +914,14 @@ async def transcribe(file: UploadFile):
 
 # ============================ MOBILE API v1 ============================
 @app.post("/api/v1/mobile/auth/login")
-async def mobile_login(body: MobileLoginIn):
+async def mobile_login(body: MobileLoginIn, request: Request):
     # Kurumsal (LDAP) adlar "ALAN\ad" ya da "ad@alan" yazılabilir; oturum
     # her zaman hesaptaki ada açılır.
+    client = {"extension": "eklenti"}.get(body.client_type or "", "mobil")
+    if not config.PASSWORD_LOGIN:
+        # Şifreli giriş kapalı: eski eklenti/uygulama şifre kutusunu gösterse de girilmez.
+        _login_log(request, body.username, "kayitsiz", "Şifreyle denedi (şifreli giriş kapalı)", client)
+        raise HTTPException(status_code=401, detail=KAYITSIZ_MESAJI)
     username = auth.giris_adi(body.username)
     role, problem = auth.api_girisi(username, body.password)
     if not role:
@@ -1083,6 +1092,42 @@ async def mobile_transcribe(
     return await transcribe(file)
 
 
+# ---- "Görüşmede" (hastane yöneticisi panelinde canlı durum) ----
+# Kayıt sürerken istemci (doktor paneli, eklenti) yarım dakikada bir "recording"
+# yoklar; ses gönderilince sunucu "processing", rapor kaydedilince "done" yazar.
+class LiveIn(BaseModel):
+    state: str = Field(pattern="^(recording|idle)$")
+    patient: str = Field(default="", max_length=160)
+    client: str = Field(default="", max_length=20)
+
+
+def _live_mark(username: str, state: str, patient: str = "", client: str = "",
+               record_id: int | None = None) -> None:
+    """Doktorun canlı durumunu yaz; hasta hesabı ya da hata görüşmeyi etkilemez."""
+    try:
+        account = db.doctor_account_get(username)
+        if not account:
+            return
+        if state == "idle":
+            current = next((row for row in db.live_for_hospital(account.get("hospital_id"))
+                            if row["doctor_user"] == username), None)
+            # Vazgeçilen kayıt: durum düşer. Gönderilmiş görüşmenin analizi sürer.
+            if current and current["state"] == "recording":
+                db.live_clear(username)
+            return
+        db.live_set(username, state, account.get("hospital_id"), patient.strip(), client, record_id)
+    except Exception:  # noqa: BLE001
+        logger.exception("Canlı görüşme durumu yazılamadı")
+
+
+@app.post("/api/v1/mobile/live")
+async def mobile_live(body: LiveIn, user: dict = Depends(mobile_clinical_user)):
+    if user.get("role") == "doctor":
+        _live_mark(user["user"], body.state, body.patient,
+                   {"extension": "eklenti"}.get(body.client, "mobil"))
+    return {"ok": True}
+
+
 @app.post("/api/v1/mobile/transcriptions")
 async def mobile_transcription_start(
     file: UploadFile = File(...),
@@ -1132,6 +1177,7 @@ async def _start_transcription(file: UploadFile, username: str, default_name: st
                    "Sunucu şu an çok yoğun; kayıt birkaç saniye içinde yeniden gönderilecek.")
         logger.warning("STT iş sınırı dolu (%s): user=%s", full.scope, username)
         return JSONResponse({"error": message}, status_code=429, headers={"Retry-After": "15"})
+    _live_mark(username, "processing")
     if job["status"] != "completed":
         _ensure_transcription_task(job_id)
         job = db.transcription_job_get(job_id) or job
@@ -1854,6 +1900,25 @@ async def privacy_page(request: Request):
 # sahip olduğu her rolün oturumu açılır (bkz. roller.py). /doctor/login aynı sayfadır:
 # eklentinin köprüsü çıkışı bu adresten anlar (doctor_bridge.js), adres değişmemeli.
 LOGIN_PAGE = "/giris"
+# Şifreli giriş kapalıyken (config.PASSWORD_LOGIN) kayıtlı olmayan e-postaya verilen yanıt.
+KAYITSIZ_MESAJI = "Bu e-posta OneNotes'a kayıtlı değil. Hastane yöneticinizle görüşün."
+
+
+def _login_log(request: Request | None, email: str, result: str, detail: str = "",
+               client: str = "web", hospital_id: int | None = None) -> None:
+    """Giriş denemesini yaz (admin panelinde "Giriş denemeleri"). Giriş bunun yüzünden düşmez."""
+    try:
+        db.login_attempt_add(
+            email, result, detail, client,
+            ip=request.client.host if request is not None and request.client else "",
+            user_agent=request.headers.get("user-agent", "") if request is not None else "",
+            hospital_id=hospital_id)
+    except Exception:  # noqa: BLE001
+        logger.exception("Giriş denemesi yazılamadı")
+
+
+def _sso_client(login_state: dict) -> str:
+    return {"/extension": "eklenti", "/mobile": "mobil"}.get(login_state.get("next") or "", "web")
 
 
 @app.get("/giris", response_class=HTMLResponse)
@@ -1936,6 +2001,7 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
         claims, login_state = await asyncio.to_thread(
             sso.tamamla, code, state, request.cookies.get(sso.STATE_COOKIE, ""))
     except sso.GirisHatasi as exc:
+        _login_log(request, pending_state.get("h", ""), "hata", str(exc), _sso_client(pending_state))
         if ext_app:
             response = _extension_return(ext_app["redirect"], error=error or "login_failed", message=str(exc))
         else:
@@ -1944,6 +2010,8 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
         return response
     except Exception:  # noqa: BLE001 - Microsoft yanıtı beklenmedik biçimde
         logger.exception("Kurum girişi tamamlanamadı")
+        _login_log(request, pending_state.get("h", ""), "hata", "Microsoft yanıtı işlenemedi",
+                   _sso_client(pending_state))
         if ext_app:
             return _extension_return(ext_app["redirect"], error="server_error", message=sso.hata_mesaji(None))
         return _doctor_login_page(request, sso.hata_mesaji(None), 502)
@@ -1954,13 +2022,16 @@ async def microsoft_login_callback(request: Request, code: str = "", state: str 
         response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
         return response
     account, problem = auth.kurum_hesabi_girisi(claims)
+    email = auth._kurum_kimligi(claims)[2]
     if not account:
+        _login_log(request, email, "reddedildi", problem or "", _sso_client(login_state))
         if ext_app:
             response = _extension_return(ext_app["redirect"], error="account", message=problem or "")
         else:
             response = _doctor_login_page(request, problem, 401)
         response.delete_cookie(sso.STATE_COOKIE, path="/auth/microsoft")
         return response
+    _login_log(request, email, "basarili", "Doktor", _sso_client(login_state), account.get("hospital_id"))
     if login_state.get("next") == "/extension" and app_request:
         # Eklenti: tek kullanımlık kodu yalnız eklentinin kendi adresine ver;
         # kod, eklentinin sakladığı doğrulayıcı olmadan oturuma çevrilemez.
@@ -1993,12 +2064,17 @@ def _web_roles_login(request: Request, claims: dict, next_path: str) -> Response
     if db.doctor_account_get(upn) or not manager:
         doctor, doctor_problem = auth.kurum_hesabi_girisi(claims)
     if not (doctor or manager):
-        return _doctor_login_page(request, doctor_problem or manager_problem
-                                  or "OneNotes hesabınız yok. Hastane yöneticinize başvurun.", 401)
+        problem = (doctor_problem or manager_problem
+                   or "OneNotes hesabınız yok. Hastane yöneticinize başvurun.")
+        _login_log(request, upn, "reddedildi", problem)
+        return _doctor_login_page(request, problem, 401)
     targets = {"doctor": "/doctor", "manager": "/hastane"}
     roles = [role for role, ok in (("doctor", doctor), ("manager", manager)) if ok]
     target = next_path if next_path in {targets[r] for r in roles} else targets[roles[0]]
     response = RedirectResponse(target, status_code=303)
+    _login_log(request, upn, "basarili",
+               " + ".join({"doctor": "Doktor", "manager": "Hastane yöneticisi"}[r] for r in roles),
+               hospital_id=(doctor or manager).get("hospital_id"))
     if doctor:
         _note_login(doctor["username"], "web-kurum")
         roller.cerez_yaz(response, "doctor", doctor["username"], remember=True)
@@ -2015,9 +2091,14 @@ def _note_manager_login(account: dict) -> None:
 
 
 @app.get("/api/v1/mobile/auth/method")
-async def mobile_login_method(username: str = Query(default="", max_length=200)):
-    """Giriş ekranı: bu kullanıcı adı Microsoft'a mı yönlendirilir, şifre mi sorulur?"""
-    return {"method": await asyncio.to_thread(auth.giris_yontemi, username)}
+async def mobile_login_method(request: Request, username: str = Query(default="", max_length=200)):
+    """Giriş ekranı: bu kullanıcı adı Microsoft'a mı yönlendirilir, şifre mi sorulur?
+    'kayitsiz': şifreli giriş kapalı, bu e-posta kurum hesabı değil (eklenti/mobil uyarır)."""
+    method = await asyncio.to_thread(auth.giris_yontemi, username)
+    if method == "kayitsiz":
+        # Microsoft'a gidenler dönüşte yazılır; burada yalnız orada biten deneme.
+        _login_log(request, username, "kayitsiz", "Eklenti/mobil giriş ekranı", "uygulama")
+    return {"method": method, "message": KAYITSIZ_MESAJI if method == "kayitsiz" else ""}
 
 
 EXTENSION_CODE_PREFIX = "ext:"
@@ -2105,11 +2186,18 @@ async def unified_login(
     user = user.strip()
     # Robot doğrulaması her adımda (e-posta ve şifre); kapalıysa geçer.
     if not await console.captcha_ok(request):
+        _login_log(request, user, "robot", "Robot doğrulaması geçmedi")
         return _doctor_login_page(request, captcha.MESSAGE, 400, kullanici=user,
-                                  parola_adimi=bool(password))
+                                  parola_adimi=bool(password) and config.PASSWORD_LOGIN)
     # Kurum e-postası (örn. @mlpcare.com) yazıldıysa şifre sorulmaz, Microsoft açılır.
-    if await asyncio.to_thread(auth.giris_yontemi, user) == "microsoft":
+    method = await asyncio.to_thread(auth.giris_yontemi, user)
+    if method == "microsoft":
+        _login_log(request, user, "yonlendirildi", "Microsoft giriş sayfasına gönderildi")
         return RedirectResponse(f"/auth/microsoft/start?hint={quote(user)}&next=/panel", status_code=303)
+    if method == "kayitsiz":
+        # Şifreli giriş kapalı: şifre kutusu hiç açılmaz, gelen şifre de denenmez.
+        _login_log(request, user, "kayitsiz", "Kurum hesabı değil" if user else "E-posta boş")
+        return _doctor_login_page(request, KAYITSIZ_MESAJI, 401, kullanici=user)
     if not password:
         # Şifreli hesap: ikinci adımda şifre kutusu açılır.
         return _doctor_login_page(request, None, 200, kullanici=user, parola_adimi=True)
@@ -2127,11 +2215,13 @@ async def unified_login(
         manager, manager_problem = auth.yonetici_girisi(user, password)
         problem = problem or manager_problem
     if not (doctor or manager):
+        _login_log(request, user, "reddedildi", problem or "Kullanıcı adı veya şifre hatalı.")
         return _doctor_login_page(request, problem or "Kullanıcı adı veya şifre hatalı.", 401,
                                   kullanici=user, parola_adimi=True)
     # "Beni hatırla" işaretliyse oturum 12 saat yerine 30 gün yaşar.
     hatirla = str(remember).strip().lower() in {"1", "true", "on", "yes"}
     response = RedirectResponse("/doctor" if doctor else "/hastane", status_code=303)
+    _login_log(request, user, "basarili", "Şifreyle", hospital_id=(doctor or manager).get("hospital_id"))
     if doctor:
         _note_login(doctor["username"], "web")
         roller.cerez_yaz(response, "doctor", doctor["username"], remember=hatirla)
@@ -2273,6 +2363,14 @@ async def doctor_transcription_start(request: Request, file: UploadFile = File(.
     """Doktor paneli kaydı: mobildeki gibi ses arka planda metne dökülür."""
     session = doctor_auth(request)
     return await _start_transcription(file, session["user"], "onenotes-kayit.webm")
+
+
+@app.post("/doctor/api/live")
+async def doctor_live(body: LiveIn, request: Request):
+    """Doktor paneli kayıt sürerken yoklar (hastane yöneticisi "Görüşmede" görür)."""
+    session = doctor_auth(request)
+    _live_mark(session["user"], body.state, body.patient, "web")
+    return {"ok": True}
 
 
 @app.get("/doctor/api/transcriptions/{job_id}")

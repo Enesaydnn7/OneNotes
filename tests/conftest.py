@@ -18,6 +18,9 @@ os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("PATIENT_TEST_OTP_ENABLED", "true")
 # Giriş ekranı alan adını Microsoft'a sormasın (ağ yok, testler kendi taklidini kurar).
 os.environ.setdefault("SSO_DOMAIN_PROBE", "false")
+# Eski testler doktor/yöneticiye şifreyle girer; canlıda şifreli giriş kapalı
+# (config.PASSWORD_LOGIN). Kapalı hâli tests/test_v5_giris_kaydi.py ölçer.
+os.environ.setdefault("PASSWORD_LOGIN", "true")
 
 import pytest  # noqa: E402
 

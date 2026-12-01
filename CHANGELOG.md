@@ -1,3 +1,20 @@
+## v4.3.0 — 1 Aralık 2026 · Şifresiz giriş, giriş kaydı, "Görüşmede", veri seviyesi
+
+- **Şifre alanı yok:** doktor ve hastane yöneticisi yalnız kurum hesabıyla (Microsoft) girer.
+  Kayıtlı olmayan e-postaya (ör. gmail) şifre sorulmaz: "Bu e-posta OneNotes'a kayıtlı değil.
+  Hastane yöneticinizle görüşün." Eklenti ve mobil de şifre adımı açmaz; eski sürümlerden gelen
+  şifre denenmez. Admin girişi değişmedi. (`PASSWORD_LOGIN`, varsayılan kapalı.)
+- **Giriş denemeleri (admin):** giriş ekranına yazılan her e-posta, sonucu (girdi, Microsoft'a
+  yönlendirildi, kayıtlı değil, giremedi, Microsoft girişi tamamlanmadı, robot), nereden (web,
+  eklenti, mobil), IP ve saat. Yönetim Merkezi > Giriş denemeleri; 90 gün tutulur.
+- **Checkbox yok:** panellerde kalan son onay kutuları da aç/kapa anahtarı oldu.
+- **Ziyaret Diyalog Veri Seviyesi (S1/S2/S3):** yapay zekâ görüşmeyi kartı ne kadar doldurmaya
+  yettiğine göre sınıflar; doktor panelinde kaydın üst satırında, (i) balonunda açıklamasıyla.
+  Eski kayıtlar için `scripts/veri_seviyesi_doldur.py`.
+- **"Görüşmede" (hastane yöneticisi):** kayıt sürerken doktorun kartında ses dalgası, süre ve
+  akan şerit; ses gönderilince "Analiz ediliyor", rapor kaydedilince "Rapor hazır". Karta basınca
+  durum ekranı açılır, rapor hazırsa rapor açılır. Doktor paneli ve eklenti (4.3.0) sinyal gönderir.
+
 ## v4.2.2 — 26 Kasım 2026 · Mağaza ve APK sürümü (25–26 Kasım düzeltmeleri)
 
 - Zorunlu alanlar AI ile; "AI doldurdu, kontrol edin" kutusu; nabız artık zorunlu değil.
