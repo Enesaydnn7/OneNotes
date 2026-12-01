@@ -190,7 +190,7 @@ def baslat(next_path: str = "/doctor", login_hint: str = "",
     else:
         app = None
         # Web girişi yalnız kendi panellerimize döner (açık yönlendirme yok).
-        next_path = (next_path if re.match(r"^/(doctor|hastane|panel|admin/yonetim)(/[\w/-]*)?$", next_path or "")
+        next_path = (next_path if re.fullmatch(r"/(doctor|hastane|panel|admin/yonetim)(/[\w/-]*)?", next_path or "")
                      else "/panel")
     body = _b64url(json.dumps({"s": state, "n": nonce, "v": verifier, "next": next_path,
                                "app": app, "t": int(time.time())}).encode())

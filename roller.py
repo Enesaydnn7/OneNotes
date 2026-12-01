@@ -55,9 +55,12 @@ def kisinin_rolleri(request: Request) -> set[str]:
     roles = set(found)
     for session in found.values():
         user = session["user"]
-        if auth.doktor_bilgisi(user):
+        doctor = auth.doktor_bilgisi(user)
+        manager = auth.yonetici_bilgisi(user)
+        # İki rol ancak aynı hastanedeyse aynı kişinindir.
+        if doctor and (not manager or doctor.get("hospital_id") == manager.get("hospital_id")):
             roles.add("doctor")
-        if auth.yonetici_bilgisi(user):
+        if manager and (not doctor or doctor.get("hospital_id") == manager.get("hospital_id")):
             roles.add("manager")
     return roles
 

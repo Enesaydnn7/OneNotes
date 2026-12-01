@@ -510,6 +510,9 @@ def yonetici_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
         giris_hatali(user)
         return None, "Kullanıcı adı veya şifre hatalı."
     account.pop("password_hash", None)
+    if account.get("hospital_login_mode") in {"microsoft", "ldap"}:
+        # Hastane kurum girişine geçtiyse eski yönetici şifresi geçmez (MFA, hesap kapatma kurumda).
+        return None, SSO_ONLY_MESSAGE
     problem = hesap_engeli(account)
     if problem:
         return None, problem
@@ -519,7 +522,14 @@ def yonetici_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
 
 def _yonetici_tokeni_gecerli(user: str, issued_at: int) -> bool:
     account = yonetici_bilgisi(user)
-    return bool(account) and issued_at >= int(account.get("tokens_valid_after") or 0)
+    if not account:
+        return False
+    # Doktorla aynı kural: kurum hesabıyla giren yönetici en geç DIRECTORY_MAX_AGE'de
+    # kurumda yeniden doğrulanır (kurumdan ayrılan kişi 30 gün içeride kalmasın).
+    if (account.get("hospital_login_mode") in {"microsoft", "ldap"}
+            and time.time() - issued_at >= DIRECTORY_MAX_AGE):
+        return False
+    return issued_at >= int(account.get("tokens_valid_after") or 0)
 
 
 def _doktor_tokeni_gecerli(user: str, issued_at: int) -> bool:

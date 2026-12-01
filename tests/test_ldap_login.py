@@ -102,7 +102,8 @@ class LdapLoginTests(unittest.TestCase):
         manager = self.admin.post(f"/admin/api/yonetim/hospitals/{hid}/managers", headers=H,
                                   json={"display_name": "Bilgi İşlem"}).json()
         mc = self.client()
-        mc.post("/hastane/login", data={"user": manager["username"], "password": manager["password"]})
+        # Kurum girişli hastanede yönetici şifreyle giremez (1 Aralık); kurum oturumu açılmış gibi.
+        mc.cookies.set(auth.MANAGER_COOKIE, auth.token_uret(manager["username"], "manager"))
         hospital = mc.get("/hastane/api/overview").json()["hospitals"][0]
         self.assertEqual(hospital["login_mode"], "ldap")
         self.assertNotIn("ldap_url", hospital)
@@ -239,7 +240,8 @@ class LdapLoginTests(unittest.TestCase):
         manager = self.admin.post(f"/admin/api/yonetim/hospitals/{hid}/managers", headers=H,
                                   json={"display_name": "Başhekim"}).json()
         mc = self.client()
-        mc.post("/hastane/login", data={"user": manager["username"], "password": manager["password"]})
+        # Kurum girişli hastanede yönetici şifreyle giremez (1 Aralık); kurum oturumu açılmış gibi.
+        mc.cookies.set(auth.MANAGER_COOKIE, auth.token_uret(manager["username"], "manager"))
         doctors = mc.get("/hastane/api/overview").json()["doctors"]
         self.assertEqual([(d["username"], d["pending"]) for d in doctors], [("ayse.yilmaz", True)])
         approve = mc.post("/hastane/api/doctors/ayse.yilmaz/active", headers=H, json={"active": True})

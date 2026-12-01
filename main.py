@@ -94,6 +94,7 @@ _SECURITY_HEADERS = {
 
 
 _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_LOGIN_POSTS = {"/giris", "/doctor/login", "/hastane/login", "/admin/login"}
 
 
 @app.middleware("http")
@@ -103,6 +104,9 @@ async def same_origin_writes(request: Request, call_next):
     # ve mobilin çerezsiz istekleri bu kuraldan etkilenmez.
     has_session_cookie = any(request.cookies.get(name) for name in
                              (auth.COOKIE, auth.MANAGER_COOKIE, auth.ADMIN_COOKIE))
+    # Giriş formları çerezsiz de korunur: başka site kullanıcıyı kendi hesabına
+    # sokamaz (login CSRF) — doktor saldırganın hesabına kayıt almasın.
+    has_session_cookie = has_session_cookie or request.url.path in _LOGIN_POSTS
     if (request.method in _UNSAFE_METHODS and origin and origin != "null" and has_session_cookie
             and not request.headers.get("authorization")):
         allowed = {urlsplit(config.PUBLIC_BASE_URL).netloc.lower(), request.headers.get("host", "").lower()}
@@ -870,8 +874,8 @@ async def transcribe(file: UploadFile):
     data = await file.read()
     if not data:
         return JSONResponse({"error": "Ses dosyası boş."}, status_code=400)
-    mime = file.content_type or "audio/mpeg"
     ad = file.filename or "kayit"
+    mime = safe_audio_mime(file.content_type, ad)
     try:
         text, usage = await asyncio.to_thread(stt.transcribe, data, mime, ad)
         logger.info(
@@ -1115,7 +1119,7 @@ async def _start_transcription(file: UploadFile, username: str, default_name: st
         job = db.transcription_job_create(
             job_id,
             data,
-            file.content_type or "audio/mpeg",
+            safe_audio_mime(file.content_type, file.filename or default_name),
             file.filename or default_name,
             requested_by=username,
             ttl_hours=config.PENDING_AUDIO_TTL_HOURS,
@@ -2112,7 +2116,9 @@ async def unified_login(
     # Şifreli giriş: bu kullanıcı adının doktor ve/veya yönetici kaydı. Yalnız var
     # olan kayıt denenir (hatalı şifre sayacı bir kez artsın).
     has_doctor = bool(db.doctor_account_get(user))
-    has_manager = bool(db.manager_get(user))
+    manager_row = db.manager_get(user, with_hash=True) or {}
+    # Kurum girişli (şifresiz: "!sso"/"!ldap") yönetici kaydı şifreyle denenmez.
+    has_manager = bool(manager_row) and not str(manager_row.get("password_hash") or "").startswith("!")
     doctor = manager = None
     problem = None
     if has_doctor or not has_manager:
@@ -2137,9 +2143,12 @@ async def unified_login(
 
 @app.get("/cikis")
 @app.get("/doctor/logout")
-async def logout_everywhere():
+async def logout_everywhere(request: Request):
     # Tek çıkış: bütün rol oturumları kapanır. ?cikis=1 ile /doctor/login'e dönülür;
     # sayfadaki eklenti köprüsü (doctor_bridge.js) eklentiyi de çıkarır.
+    # Başka bir sitenin bağlantısı oturumu kapatamaz (tarayıcı Sec-Fetch-Site bildirir).
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
     response = RedirectResponse("/doctor/login?cikis=1", status_code=303)
     roller.hepsini_sil(response)
     return response
@@ -2322,6 +2331,31 @@ async def doctor_transfer_cancel(transfer_id: int, request: Request):
     )
 
 
+# (1 Aralık güvenlik) Ses dosyasının türü istemciden gelir; kayıtta ve sunarken
+# yalnız ses türlerine izin verilir. Yoksa "text/html" diye yüklenen bir dosya
+# kendi sitemizden sayfa/betik gibi açılabilirdi (CSP 'self' delinirdi).
+_AUDIO_MIMES = {
+    "audio/webm", "video/webm", "audio/ogg", "audio/mpeg", "audio/mp3", "audio/mp4",
+    "audio/m4a", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/wave",
+    "audio/flac", "audio/x-flac", "audio/3gpp", "audio/amr",
+}
+_AUDIO_BY_EXT = {"webm": "audio/webm", "ogg": "audio/ogg", "oga": "audio/ogg", "opus": "audio/ogg",
+                 "mp3": "audio/mpeg", "mpeg": "audio/mpeg", "m4a": "audio/mp4", "mp4": "audio/mp4",
+                 "aac": "audio/aac", "wav": "audio/wav", "flac": "audio/flac", "3gp": "audio/3gpp",
+                 "amr": "audio/amr"}
+
+
+def safe_audio_mime(mime: str | None, name: str | None = "") -> str:
+    """İstemcinin bildirdiği türü yalnız ses türlerine indir (parametreler korunur:
+    audio/webm;codecs=opus). Ses değilse dosya adından, o da yoksa audio/mpeg."""
+    raw = str(mime or "").strip().lower()
+    base = raw.split(";", 1)[0].strip()
+    if base in _AUDIO_MIMES:
+        return raw if all(ch.isalnum() or ch in "/;=-+. ," for ch in raw) else base
+    ext = str(name or "").rsplit(".", 1)[-1].lower() if "." in str(name or "") else ""
+    return _AUDIO_BY_EXT.get(ext, "audio/mpeg")
+
+
 def _audio_response(request: Request, data: bytes, mime: str, name: str) -> Response:
     """Ses yanıtını HTTP Range destekli döndür.
 
@@ -2330,9 +2364,13 @@ def _audio_response(request: Request, data: bytes, mime: str, name: str) -> Resp
     kullansın diye tek yerde toplandı.
     """
     size = len(data)
+    mime = safe_audio_mime(mime, name)
     suffix = name.rsplit(".", 1)[-1] if "." in name else ""
     extension = "." + suffix if suffix.isascii() and suffix.isalnum() else ""
     headers = {
+        # Ses yanıtı hiçbir koşulda sayfa ya da betik gibi çalışmasın.
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "X-Content-Type-Options": "nosniff",
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, max-age=600",
         "Content-Disposition": (

@@ -457,8 +457,10 @@ def _create_doctor_by_email(session: dict, hospital: dict, raw_email: str) -> di
             )
         password = auth.sifre_uret()
         password_hash = auth.sifre_hashle(password)
-    # Aynı hastanenin yöneticisi doktor da olabilir (rol); başka her çakışma reddedilir.
-    same_manager = (db.manager_get(username) or {}).get("hospital_id") == hospital["id"]
+    # Aynı hastanenin yöneticisi doktor da olabilir (rol) — bunu yalnız admin verir;
+    # hastane yöneticisi başka yöneticinin adına doktor hesabı açamaz.
+    same_manager = (session.get("role") == "admin"
+                    and (db.manager_get(username) or {}).get("hospital_id") == hospital["id"])
     if db.doctor_account_get(username) or (db.doctor_username_taken(username) and not same_manager):
         raise HTTPException(status_code=409, detail=f"'{username}' zaten kayıtlı")
     db.doctor_account_create(username, placeholder, hospital["id"], password_hash, name_source="email")
@@ -633,10 +635,14 @@ def _reset_doctor(session: dict, account: dict) -> dict:
         )
     username = account["username"]
     password = auth.sifre_uret()
+    manager = db.manager_get(username)
+    if manager and session.get("role") != "admin":
+        # Yönetici olan doktorun şifresini yalnız OneNotes (admin) sıfırlar: yoksa bir
+        # yönetici diğerinin hesabını ele geçirebilirdi (1 Aralık güvenlik incelemesi).
+        raise HTTPException(status_code=409, detail="Bu kişi hastane yöneticisi; şifresini yalnız OneNotes sıfırlar.")
     hashed = auth.sifre_hashle(password)
     db.doctor_account_update(username, password_hash=hashed, tokens_valid_after=int(time.time()))
     # Aynı kişi yöneticiyse (aynı kullanıcı adı) tek şifresi olur.
-    manager = db.manager_get(username)
     if manager and manager["hospital_id"] == account.get("hospital_id"):
         db.manager_update(username, password_hash=hashed, tokens_valid_after=int(time.time()))
     _audit(session, "doctor.reset_password", username, hospital_id=account.get("hospital_id"))
@@ -810,6 +816,9 @@ async def console_manager_create(hospital_id: int, body: ManagerIn,
             raise HTTPException(status_code=400, detail="Bu hastane Microsoft ile girer: yöneticinin kurum e-postasını yazın.")
         if db.manager_get(email):
             raise HTTPException(status_code=409, detail="Bu e-posta zaten yönetici")
+        other = db.doctor_account_get(email)
+        if other and other.get("hospital_id") != hospital["id"]:
+            raise HTTPException(status_code=409, detail="Bu e-posta başka bir hastanede doktor")
         display_name = (body.display_name or "").strip() or email
         if body.doctor and not db.doctor_account_get(email):
             # Önce doktor hesabı (koltuk kontrolü burada); sonra aynı e-postayla yönetici.
@@ -979,8 +988,11 @@ async def captcha_ok(request: Request) -> bool:
 
 
 @router.get("/hastane/logout")
-async def hospital_logout():
+async def hospital_logout(request: Request):
     # Tek çıkış: bütün rol oturumları kapanır (doktor oturumu ve eklenti dahil).
+    # Başka bir sitenin bağlantısı oturumu kapatamaz.
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return RedirectResponse("/hastane", status_code=303)
     response = RedirectResponse("/doctor/login?cikis=1", status_code=303)
     roller.hepsini_sil(response)
     return response

@@ -2139,7 +2139,9 @@ def doctor_account_delete(username: str) -> bool:
         c.execute("UPDATE transcription_jobs SET requested_by=? WHERE requested_by=?", (gone, username))
         # Etkinlik kaydı silinmez (iz kalır) ama kişi "silindi" olur; aynı e-postayla
         # açılan yeni hesap eskisinin geçmişini ve sayılarını devralmaz.
-        c.execute("UPDATE activity_log SET actor=? WHERE actor=?", (gone, username))
+        # Yalnız doktor kullanım satırları (sayaç); yöneticilik ve admin izi olduğu gibi kalır.
+        c.execute("UPDATE activity_log SET actor=? WHERE actor=? AND kind IN ('analysis', 'transfer')",
+                  (gone, username))
         return cur.rowcount > 0
 
 
