@@ -3,7 +3,7 @@
 Yeni görüşmelerde seviye analizle birlikte gelir (llm.analyze_all); bu betik
 1 Aralık'tan önceki kayıtlar içindir. Her kayıt için bir Gemini çağrısı yapar,
 yalnız kaydın metadata.veri_seviyesi alanını yazar. Sunucuda uygulama kabında:
-    docker exec -i onenotes-app-1 python scripts/veri_seviyesi_doldur.py [--hepsi]
+    docker exec -w /app -e PYTHONPATH=/app onenotes-app-1 python scripts/veri_seviyesi_doldur.py [--hepsi]
 --hepsi verilmezse silinmiş (sahibi "silindi:") kayıtlar atlanır.
 """
 import json
