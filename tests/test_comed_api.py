@@ -492,6 +492,54 @@ class PlannerSafetyTests(unittest.TestCase):
         parol = [r for r in step["report"]["items"] if r["item"].startswith("Parol")][0]
         self.assertIn("alerji", parol["detail"])
 
+    def test_lab_found_under_other_catalog_name(self):
+        """dev.comed (1 Aralık): "açlık kan şekeri" araması boş, tetkik "Glukoz (Açlık)"."""
+        class DevComed(FakeComed):
+            def __call__(self, call):
+                if call["path"] == "laboratory/lis/getTests":
+                    self.calls.append(call)
+                    search = comed_api.fold(call["body"].get("search", ""))
+                    rows = [t for t in fx("lab_tests")["data"] if not t["name"].startswith("Açlık")]
+                    rows += [{"id": 9001, "name": "Glukoz (Açlık)"}, {"id": 9002, "name": "Glukoz (Tokluk)"},
+                             {"id": 9003, "name": "Glukoz  50 g tarama"}]
+                    return self.ok([t for t in rows if search and search in comed_api.fold(t["name"])])
+                return super().__call__(call)
+        comed = DevComed()
+        step = run(demo_bundle(), comed)
+        tests = [o["testId"] for o in saved(comed, "laboratory/saveOrders")[0]["orders"]]
+        self.assertIn("9001", [str(t) for t in tests])
+        self.assertNotIn("9002", [str(t) for t in tests])
+        aks = [r for r in step["report"]["items"] if "AKŞ" in r["item"]][0]
+        self.assertEqual(aks["status"], "eklendi")
+        self.assertIn("Glukoz (Açlık)", aks["detail"])
+
+    def test_lab_alias_never_replaces_a_direct_match(self):
+        self.assertEqual(comed_api.lab_alias("Açlık Kan Şekeri (AKŞ)"), "Glukoz (Açlık)")
+        self.assertEqual(comed_api.lab_alias("AKŞ"), "Glukoz (Açlık)")
+        self.assertIsNone(comed_api.lab_alias("Glukoz (Açlık)"))
+        self.assertIsNone(comed_api.lab_alias("Hemogram"))
+        comed = FakeComed()  # Göztepe kataloğunda "Açlık Kan Şekeri (AKŞ)" var: o seçilir
+        step = run(demo_bundle(), comed)
+        aks = [r for r in step["report"]["items"] if "AKŞ" in r["item"]][0]
+        self.assertEqual(aks["status"], "eklendi")
+        self.assertNotIn("Glukoz", aks.get("detail") or "")
+
+    def test_failed_interaction_check_stops_drug_and_says_why(self):
+        """dev.comed (1 Aralık): COMED'in etkileşim servisi "Token expired" (500) döndü."""
+        class ExpiredDdi(FakeComed):
+            def __call__(self, call):
+                if call["path"] == "pharmacy/medication/InteractionInquiry":
+                    self.calls.append(call)
+                    return {"ok": False, "status": 500, "data": {"messages": [{"key": "_e:Exception", "value":
+                            '{"Name":"Unauthorized","Message":"Token expired","Code":"9001","Status":401}'}]}}
+                return super().__call__(call)
+        comed = ExpiredDdi()
+        step = run(demo_bundle(), comed)
+        self.assertEqual(saved(comed, "pharmacy/medication/saveOrders"), [])  # kontrolsüz ilaç yazılmaz
+        parol = [r for r in step["report"]["items"] if r["item"].startswith("Parol")][0]
+        self.assertEqual(parol["status"], "atlandı")
+        self.assertIn("Token expired", parol["detail"])
+
     def test_no_diagnosis_means_no_exam_save(self):
         bundle = demo_bundle()
         bundle["requests"][0]["fields"]["diagnoses"] = []

@@ -103,6 +103,16 @@ FORM_WORDS = {
     "solüsyon", "solusyon", "losyon", "fort", "forte", "retard", "sr", "mr", "xr",
 }
 ORAL_FORMS = ("tablet", "kapsul", "surup", "suspansiyon", "efervesan", "granul", "damla")
+# Katalogda başka adla duran tetkikler. dev.comed (1 Aralık): "açlık kan şekeri"
+# araması boş dönüyor, aynı tetkik "Glukoz (Açlık)". İlk ad bulunamazsa bu adla
+# aranır (aynı turda); katalogda ilk ad varsa o kazanır.
+LAB_ALIASES = {
+    "aclik kan sekeri": "Glukoz (Açlık)", "aclik sekeri": "Glukoz (Açlık)",
+    "aks": "Glukoz (Açlık)", "aclik glukozu": "Glukoz (Açlık)",
+    "aclik kan glukozu": "Glukoz (Açlık)", "aclik plazma glukozu": "Glukoz (Açlık)",
+    "tokluk kan sekeri": "Glukoz (Tokluk)", "tokluk sekeri": "Glukoz (Tokluk)",
+    "tks": "Glukoz (Tokluk)",
+}
 
 
 # ----------------------------------------------------------------- metin ---
@@ -133,6 +143,13 @@ def search_term(name: Any) -> str:
         return text
     match = re.search(r"\(([^)]*)\)", str(name or ""))
     return match.group(1).strip() if match else str(name or "").strip()
+
+
+def lab_alias(name: Any) -> str | None:
+    """Tetkikin katalogdaki öteki adı (yoksa None): "Açlık Kan Şekeri (AKŞ)" -> "Glukoz (Açlık)"."""
+    bare = " ".join(_words(re.sub(r"\(.*?\)", " ", fold(name))))
+    alias = LAB_ALIASES.get(bare) or LAB_ALIASES.get(_parenthetical(name))
+    return alias if alias and fold(alias) != fold(name) else None
 
 
 def _stamp(moment: datetime) -> str:
@@ -175,6 +192,18 @@ def _error_text(results: dict, key: str) -> str:
         if texts:
             return "; ".join(texts)
     return f"HTTP {item.get('status')}"
+
+
+def _comed_reason(results: dict, key: str) -> str:
+    """Başarısız çağrının doktora gösterilecek kısa nedeni ("" = başarılı)."""
+    if _result_ok(results, key):
+        return ""
+    text = _error_text(results, key)
+    # COMED iç hata gövdesi: {"Name":"Unauthorized","Message":"Token expired",...}
+    inner = re.search(r'"Message"\s*:\s*"([^"]+)"', text)
+    if inner:
+        text = inner.group(1)
+    return f"COMED hatası: {text[:120]}"
 
 
 # ------------------------------------------------------------ eşleştirme ---
@@ -779,10 +808,11 @@ def drug_order(visit: dict, product: dict, *, dose: Any, unit: str, per_day: int
     }
 
 
-def interaction_problems(payload: Any, product_id: Any) -> list[str]:
-    """InteractionInquiry yanıtında ilacı eklemeyi durduracak her şey."""
+def interaction_problems(payload: Any, product_id: Any, error: str = "") -> list[str]:
+    """InteractionInquiry yanıtında ilacı eklemeyi durduracak her şey.
+    Kontrol yapılamadıysa ilaç eklenmez (güvenlik); nedeni rapora yazılır."""
     if not isinstance(payload, dict):
-        return ["etkileşim kontrolü yanıt vermedi"]
+        return [f"etkileşim kontrolü yapılamadı ({error})" if error else "etkileşim kontrolü yanıt vermedi"]
     problems = []
     allergies = (payload.get("allergies") or {}).get(str(product_id)) or []
     if allergies:
@@ -860,6 +890,11 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
             want(f"lab_search:{i}", "laboratory/lis/getTests", {
                 "isOnline": True, "model": {}, "take": 50, "skip": 0,
                 "search": search_term(service["name"]), "orderBy": "Name", "testTypes": [1, 5]})
+            alias = lab_alias(service["name"])
+            if alias:
+                want(f"lab_alias:{i}", "laboratory/lis/getTests", {
+                    "isOnline": True, "model": {}, "take": 50, "skip": 0,
+                    "search": search_term(alias), "orderBy": "Name", "testTypes": [1, 5]})
     for i, drug in enumerate(drugs):
         want(f"drug_search:{i}", "pharmacy/searchProducts", {
             "search": _words(drug["name"])[0] if _words(drug["name"]) else drug["name"],
@@ -999,6 +1034,9 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                                              if isinstance(c, dict)])
         lab, lab_why = match_by_name(label, [c for c in _rows(_payload(results, f"lab_search:{i}"))
                                              if isinstance(c, dict)])
+        if not rad and not lab and lab_alias(label):
+            lab, _ = match_by_name(lab_alias(label), [c for c in _rows(_payload(results, f"lab_alias:{i}"))
+                                                      if isinstance(c, dict)])
         target, kind = (rad, "Radyoloji") if rad else (lab, "Laboratuvar") if lab else (None, "Tetkik")
         if not target:
             report.append({"section": kind, "item": label, "status": "atlandı", "detail": lab_why})
@@ -1055,7 +1093,8 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
             report.append({"section": "İlaç", "item": label, "status": "atlandı",
                            "detail": "veriliş yolu bilinmiyor"})
             continue
-        problems = interaction_problems(_payload(results, f"ddi:{i}"), product.get("id"))
+        problems = interaction_problems(_payload(results, f"ddi:{i}"), product.get("id"),
+                                        _comed_reason(results, f"ddi:{i}"))
         if problems:
             report.append({"section": "İlaç", "item": label, "status": "atlandı",
                            "detail": "COMED güvenlik kontrolü: " + ", ".join(problems)})
