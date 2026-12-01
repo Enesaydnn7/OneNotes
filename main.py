@@ -1739,7 +1739,7 @@ async def mobile_comed_bridge_card_check(
     if not transfer or not body.visit_id.isdigit():
         return {"calls": [], "done": True, "quiet": True}
     since = datetime.fromisoformat(str(transfer.get("created_at") or datetime.now().isoformat())[:19])
-    step = comed_api.card_check(int(body.visit_id), since, body.results or {})
+    step = comed_api.card_check(int(body.visit_id), comed_api.server_to_comed(since), body.results or {})
     if step["done"] and step["present"] is False:
         db.comed_transfer_update(transfer["id"], "removed", "Aktarılanlar COMED kartından silinmiş")
         return {"calls": [], "done": True, "removed": True}

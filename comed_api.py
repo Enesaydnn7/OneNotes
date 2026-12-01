@@ -28,7 +28,7 @@ import json
 import math
 import re
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 EXAM_DOCUMENT = "examination_v2"
@@ -150,6 +150,23 @@ def lab_alias(name: Any) -> str | None:
     bare = " ".join(_words(re.sub(r"\(.*?\)", " ", fold(name))))
     alias = LAB_ALIASES.get(bare) or LAB_ALIASES.get(_parenthetical(name))
     return alias if alias and fold(alias) != fold(name) else None
+
+
+# COMED tarih/saatleri hastanenin yerel saatiyle yorumluyor; OneNotes sunucusu
+# (Docker) UTC çalışıyor. 1 Aralık: sabah 09:16'daki aktarımın istemleri COMED'e
+# "06:16" başlangıçla yazıldı ve COMED'in 08:00'de başlayan günlük istem
+# listesinde görünmedi. Türkiye 2016'dan beri sabit UTC+3 (yaz saati yok).
+COMED_TZ = timezone(timedelta(hours=3))
+
+
+def comed_now() -> datetime:
+    """Şu an, COMED'in yerel saatiyle (saat dilimsiz)."""
+    return datetime.now(COMED_TZ).replace(tzinfo=None)
+
+
+def server_to_comed(moment: datetime) -> datetime:
+    """Sunucunun saat dilimsiz zamanı (ör. kayıt created_at) -> COMED yerel saati."""
+    return moment.astimezone(COMED_TZ).replace(tzinfo=None)
 
 
 def _stamp(moment: datetime) -> str:
@@ -838,7 +855,7 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
     yanıtı), "error"}. Dönüş: {"calls": [...], "done": bool, "report": {...},
     "message": str}.
     """
-    now = now or datetime.now()
+    now = now or comed_now()
     fields = ((bundle.get("requests") or [{}])[0].get("fields")) or {}
     patient = bundle.get("patient") or {}
     visit_id = int(str(patient.get("visit_id") or "0") or 0)
@@ -1337,8 +1354,9 @@ def _live(item: Any) -> bool:
 
 
 def card_check(visit_id: int, since: datetime, results: dict, *, now: datetime | None = None) -> dict:
-    """Dönüş: {"calls": [...], "done": bool, "present": True/False/None}."""
-    now = now or datetime.now()
+    """Dönüş: {"calls": [...], "done": bool, "present": True/False/None}.
+    ``since`` COMED yerel saatiyle verilir (bkz. server_to_comed)."""
+    now = now or comed_now()
     calls: list[dict] = []
 
     def want(call_id: str, path: str, body: dict) -> None:

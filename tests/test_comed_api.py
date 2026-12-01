@@ -574,6 +574,33 @@ class PlannerSafetyTests(unittest.TestCase):
                 self.assertFalse(doc["autoSign"])
 
 
+class ComedClockTests(unittest.TestCase):
+    """1 Aralık: sunucu UTC, COMED Türkiye saati. 09:16'daki aktarımın istemleri
+    06:16 başlangıçla yazıldı, COMED'in 08:00'de başlayan istem listesinde görünmedi."""
+
+    def test_comed_clock_is_turkey_time(self):
+        from datetime import timedelta, timezone
+        utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        self.assertAlmostEqual((comed_api.comed_now() - utc).total_seconds(), 3 * 3600, delta=5)
+        self.assertEqual(comed_api.server_to_comed(datetime(2026, 12, 1, 6, 16, tzinfo=timezone.utc)),
+                         datetime(2026, 12, 1, 9, 16))
+
+    def test_planner_without_explicit_time_uses_comed_clock(self):
+        from unittest import mock
+        morning = datetime(2026, 12, 1, 9, 16, 0)
+        comed = FakeComed()
+        results = {}
+        with mock.patch.object(comed_api, "comed_now", return_value=morning):
+            for _ in range(30):
+                step = comed_api.plan_next(demo_bundle(), results)
+                if step["done"]:
+                    break
+                for call in step["calls"]:
+                    results[call["id"]] = comed(call)
+        order = saved(comed, "laboratory/saveOrders")[0]["orders"][0]
+        self.assertEqual(order["plan"]["steps"][0]["planDate"], "2026-12-01T09:16:00")
+
+
 class DrugChoiceTests(unittest.TestCase):
     products = fx("drug_parol")["data"]
 
