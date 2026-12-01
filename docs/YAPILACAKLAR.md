@@ -11,6 +11,12 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 1 Aralık 2026 · canlı = te
       (Gürkan Bey'in denetçisinin açık kabul maddesi.)
 - [ ] **Yönetim Merkezi girişine IP izni** (Cloudflare ile). Robot doğrulaması zaten var.
 - [ ] **API dökümü** (`/docs` güvenlik için kapalı; ayrı, paylaşılabilir bir döküm).
+- [ ] **COMED aktarım eksikleri** (1 Aralık, kayıt #29 kontrolü):
+      - Ses yanlış duyuyor: "Hipertansiyon" → "Fertilasyon", "Amlodipin" → "Ampliopedin",
+        "işitme cihazı" → "işletme cihazı". Bunlar özgeçmiş listesine girmeyip öyküye
+        yanlış adla düşüyor. Tıbbi terim düzeltme adımı gerekli.
+      - Kontrol tarihi boş kalıyor ("bir hafta sonra kontrol" → tarih hesaplanmalı).
+      - Apendektomi COMED ameliyat listesinde eşleşmedi, öyküye gitti; nedenine bakılacak.
 
 ## Sizde (Enes)
 - [ ] Eklentiyi Chrome Web Store'a gönder — `build_artifacts\onenotes-comed-bridge-v4.2.2.zip` (güncel).
