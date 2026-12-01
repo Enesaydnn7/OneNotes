@@ -113,6 +113,13 @@ LAB_ALIASES = {
     "tokluk kan sekeri": "Glukoz (Tokluk)", "tokluk sekeri": "Glukoz (Tokluk)",
     "tks": "Glukoz (Tokluk)",
 }
+# Hizmet COMED'de kaydedilemezse (dev ARGE, 25 Kasım'dan beri: "Invalid column
+# name 'OkuyanDoktorId'") yerine denenen hizmet. 1 Aralık: doktor EKO'yu elle
+# "3D Transözofageal ekokardiografi" olarak ekleyebildi; aktarım da aynısını yapar
+# ve raporda "yerine eklendi, kontrol edin" der.
+PROCEDURE_FALLBACKS = {
+    "transozofageal ekokardiografi": "3D Transözofageal ekokardiografi",
+}
 
 
 # ----------------------------------------------------------------- metin ---
@@ -1070,6 +1077,36 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                 report.append({"section": kind, "item": label, "status": "atlandı",
                                "detail": f"COMED ön kontrolü: {_error_text(results, f'inq:{i}')}"})
 
+    def _fallback_procedure(i: int, alt: str) -> dict | None | bool:
+        """Kaydedilemeyen hizmetin yerine ``alt``: rapor satırı, bekleniyorsa None,
+        yedek de olmadıysa False (asıl hata raporlanır)."""
+        why = f"{services[i]['name']} COMED'de kaydedilemedi (COMED tarafında hata); yerine {alt} eklendi, kontrol edin"
+        if not want(f"proc_alt_search:{i}", "shared/order/getCatalogItems", {
+                "isOnline": True, "search": search_term(alt), "catalogId": catalog_root,
+                "skipDetails": False, "take": 50}):
+            return None
+        item, _ = match_by_name(alt, [c for c in _rows(_payload(results, f"proc_alt_search:{i}"))
+                                      if isinstance(c, dict)], ("name", "procedureName"))
+        if not item:
+            return False
+        if fold(item.get("name")) in existing_titles:
+            return {"section": "Hizmet", "item": services[i]["name"], "status": "mevcut", "detail": why,
+                    "kontrol": True}
+        pid = item.get("procedureId") or item.get("id")
+        if not want(f"proc_alt_pkg:{i}", "medical/order/getOrderPackage",
+                    {"procedureId": pid, "testId": str(pid), "visitId": visit_id}):
+            return None
+        order = ((_payload(results, f"proc_alt_pkg:{i}") or {}).get("procedureOrder") or {}).get("order")
+        if not order:
+            return False
+        if not want(f"proc_alt_save:{i}", "medical/procedure/saveOrders",
+                    {"orders": [procedure_order(visit, order, now)]}):
+            return None
+        if not _result_ok(results, f"proc_alt_save:{i}"):
+            return False
+        return {"section": "Hizmet", "item": services[i]["name"], "status": "eklendi", "detail": why,
+                "kontrol": True}
+
     drug_ready: list[tuple[int, dict, dict]] = []
     for i, drug in enumerate(drugs):
         label = f"{drug['name']} {drug.get('dose') or ''}".strip()
@@ -1110,8 +1147,12 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
             report.append({"section": "İlaç", "item": label, "status": "atlandı",
                            "detail": "veriliş yolu bilinmiyor"})
             continue
-        problems = interaction_problems(_payload(results, f"ddi:{i}"), product.get("id"),
-                                        _comed_reason(results, f"ddi:{i}"))
+        # COMED'in etkileşim servisi HATA verdiyse (dev ARGE 1 Aralık: "Token
+        # expired") COMED'in kendi ekranı da uyarıyı gösterip eklemeye izin veriyor;
+        # aktarım da ekler ama doktora "kontrol edin" der. Servis UYARI döndürdüyse
+        # (alerji, etkileşim, doz) ilaç yine eklenmez.
+        ddi_error = _comed_reason(results, f"ddi:{i}")
+        problems = [] if ddi_error else interaction_problems(_payload(results, f"ddi:{i}"), product.get("id"))
         if problems:
             report.append({"section": "İlaç", "item": label, "status": "atlandı",
                            "detail": "COMED güvenlik kontrolü: " + ", ".join(problems)})
@@ -1126,9 +1167,12 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
             if calc.get("steps"):
                 order["plan"]["steps"] = calc["steps"]
                 order["summarySteps"] = calc.get("summarySteps") or {}
+            drug_notes = [f"COMED varsayılan dozu {dose_value} {dose_unit}"] if default_dose else []
+            if ddi_error:
+                drug_notes.append(f"COMED etkileşim kontrolü yapılamadı ({ddi_error}); ilacı kontrol edin")
             drug_ready.append((i, product, {
-                "order": order, "inquiry": _payload(results, f"ddi:{i}"),
-                "note": f"COMED varsayılan dozu {dose_value} {dose_unit}" if default_dose else ""}))
+                "order": order, "inquiry": _payload(results, f"ddi:{i}"), "note": " · ".join(drug_notes),
+                "kontrol": bool(ddi_error)}))
     if calls:
         return {"calls": calls, "done": False, "message": "COMED ön kontrolleri yapılıyor", "report": {}}
 
@@ -1269,12 +1313,21 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                            "status": "eklendi" if ok else "hata",
                            "detail": f"COMED: {test.get('name')}" if ok else _error_text(results, f"rad_save:{i}")})
     for i, package_order in proc_ready:
-        if want(f"proc_save:{i}", "medical/procedure/saveOrders",
-                {"orders": [procedure_order(visit, package_order, now)]}):
-            ok = _result_ok(results, f"proc_save:{i}")
-            report.append({"section": "Hizmet", "item": services[i]["name"],
-                           "status": "eklendi" if ok else "hata",
-                           "detail": None if ok else _error_text(results, f"proc_save:{i}")})
+        if not want(f"proc_save:{i}", "medical/procedure/saveOrders",
+                    {"orders": [procedure_order(visit, package_order, now)]}):
+            continue
+        ok = _result_ok(results, f"proc_save:{i}")
+        alt = PROCEDURE_FALLBACKS.get(fold(services[i]["name"]))
+        if not ok and alt and catalog_root:
+            alt_item = _fallback_procedure(i, alt)
+            if alt_item is None:
+                continue  # yedek hizmetin çağrıları bekleniyor
+            if alt_item:
+                report.append(alt_item)
+                continue
+        report.append({"section": "Hizmet", "item": services[i]["name"],
+                       "status": "eklendi" if ok else "hata",
+                       "detail": None if ok else _error_text(results, f"proc_save:{i}")})
     for i, product, info in drug_ready:
         drug = drugs[i]
         inquiry_id = (info["inquiry"] or {}).get("id")
@@ -1285,7 +1338,9 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
             detail = f"COMED: {product.get('title')}" + (f" · {info['note']}" if info["note"] else "")
             report.append({"section": "İlaç", "item": f"{drug['name']} {drug.get('dose') or ''}".strip(),
                            "status": "eklendi" if ok else "hata",
-                           "detail": detail if ok else _error_text(results, f"drug_save:{i}")})
+                           "detail": detail if ok else _error_text(results, f"drug_save:{i}"),
+                           # "kontrol": eklendi ama doktor bakmalı (yan panel listeler)
+                           **({"kontrol": True} if ok and info.get("kontrol") else {})})
     # Özgeçmiş kayıtları SIRAYLA ve tek tek gider: hepsi hastanın aynı profil
     # kaydını güncelliyor; aynı turda paralel gönderilince COMED iyimser
     # eşzamanlılık hatası veriyor (11 Kasım canlı: 7 kalemin 5'i reddedildi).

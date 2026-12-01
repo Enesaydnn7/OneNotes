@@ -1327,7 +1327,7 @@ def _panel_transfer(transfer: dict) -> dict:
         {"section": str(item.get("section") or ""), "item": str(item.get("item") or ""),
          "detail": comed_view.kisa_hata(item.get("detail")), "status": item.get("status")}
         for item in report.get("items") or []
-        if isinstance(item, dict) and item.get("status") in {"atlandı", "hata"}
+        if isinstance(item, dict) and (item.get("status") in {"atlandı", "hata"} or item.get("kontrol"))
     ]
     # Eksik zorunlu alanlar (ağrı var, skor yok) ve AI'nin doldurdukları da
     # (status "ai"): doktor bunları görmeden Kaydet'e basarsa görüşmede açıkça

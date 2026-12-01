@@ -524,8 +524,10 @@ class PlannerSafetyTests(unittest.TestCase):
         self.assertEqual(aks["status"], "eklendi")
         self.assertNotIn("Glukoz", aks.get("detail") or "")
 
-    def test_failed_interaction_check_stops_drug_and_says_why(self):
-        """dev.comed (1 Aralık): COMED'in etkileşim servisi "Token expired" (500) döndü."""
+    def test_failed_interaction_service_adds_drug_with_warning(self):
+        """dev.comed (1 Aralık): COMED'in etkileşim servisi "Token expired" (500) döndü.
+        COMED'in kendi ekranı uyarıyı gösterip eklemeye izin veriyor; aktarım da ekler
+        ve doktora "kontrol edin" der (yan panel listeler)."""
         class ExpiredDdi(FakeComed):
             def __call__(self, call):
                 if call["path"] == "pharmacy/medication/InteractionInquiry":
@@ -535,10 +537,57 @@ class PlannerSafetyTests(unittest.TestCase):
                 return super().__call__(call)
         comed = ExpiredDdi()
         step = run(demo_bundle(), comed)
-        self.assertEqual(saved(comed, "pharmacy/medication/saveOrders"), [])  # kontrolsüz ilaç yazılmaz
+        products = [b["orders"][0]["products"][0]["id"] for b in saved(comed, "pharmacy/medication/saveOrders")]
+        self.assertIn(3640, products)
+        parol = [r for r in step["report"]["items"] if r["item"].startswith("Parol")][0]
+        self.assertEqual(parol["status"], "eklendi")
+        self.assertTrue(parol.get("kontrol"))
+        self.assertIn("Token expired", parol["detail"])
+        self.assertIn("kontrol edin", parol["detail"])
+
+    def test_interaction_warning_still_stops_drug(self):
+        comed = FakeComed(interaction={"allergies": {}, "conflictingAtcCodes": ["N02BE01"],
+                                       "cumulativeDosage": [], "id": 7, "maximumDosages": []})
+        step = run(demo_bundle(), comed)
         parol = [r for r in step["report"]["items"] if r["item"].startswith("Parol")][0]
         self.assertEqual(parol["status"], "atlandı")
-        self.assertIn("Token expired", parol["detail"])
+
+    def test_failed_eko_falls_back_to_3d_tee(self):
+        """dev ARGE (1 Aralık): Transözofageal kaydı COMED'de patlıyor (OkuyanDoktorId),
+        3D Transözofageal elle eklenebiliyor: aktarım yerine onu ekler, doktora söyler."""
+        catalog = [{"id": 105698, "procedureId": 105698, "name": "Transözofageal ekokardiografi"},
+                   {"id": 111306, "procedureId": 111306, "name": "3D Transözofageal ekokardiografi"}]
+
+        class DevArge(FakeComed):
+            def __call__(self, call):
+                path, body = call["path"], call["body"]
+                if path == "shared/order/getCatalogItems" and "zofageal" in body.get("search", ""):
+                    self.calls.append(call)
+                    want = comed_api.fold(body["search"])
+                    return self.ok([c for c in catalog if want in comed_api.fold(c["name"])])
+                if path == "medical/order/getOrderPackage" and body["procedureId"] in (105698, 111306):
+                    self.calls.append(call)
+                    data = copy.deepcopy(fx("order_package_ekg")["data"])
+                    data["procedureOrder"]["order"]["procedure"]["id"] = body["procedureId"]
+                    return self.ok(data)
+                if path == "medical/procedure/saveOrders" and body["orders"][0]["procedure"]["id"] == 105698:
+                    self.calls.append(call)
+                    return {"ok": False, "status": 500, "data": {"description":
+                            "Veritabanı Hatası: Invalid column name 'OkuyanDoktorId'"}}
+                return super().__call__(call)
+        bundle = demo_bundle()
+        services = bundle["requests"][0]["fields"]["requested_services"]
+        services[:] = [s for s in services if "kokardiyo" not in s["name"] and "zofageal" not in s["name"]]
+        services.append({"name": "Transözofageal ekokardiografi", "screen": "hizmet"})
+        comed = DevArge()
+        step = run(bundle, comed)
+        ids = [b["orders"][0]["procedure"]["id"] for b in saved(comed, "medical/procedure/saveOrders")]
+        self.assertIn(105698, ids)   # önce asıl hizmet denendi
+        self.assertIn(111306, ids)   # olmayınca 3D TEE eklendi
+        eko = [r for r in step["report"]["items"] if r["item"] == "Transözofageal ekokardiografi"][0]
+        self.assertEqual(eko["status"], "eklendi")
+        self.assertTrue(eko["kontrol"])
+        self.assertIn("3D Transözofageal", eko["detail"])
 
     def test_no_diagnosis_means_no_exam_save(self):
         bundle = demo_bundle()
