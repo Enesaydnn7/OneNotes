@@ -542,8 +542,7 @@ class PlannerSafetyTests(unittest.TestCase):
         parol = [r for r in step["report"]["items"] if r["item"].startswith("Parol")][0]
         self.assertEqual(parol["status"], "eklendi")
         self.assertTrue(parol.get("kontrol"))
-        self.assertIn("Token expired", parol["detail"])
-        self.assertIn("kontrol edin", parol["detail"])
+        self.assertEqual(parol["detail"], "İlacı kontrol edin")
 
     def test_interaction_warning_still_stops_drug(self):
         comed = FakeComed(interaction={"allergies": {}, "conflictingAtcCodes": ["N02BE01"],
@@ -587,7 +586,7 @@ class PlannerSafetyTests(unittest.TestCase):
         eko = [r for r in step["report"]["items"] if r["item"] == "Transözofageal ekokardiografi"][0]
         self.assertEqual(eko["status"], "eklendi")
         self.assertTrue(eko["kontrol"])
-        self.assertIn("3D Transözofageal", eko["detail"])
+        self.assertEqual(eko["detail"], "3D Transözofageal ekokardiografi olarak eklendi, kontrol edin")
 
     def test_no_diagnosis_means_no_exam_save(self):
         bundle = demo_bundle()
@@ -599,6 +598,10 @@ class PlannerSafetyTests(unittest.TestCase):
         self.assertNotIn("examination_v2", documents)  # düşme riski formu tanıya bağlı değil
         muayene = [r for r in step["report"]["items"] if r["section"] == "Muayene"][0]
         self.assertIn("tanı", muayene["detail"])
+        # COMED tanısız radyolojiyi "Tanı girilmelidir!" diye reddediyor (dev ARGE 1 Aralık).
+        self.assertEqual(saved(comed, "radiology/saveOrders"), [])
+        rad = [r for r in step["report"]["items"] if r["section"] == "Radyoloji"]
+        self.assertTrue(rad and all(r["status"] == "atlandı" and "tanı" in r["detail"] for r in rad))
 
     def test_failed_existing_state_read_blocks_every_write(self):
         class BrokenPlans(FakeComed):

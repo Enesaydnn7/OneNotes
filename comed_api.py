@@ -1080,7 +1080,7 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
     def _fallback_procedure(i: int, alt: str) -> dict | None | bool:
         """Kaydedilemeyen hizmetin yerine ``alt``: rapor satırı, bekleniyorsa None,
         yedek de olmadıysa False (asıl hata raporlanır)."""
-        why = f"{services[i]['name']} COMED'de kaydedilemedi (COMED tarafında hata); yerine {alt} eklendi, kontrol edin"
+        why = f"{alt} olarak eklendi, kontrol edin"
         if not want(f"proc_alt_search:{i}", "shared/order/getCatalogItems", {
                 "isOnline": True, "search": search_term(alt), "catalogId": catalog_root,
                 "skipDetails": False, "take": 50}):
@@ -1306,6 +1306,11 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                            "detail": f"COMED: {test.get('name')}" if status == "eklendi"
                            else _error_text(results, "lab_save")})
     for i, test in rad_ready:
+        # COMED tanısız radyoloji istemini "Tanı girilmelidir!" diye reddediyor.
+        if not dx_ready:
+            report.append({"section": "Radyoloji", "item": services[i]["name"], "status": "atlandı",
+                           "detail": "COMED radyoloji için önce tanı istiyor"})
+            continue
         if want(f"rad_save:{i}", "radiology/saveOrders", {"orders": [
                 radiology_order(visit, test.get("id"), services[i].get("reason") or "", now)]}):
             ok = _result_ok(results, f"rad_save:{i}")
@@ -1335,7 +1340,9 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
                 "orders": [info["order"]], "interactionInquiries": [inquiry_id] if inquiry_id else [],
                 "maximumDoseSteps": []}):
             ok = _result_ok(results, f"drug_save:{i}")
-            detail = f"COMED: {product.get('title')}" + (f" · {info['note']}" if info["note"] else "")
+            # Kontrol gereken ilaçta yan panelde kısa not yeter (doktor isteği 1 Aralık).
+            detail = ("İlacı kontrol edin" if info.get("kontrol")
+                      else f"COMED: {product.get('title')}" + (f" · {info['note']}" if info["note"] else ""))
             report.append({"section": "İlaç", "item": f"{drug['name']} {drug.get('dose') or ''}".strip(),
                            "status": "eklendi" if ok else "hata",
                            "detail": detail if ok else _error_text(results, f"drug_save:{i}"),
