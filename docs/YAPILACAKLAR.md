@@ -34,7 +34,7 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 1 Aralık 2026 · canlı = te
       birine ayırsın:
       - S1: yalnız zorunlu alanlar dolu;
       - S2: ortalama, en uygun (optimum);
-      - S3: her alanı doldurmaya zorlamadan, konuşmada geçen her şey.
+      - S3: en dolu seviye, her alanı doldurmaya zorlar.
       Seviye, kayıt detayında "Kayıt #30 · Tarih …" satırının yanında yazsın. Yanında (i) bilgi
       balonu olsun; fare üstüne gelince seviyenin ne demek olduğunu anlatsın.
       (Kodda henüz böyle bir sınıflama yok, sıfırdan.)
