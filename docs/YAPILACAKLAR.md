@@ -17,6 +17,24 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 1 Aralık 2026 · canlı = te
         yanlış adla düşüyor. Tıbbi terim düzeltme adımı gerekli.
       - Kontrol tarihi boş kalıyor ("bir hafta sonra kontrol" → tarih hesaplanmalı).
       - Apendektomi COMED ameliyat listesinde eşleşmedi, öyküye gitti; nedenine bakılacak.
+      - Bu kayıt (#29) canlıda Enes Aydın hesabına "deneme1 ses kaydı" adıyla kopyalandı (#30);
+        yukarıdakiler bunun üzerinden denenecek.
+- [ ] **Entra'sı olmayan hastaneler: LDAP ile giriş.** Kod 4.1.0'dan beri var (`ldap_auth.py`,
+      hastane ayarında giriş yöntemi "Kurumsal (LDAP)"); gerçek bir AD'ye hiç bağlanmadı.
+      Hastane IT'si 636'yı `213.250.146.158`'e açınca: önce test ortamında "Bağlantıyı dene",
+      sonra doktorla giriş. Giriş ekranında iki yol: Microsoft (Entra) ve Kurumsal (LDAP).
+- [ ] **Giriş denemesi kaydı:** `/giris`'te yazılan her e-posta ve sonucu (girdi / kayıtlı değil
+      → "hastane yöneticinizle görüşün" / Microsoft'a yönlendirildi / LDAP hatası), zaman, IP.
+      Admin panelinde "kim hangi e-postayla girdi, giremedi" listesi.
+- [ ] **Şifre alanı hiç çıkmasın:** gmail vb. kayıtsız adres girilince şifre sorulmasın,
+      doğrudan "kayıtlı değil" uyarısı. Şimdilik e-posta + şifre ile giriş yok.
+- [ ] **Checkbox yok, hepsi anahtar (toggle switch):** doktor, hastane yöneticisi ve admin
+      panellerindeki tüm onay kutuları, ses izni ayarındaki gibi anahtar olacak.
+- [ ] **Admin paneline tanıtım sohbet botu:** yeni admin paneli öğrensin diye; API ile çalışacak,
+      Enes'in hafızasına (memory) bağlı. Önce mimarisi çıkarılacak.
+- [ ] **Hastane yöneticisi: canlı "görüşmede" durumu.** Altındaki bir doktor o an görüşme
+      yapıyorsa kartında dinamik bir "Görüşmede" göstergesi (ör. alt barda çalışıyor animasyonu);
+      karta basınca devam eden görüşmeyi görsün.
 
 ## Sizde (Enes)
 - [ ] Eklentiyi Chrome Web Store'a gönder — `build_artifacts\onenotes-comed-bridge-v4.2.2.zip` (güncel).
@@ -26,6 +44,7 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 1 Aralık 2026 · canlı = te
 - [ ] Eklentinin yeni mağaza adı ("MLPCARE" geçmeyecek).
 - [ ] Tanıtım sitesinde kaldırılacak "OneNotes public" yazısının yeri (sitede bulunamadı).
 - [ ] COMED ekibine: hizmet isteminde `Invalid column name 'OkuyanDoktorId'` (COMED tarafı).
+- [ ] Cursor gölgesi (shadow) videosunu çekip gönder.
 
 ## Başkalarında
 - [ ] Gürkan Bey'in denetçisi: test hesaplarıyla tarayıcı kabul testleri (sonuç gelince bakılır).
