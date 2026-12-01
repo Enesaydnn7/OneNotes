@@ -551,6 +551,24 @@ class PlannerSafetyTests(unittest.TestCase):
         parol = [r for r in step["report"]["items"] if r["item"].startswith("Parol")][0]
         self.assertEqual(parol["status"], "atlandı")
 
+    def test_maximum_dosage_is_a_limit_not_a_warning(self):
+        """dev ARGE (1 Aralık): COMED her ürün için "Günde en fazla N" döndürüyor;
+        günlük adedimiz sınırın altındaysa ilaç eklenir, üstündeyse eklenmez."""
+        def limit(n):
+            return [{"maximumDosage": {"dosage": n, "period": {"id": 3, "name": "Günde"}, "periodAmount": 1},
+                     "product": {"id": 3640}}]
+        base = {"allergies": {"3640": []}, "conflictingAtcCodes": [], "cumulativeDosage": [], "id": 7}
+        self.assertEqual(comed_api.interaction_problems({**base, "maximumDosages": limit(8)}, 3640, per_day=3), [])
+        self.assertEqual(comed_api.interaction_problems({**base, "maximumDosages": limit(2)}, 3640, per_day=3),
+                         ["maksimum doz uyarısı"])
+        weekly = [{"maximumDosage": {"dosage": 8, "period": {"id": 4}, "periodAmount": 1}}]
+        self.assertEqual(comed_api.interaction_problems({**base, "maximumDosages": weekly}, 3640),
+                         ["maksimum doz uyarısı"])
+        comed = FakeComed(interaction={**base, "maximumDosages": limit(8)})
+        step = run(demo_bundle(), comed)
+        parol = [r for r in step["report"]["items"] if r["item"].startswith("Parol")][0]
+        self.assertEqual(parol["status"], "eklendi")
+
     def test_failed_eko_falls_back_to_3d_tee(self):
         """dev ARGE (1 Aralık): Transözofageal kaydı COMED'de patlıyor (OkuyanDoktorId),
         3D Transözofageal elle eklenebiliyor: aktarım yerine onu ekler, doktora söyler."""

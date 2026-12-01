@@ -832,7 +832,19 @@ def drug_order(visit: dict, product: dict, *, dose: Any, unit: str, per_day: int
     }
 
 
-def interaction_problems(payload: Any, product_id: Any, error: str = "") -> list[str]:
+def _over_daily_maximum(entry: Any, per_day: int) -> bool:
+    """``maximumDosages`` satırı uyarı değil, ürünün sınırı ("Günde en fazla 8
+    adet", dev ARGE 1 Aralık): yalnız günlük adedimiz bunu aşıyorsa sorun.
+    Günlük olmayan ya da okunamayan sınır güvenlik için sorun sayılır."""
+    limit = (entry or {}).get("maximumDosage") if isinstance(entry, dict) else None
+    try:
+        daily = ((limit.get("period") or {}).get("id") == 3 and int(limit.get("periodAmount") or 1) == 1)
+        return not daily or per_day > float(limit.get("dosage"))
+    except (AttributeError, TypeError, ValueError):
+        return True
+
+
+def interaction_problems(payload: Any, product_id: Any, error: str = "", per_day: int = 1) -> list[str]:
     """InteractionInquiry yanıtında ilacı eklemeyi durduracak her şey.
     Kontrol yapılamadıysa ilaç eklenmez (güvenlik); nedeni rapora yazılır."""
     if not isinstance(payload, dict):
@@ -845,7 +857,7 @@ def interaction_problems(payload: Any, product_id: Any, error: str = "") -> list
         problems.append("ilaç etkileşimi (ATC çakışması)")
     if payload.get("cumulativeDosage"):
         problems.append("kümülatif doz uyarısı")
-    if payload.get("maximumDosages"):
+    if any(_over_daily_maximum(entry, per_day) for entry in payload.get("maximumDosages") or []):
         problems.append("maksimum doz uyarısı")
     return problems
 
@@ -1152,7 +1164,8 @@ def plan_next(bundle: dict, results: dict, *, now: datetime | None = None) -> di
         # aktarım da ekler ama doktora "kontrol edin" der. Servis UYARI döndürdüyse
         # (alerji, etkileşim, doz) ilaç yine eklenmez.
         ddi_error = _comed_reason(results, f"ddi:{i}")
-        problems = [] if ddi_error else interaction_problems(_payload(results, f"ddi:{i}"), product.get("id"))
+        problems = [] if ddi_error else interaction_problems(
+            _payload(results, f"ddi:{i}"), product.get("id"), per_day=int(drug.get("frequency_per_day") or 1))
         if problems:
             report.append({"section": "İlaç", "item": label, "status": "atlandı",
                            "detail": "COMED güvenlik kontrolü: " + ", ".join(problems)})
