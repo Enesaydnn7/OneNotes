@@ -30,11 +30,33 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 1 Aralık 2026 · canlı = te
       doğrudan "kayıtlı değil" uyarısı. Şimdilik e-posta + şifre ile giriş yok.
 - [ ] **Checkbox yok, hepsi anahtar (toggle switch):** doktor, hastane yöneticisi ve admin
       panellerindeki tüm onay kutuları, ses izni ayarındaki gibi anahtar olacak.
-- [ ] **Admin paneline tanıtım sohbet botu:** yeni admin paneli öğrensin diye; API ile çalışacak,
-      Enes'in hafızasına (memory) bağlı. Önce mimarisi çıkarılacak.
-- [ ] **Hastane yöneticisi: canlı "görüşmede" durumu.** Altındaki bir doktor o an görüşme
-      yapıyorsa kartında dinamik bir "Görüşmede" göstergesi (ör. alt barda çalışıyor animasyonu);
-      karta basınca devam eden görüşmeyi görsün.
+- [ ] **Ziyaret Diyalog Veri Seviyesi (S1 / S2 / S3).** Yapay zekâ her görüşmeyi üç seviyeden
+      birine ayırsın:
+      - S1: yalnız zorunlu alanlar dolu;
+      - S2: ortalama, en uygun (optimum);
+      - S3: her alanı doldurmaya zorlamadan, konuşmada geçen her şey.
+      Seviye, kayıt detayında "Kayıt #30 · Tarih …" satırının yanında yazsın. Yanında (i) bilgi
+      balonu olsun; fare üstüne gelince seviyenin ne demek olduğunu anlatsın.
+      (Kodda henüz böyle bir sınıflama yok, sıfırdan.)
+- [ ] **Admin paneline tanıtım sohbet botu.** Admin paneli, sistem ve ürün tanıtımı için asistan.
+      - **Kimin için:** Yeni bir çalışana admin panelinde tüm yetki verilecek. Bu kişi repoyu
+        görmeyecek ama sistemi anlaması gerekiyor. Tanıtım için hastanelere de bu kişi gidecek,
+        orada sorulan sorulara cevap verebilmeli.
+      - **Ne bilecek:** Paneldeki her işin nasıl yapıldığını adım adım. Örnek: Entra ile yeni
+        hastane ekleme; hastane IT'sine gönderilen onay linki nasıl alınır, kime gider.
+        Değişebilecek ayarlar ve ne işe yaradıkları.
+      - **Nasıl çalışacak:** API ile, bizim bilgi birikimimize (memory/notlar) bağlı. Kod ve
+        sırlar asla verilmeyecek.
+      - **Karar verilecek:**
+        1. Bot yalnız anlatsın mı, yoksa panelde iş de yapsın mı (ör. hastane eklesin mi)?
+        2. Bunun için yeni sistem parçaları gerekir mi?
+      Önce mimarisi çıkarılacak.
+- [ ] **Hastane yöneticisi: canlı "Görüşmede" durumu.** Doktor verimliliği kartı ve görüşme
+      satırı, doktor o an görüşmedeyse bunu belli etsin.
+      - Kartın alt barı gri ve "çalışıyor" animasyonlu, üstünde "Görüşmede" yazsın.
+      - Karta basınca "yükleniyor / görüşmede" ekranı açılsın; devam eden görüşmenin durumu
+        görünsün.
+      - Durum dinamik olsun: görüşme bitince kendiliğinden normale dönsün.
 
 ## Sizde (Enes)
 - [ ] Eklentiyi Chrome Web Store'a gönder — `build_artifacts\onenotes-comed-bridge-v4.2.2.zip` (güncel).
