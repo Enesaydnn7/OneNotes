@@ -676,8 +676,10 @@ async def console_ldap_try(body: LdapTestIn, request: Request, session: dict = D
            hospital_id=body.hospital_id)
     if not result.get("ok"):
         auth.ldap_hatali(email, ip)
-        reason = ("Kişi dizinde var ama izin verilen grupta değil" if result.get("reason") == "group"
-                  else "Dizin bu e-posta / şifreyi kabul etmedi")
+        reason = {"group": "Kişi dizinde var ama izin verilen grupta değil",
+                  "unreadable": ("Şifre doğru ama kişinin kaydı/grubu okunamadı: arama kökünü (Base DN) "
+                                 "ya da dizin okuma iznini kontrol edin")}.get(
+            result.get("reason"), "Dizin bu e-posta / şifreyi kabul etmedi")
         return {"ok": False, "message": reason, "bind": bind}
     auth.giris_basarili(f"ldap:{email}")
     return {"ok": True, "bind": bind, "message": "Dizin kullanıcıyı doğruladı",

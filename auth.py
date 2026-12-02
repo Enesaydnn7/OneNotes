@@ -265,6 +265,9 @@ def _kurumsal_dogrula(hospital: dict, user: str, sifre: str, ip: str = "") -> tu
     ldap_hatali(user, ip)
     if result.get("reason") == "group":
         return None, "Kurumsal hesabınız OneNotes kullanıcı grubunda değil. Bilgi işleminize başvurun."
+    if result.get("reason") == "unreadable":
+        return None, ("Hastane şifreniz doğru ama grup bilginiz dizinden okunamadı. "
+                      "Bilgi işleminize başvurun.")
     return None, "Kullanıcı adı veya şifre hatalı."
 
 

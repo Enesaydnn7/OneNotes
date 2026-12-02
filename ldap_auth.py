@@ -35,6 +35,33 @@ class DizinHatasi(Exception):
     """Dizine ulaşılamadı ya da ayar hatalı (doktorun şifresinden bağımsız)."""
 
 
+# Bağlantı hatalarının bilgi işlemin anlayacağı karşılığı: ne oldu, ne yapılmalı.
+_ACIKLAMALAR = (
+    ("certificate has expired", "Sunucunun sertifikasının süresi dolmuş. Bilgi işlem LDAPS sertifikasını yenilemeli."),
+    ("hostname mismatch", "Sertifikadaki sunucu adı LDAP adresiyle uyuşmuyor. Adreste sertifikadaki adı kullanın."),
+    ("doesn't match", "Sertifikadaki sunucu adı LDAP adresiyle uyuşmuyor. Adreste sertifikadaki adı kullanın."),
+    ("self-signed", "Sertifika tanınmıyor (kendinden imzalı). Hastanenin kök sertifikasını (PEM) yapıştırın."),
+    ("unable to get local issuer", "Sertifika tanınmıyor. Hastanenin kök sertifikasını (PEM) yapıştırın."),
+    ("certificate verify failed", "Sertifika doğrulanamadı. Hastanenin kök sertifikasını (PEM) kontrol edin."),
+    ("timed out", "Sunucu yanıt vermedi. Güvenlik duvarında 213.250.146.158 → TCP 636 izni açık mı?"),
+    ("timeout", "Sunucu yanıt vermedi. Güvenlik duvarında 213.250.146.158 → TCP 636 izni açık mı?"),
+    ("refused", "Sunucu bağlantıyı reddetti. Adres ve port (636) doğru mu, LDAPS açık mı?"),
+    ("name or service not known", "Sunucu adı bulunamadı. Dışarıdan çözülebilen bir ad ya da IP yazın."),
+    ("getaddrinfo", "Sunucu adı bulunamadı. Dışarıdan çözülebilen bir ad ya da IP yazın."),
+    ("unreachable", "Sunucuya ağ yolu yok. Hastanenin dış IP'si ve yönlendirmesi doğru mu?"),
+)
+
+
+def acikla(exc: Exception) -> str:
+    """Teknik bağlantı hatasını Türkçe ve kısa yaz (teknik ayrıntı parantezde)."""
+    text = str(exc)
+    low = text.lower()
+    for key, meaning in _ACIKLAMALAR:
+        if key in low:
+            return f"{meaning} ({text[:160]})"
+    return text[:300]
+
+
 def ayar(hospital: dict | None) -> dict | None:
     """Hastanenin kurumsal giriş ayarı; kurumsal giriş kapalı ya da eksikse None."""
     if not hospital or (hospital.get("login_mode") or "password") != "ldap":
@@ -106,7 +133,7 @@ def _open(settings: dict, user: str | None = None, password: str | None = None):
         if not secure and not conn.start_tls():
             raise DizinHatasi("Dizin sunucusu StartTLS'i kabul etmedi")
     except LDAPException as exc:
-        raise DizinHatasi(f"Dizin sunucusuna bağlanılamadı: {exc}") from exc
+        raise DizinHatasi(acikla(exc)) from exc
     return conn
 
 
@@ -126,7 +153,7 @@ def dogrula(settings: dict, email: str, password: str) -> dict:
     """Kurum e-postası ve şifreyi hastanenin dizinine sor.
 
     {"ok": True, "display_name", "mail", "groups"} ya da {"ok": False, "reason":
-    "credentials" | "group"} döndürür. Dizine ulaşılamazsa DizinHatasi.
+    "credentials" | "group" | "unreadable"} döndürür. Dizine ulaşılamazsa DizinHatasi.
     """
     email = (email or "").strip().lower()
     bind = bind_adi(settings, email)
@@ -146,16 +173,11 @@ def dogrula(settings: dict, email: str, password: str) -> dict:
             raise DizinHatasi(f"Dizin girişi reddedildi: {(conn.result or {}).get('description')}")
         info = {"ok": True, "display_name": "", "mail": "", "groups": []}
         if settings["base_dn"]:
-            value = escape_filter_chars(user)
-            conn.search(
-                settings["base_dn"],
-                f"(|(mail={escape_filter_chars(email)})(userPrincipalName={escape_filter_chars(bind)})"
-                f"(sAMAccountName={value})(uid={value}))",
-                attributes=["displayName", "cn", "mail", "memberOf"],
-                size_limit=2,
-            )
-            entry = conn.entries[0] if conn.entries else None
+            entry = _kendi_kaydi(conn, settings["base_dn"], email, bind, user)
             values = entry.entry_attributes_as_dict if entry is not None else {}
+            if entry is None and settings["group"]:
+                # Kişi doğrulandı ama kaydı (grubu) okunamadı: kapı kapalı kalır.
+                return {"ok": False, "reason": "unreadable"}
             first = lambda key: str((values.get(key) or [""])[0] or "")  # noqa: E731
             info["display_name"] = first("displayName") or first("cn")
             info["mail"] = first("mail")
@@ -171,6 +193,38 @@ def dogrula(settings: dict, email: str, password: str) -> dict:
             conn.unbind()
         except LDAPException:
             pass
+
+
+_ATTRS = ["displayName", "cn", "mail", "memberOf"]
+
+
+def _kendi_kaydi(conn, base_dn: str, email: str, bind: str, user: str):
+    """Giriş yapan kişinin dizin kaydı (ad, e-posta, gruplar); bulunamazsa None.
+
+    Active Directory'de doğrulanmış her kullanıcı dizinde arama yapabilir. Sıkı
+    izinli dizinlerde (çoğu OpenLDAP) kişi yalnız KENDİ kaydını doğrudan okuyabilir;
+    arama "yok" döner. O zaman kaydı kendi adından (DN) okuruz."""
+    value = escape_filter_chars(user)
+    conn.search(
+        base_dn,
+        f"(|(mail={escape_filter_chars(email)})(userPrincipalName={escape_filter_chars(bind)})"
+        f"(sAMAccountName={value})(uid={value}))",
+        attributes=_ATTRS, size_limit=2,
+    )
+    if conn.entries:
+        return conn.entries[0]
+    dn = bind if "=" in bind and "," in bind else ""
+    if not dn:
+        try:
+            who = str(conn.extend.standard.who_am_i() or "")
+        except LDAPException:
+            who = ""
+        dn = who[3:] if who.lower().startswith("dn:") else ""
+    if dn:
+        conn.search(dn, "(objectClass=*)", search_scope=ldap3.BASE, attributes=_ATTRS)
+        if conn.entries:
+            return conn.entries[0]
+    return None
 
 
 def baglanti_testi(settings: dict) -> str:

@@ -280,6 +280,14 @@ class LdapLoginTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertIn("grubunda", response.text)
 
+    def test_unreadable_group_keeps_the_door_closed(self):
+        hid = self.hospital(ldap_group="OneNotes-Doktorlar")
+        self.add_doctor(hid, ENES)
+        with patch.object(ldap_auth, "dogrula", return_value={"ok": False, "reason": "unreadable"}):
+            response = self.panel_login(ENES, "Dizin-Sifresi-1")
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("grup bilginiz dizinden okunamadı", response.text)
+
     def test_we_still_control_the_account(self):
         hid = self.hospital()
         self.add_doctor(hid, ENES)
@@ -403,3 +411,10 @@ class LdapModuleTests(unittest.TestCase):
         with patch.object(ldap_auth, "TIMEOUT_SECONDS", 1):
             with self.assertRaises(ldap_auth.DizinHatasi):
                 ldap_auth.baglanti_testi(self.SETTINGS)
+
+
+def test_connection_errors_are_explained_in_turkish():
+    expired = ldap_auth.acikla(Exception("certificate verify failed: certificate has expired"))
+    assert expired.startswith("Sunucunun sertifikasının süresi dolmuş")
+    assert "213.250.146.158" in ldap_auth.acikla(Exception("socket connection error: timed out"))
+    assert "kök sertifika" in ldap_auth.acikla(Exception("self-signed certificate in certificate chain"))
