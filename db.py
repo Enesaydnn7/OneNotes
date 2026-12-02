@@ -1658,6 +1658,8 @@ def _init_tenancy(c):
         "ldap_group": "TEXT NOT NULL DEFAULT ''",
         "ldap_auto_join": "INTEGER NOT NULL DEFAULT 0",
         "ldap_ca_pem": "TEXT NOT NULL DEFAULT ''",
+        # IP ile bağlanılıyorsa sertifikadaki sunucu adı (2 Aralık).
+        "ldap_tls_name": "TEXT NOT NULL DEFAULT ''",
         # Kurum hesabıyla giriş (Microsoft Entra ID): hastanenin kiracı kimliği.
         "sso_tenant_id": "TEXT NOT NULL DEFAULT ''",
         "sso_domain": "TEXT NOT NULL DEFAULT ''",
@@ -1966,7 +1968,7 @@ HOSPITAL_FIELDS = ("name", "comed_web_base", "comed_api_base", "seat_limit",
                    "monthly_quota", "seat_unlimited", "quota_unlimited",
                    "license_from", "license_until", "active", "notes",
                    "login_mode", "ldap_url", "ldap_user_format", "ldap_base_dn",
-                   "ldap_group", "ldap_auto_join", "ldap_ca_pem",
+                   "ldap_group", "ldap_auto_join", "ldap_ca_pem", "ldap_tls_name",
                    "sso_tenant_id", "sso_domain", "audio_store", "audio_manager")
 _HOSPITAL_FLAGS = ("active", "ldap_auto_join", "seat_unlimited", "quota_unlimited",
                    "audio_store", "audio_manager")

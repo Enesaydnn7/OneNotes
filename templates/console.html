@@ -186,7 +186,8 @@
             </ol>
           </div>
           <div class="c-grid">
-            <label class="c-wide">LDAP adresi <small>(ldaps://sunucu:636 — düz ldap:// olursa StartTLS zorunlu)</small><input name="ldap_url" placeholder="ldaps://dc01.hastane.com.tr:636"></label>
+            <label class="c-wide">LDAP adresi <small>(ldaps://sunucu:636 — birden çok DC varsa boşlukla yazın, sırayla denenir; düz ldap:// olursa StartTLS zorunlu)</small><input name="ldap_url" placeholder="ldaps://dc01.hastane.com.tr:636 ldaps://dc02.hastane.com.tr:636"></label>
+            <label class="c-wide">Sertifikadaki sunucu adı <small>(isteğe bağlı — IP ile bağlanılıyor ve sertifikada iç ad yazıyorsa, örn. dc01.hastane.local)</small><input name="ldap_tls_name" placeholder="dc01.hastane.local"></label>
             <label>Kullanıcı biçimi <small>{email}: e-posta · {user}: @ öncesi</small><input name="ldap_user_format" placeholder="{email}" list="h-ldap-formats"></label>
             <datalist id="h-ldap-formats">
               <option value="{email}">AD'de giriş adı e-posta (UPN)</option>

@@ -419,3 +419,43 @@ def test_connection_errors_are_explained_in_turkish():
     assert expired.startswith("Sunucunun sertifikasının süresi dolmuş")
     assert "213.250.146.158" in ldap_auth.acikla(Exception("socket connection error: timed out"))
     assert "kök sertifika" in ldap_auth.acikla(Exception("self-signed certificate in certificate chain"))
+
+
+def test_addresses_ports_and_private_networks():
+    assert ldap_auth.adres_gecerli("ldaps://dc01.h.com:636 ldaps://dc02.h.com:636")
+    assert ldap_auth.adres_gecerli("ldap://dc01.h.com, ldaps://dc02.h.com:3269")
+    assert not ldap_auth.adres_gecerli("ldaps://dc01.h.com:5432")  # LDAP dışı port (SSRF)
+    assert not ldap_auth.adres_gecerli("ldaps://a:636 ldaps://b:636 ldaps://c:636 ldaps://d:636 ldaps://e:636")
+    settings = {"url": "ldaps://127.0.0.1:636", "user_format": "{email}", "base_dn": "", "group": "",
+                "ca_pem": "", "tls_name": ""}
+    with patch.dict("os.environ", {"LDAP_ALLOW_PRIVATE": "false"}):
+        with pytest.raises(ldap_auth.DizinHatasi, match="iç ağa"):
+            ldap_auth.baglanti_testi(settings)
+
+
+def test_second_domain_controller_is_tried_when_first_is_down():
+    settings = {"url": "ldaps://dc01.h.com:636 ldaps://dc02.h.com:636", "user_format": "{email}",
+                "base_dn": "", "group": "", "ca_pem": "", "tls_name": "dc01.h.local"}
+    tried = []
+
+    class FakeConn:
+        def __init__(self, server, **_):
+            self.server = server
+
+        def open(self):
+            tried.append(self.server.host)
+            if self.server.host == "dc01.h.com":
+                raise ldap_auth.LDAPException("timed out")
+
+        def unbind(self):
+            pass
+
+    with patch.object(ldap_auth, "_ic_ag", return_value=False), \
+            patch.object(ldap_auth.ldap3, "Connection", FakeConn):
+        message = ldap_auth.baglanti_testi(settings)
+    assert tried == ["dc01.h.com", "dc02.h.com"]
+    assert "dc02.h.com:636" in message
+    with patch.object(ldap_auth, "_ic_ag", return_value=False):
+        server, _ = ldap_auth._server(settings, "ldaps://dc02.h.com:636")
+    # IP ile bağlanılsa da sertifikadaki iç ad kabul edilir.
+    assert server.tls.valid_names == ["dc01.h.local"]

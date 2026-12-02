@@ -207,7 +207,10 @@ def doktor_bilgisi(user: str) -> dict | None:
 # Hesap bizde küçük harfli kısa adla durur; şifre hiç saklanmaz.
 LDAP_PASSWORD_HASH = "!ldap"
 PENDING_MESSAGE = "Hesabınız açıldı; hastane yöneticinizin onayını bekliyor."
-NO_ACCOUNT_MESSAGE = "OneNotes hesabınız yok. Hastane yöneticinizden hesap açmasını isteyin."
+# Hesabı olmayan e-postaya da yanlış şifredeki yanıt verilir: giriş ekranından kimin
+# OneNotes kullandığı öğrenilemesin (hesap açtırmak için hastane yöneticisine gidilir).
+NO_ACCOUNT_MESSAGE = ("E-posta ya da hastane şifresi hatalı. OneNotes hesabınız yoksa "
+                      "hastane yöneticinizden açmasını isteyin.")
 DIRECTORY_DOWN_MESSAGE = ("Hastanenizin kullanıcı dizinine (LDAP) şu an ulaşılamıyor. "
                           "Biraz sonra tekrar deneyin; sürerse bilgi işleminize haber verin.")
 
@@ -265,6 +268,7 @@ def _kurumsal_dogrula(hospital: dict, user: str, sifre: str, ip: str = "") -> tu
     if result.get("reason") == "credentials":
         # Yalnız yanlış şifre sayılır (AD de yalnız onu sayar); grupta olmamak sayılmaz.
         ldap_hatali(user, ip)
+        return None, NO_ACCOUNT_MESSAGE
     if result.get("reason") == "group":
         return None, "Kurumsal hesabınız OneNotes kullanıcı grubunda değil. Bilgi işleminize başvurun."
     if result.get("reason") == "unreadable":

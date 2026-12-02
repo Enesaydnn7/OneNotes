@@ -14,7 +14,10 @@ gitmez.
 Dizinde olmak tek başına OneNotes'a girmeye yetmez: hesabı açmak, kapatmak
 ve hastaneye bağlamak yine bizde ve hastane yöneticisindedir.
 """
+import ipaddress
+import os
 import re
+import socket
 import ssl
 
 import ldap3
@@ -22,6 +25,11 @@ from ldap3.core.exceptions import LDAPException
 from ldap3.utils.conv import escape_filter_chars
 
 TIMEOUT_SECONDS = 6
+# Yalnız LDAP portları; iç ağ / loopback adresleri yasak (Yönetim Merkezi'nden
+# sunucumuzun iç ağı taranamasın). Test ortamındaki deneme dizini iç ağda olduğu
+# için orada LDAP_ALLOW_PRIVATE=true.
+LDAP_PORTS = {389, 636, 3268, 3269}
+MAX_SERVERS = 4
 # Dizin kullanıcı adı: harf, rakam, nokta, alt çizgi, tire (AD sAMAccountName).
 USER_RE = re.compile(r"^[a-z0-9._-]{2,64}$")
 # Kurum e-postası: @ öncesi dizin adı kuralına uyar; DN ve filtreye girecek her
@@ -76,7 +84,13 @@ def ayar(hospital: dict | None) -> dict | None:
         "base_dn": str(hospital.get("ldap_base_dn") or "").strip(),
         "group": str(hospital.get("ldap_group") or "").strip(),
         "ca_pem": str(hospital.get("ldap_ca_pem") or "").strip(),
+        "tls_name": str(hospital.get("ldap_tls_name") or "").strip().lower(),
     }
+
+
+def adresler(value: str) -> list[str]:
+    """'ldaps://dc01:636 ldaps://dc02:636' -> sırayla denenecek sunucular (en çok 4)."""
+    return [part for part in re.split(r"[\s,;]+", (value or "").strip()) if part]
 
 
 def bicim_gecerli(user_format: str) -> bool:
@@ -102,19 +116,49 @@ def alan_adi(user_format: str) -> str:
 
 
 def adres_gecerli(url: str) -> bool:
-    return bool(_URL_RE.match((url or "").strip()))
+    """Bir ya da birden çok (boşlukla ayrılmış) LDAP adresi; yalnız LDAP portları."""
+    urls = adresler(url)
+    if not urls or len(urls) > MAX_SERVERS:
+        return False
+    for item in urls:
+        match = _URL_RE.match(item)
+        if not match:
+            return False
+        port = int(match.group(3) or (636 if match.group(1).lower() == "ldaps" else 389))
+        if port not in LDAP_PORTS:
+            return False
+    return True
 
 
-def _server(settings: dict):
-    match = _URL_RE.match(settings["url"])
-    if not match:
-        raise DizinHatasi("LDAP adresi ldaps://sunucu:636 biçiminde olmalı")
+def _ic_ag(host: str, port: int) -> bool:
+    """Ad ya da IP iç ağa / sunucunun kendisine mi çıkıyor?"""
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return False  # çözülemeyen ad: bağlantı zaten "bulunamadı" der
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0])
+        if (address.is_private or address.is_loopback or address.is_link_local
+                or address.is_reserved or address.is_multicast or address.is_unspecified):
+            return True
+    return False
+
+
+def _server(settings: dict, url: str):
+    match = _URL_RE.match(url)
+    if not match or not adres_gecerli(url):
+        raise DizinHatasi("LDAP adresi ldaps://sunucu:636 biçiminde olmalı (yalnız LDAP portları)")
     secure = match.group(1).lower() == "ldaps"
     port = int(match.group(3) or (636 if secure else 389))
+    if (os.getenv("LDAP_ALLOW_PRIVATE", "false").strip().lower() not in {"1", "true", "yes", "on"}
+            and _ic_ag(match.group(2), port)):
+        raise DizinHatasi("Bu adres iç ağa çıkıyor; hastanenin dışarıdan erişilen adresini yazın.")
     tls = ldap3.Tls(
         validate=ssl.CERT_REQUIRED,
         version=ssl.PROTOCOL_TLS_CLIENT,
         ca_certs_data=settings["ca_pem"] or None,
+        # IP ile bağlanılıp sertifikada iç ad (dc01.hastane.local) yazıyorsa o ad da kabul edilir.
+        valid_names=[settings["tls_name"]] if settings.get("tls_name") else None,
     )
     server = ldap3.Server(match.group(2), port=port, use_ssl=secure, tls=tls,
                           get_info=ldap3.NONE, connect_timeout=TIMEOUT_SECONDS)
@@ -122,19 +166,27 @@ def _server(settings: dict):
 
 
 def _open(settings: dict, user: str | None = None, password: str | None = None):
-    """Şifreli bağlantı aç (LDAPS ya da StartTLS); bağlanmadan önce şifre gitmez."""
-    server, secure = _server(settings)
-    conn = ldap3.Connection(server, user=user, password=password,
-                            authentication=ldap3.SIMPLE if user else ldap3.ANONYMOUS,
-                            receive_timeout=TIMEOUT_SECONDS, read_only=True,
-                            raise_exceptions=False)
-    try:
-        conn.open()
-        if not secure and not conn.start_tls():
-            raise DizinHatasi("Dizin sunucusu StartTLS'i kabul etmedi")
-    except LDAPException as exc:
-        raise DizinHatasi(acikla(exc)) from exc
-    return conn
+    """Şifreli bağlantı aç (LDAPS ya da StartTLS); bağlanmadan önce şifre gitmez.
+
+    Birden çok etki alanı denetleyicisi (DC) yazılmışsa sırayla denenir: biri
+    kapalıysa giriş öbüründen sürer. Şifre yalnız bağlanılan sunucuya gider."""
+    problem = None
+    for url in adresler(settings["url"]):
+        try:
+            server, secure = _server(settings, url)
+            conn = ldap3.Connection(server, user=user, password=password,
+                                    authentication=ldap3.SIMPLE if user else ldap3.ANONYMOUS,
+                                    receive_timeout=TIMEOUT_SECONDS, read_only=True,
+                                    raise_exceptions=False)
+            conn.open()
+            if not secure and not conn.start_tls():
+                raise DizinHatasi("Dizin sunucusu StartTLS'i kabul etmedi")
+            return conn
+        except LDAPException as exc:
+            problem = DizinHatasi(acikla(exc))
+        except DizinHatasi as exc:
+            problem = exc
+    raise problem or DizinHatasi("LDAP adresi yok")
 
 
 def _in_group(member_of: list[str], group: str) -> bool:

@@ -98,6 +98,7 @@ class HospitalIn(BaseModel):
     ldap_group: str | None = None
     ldap_auto_join: bool | None = None
     ldap_ca_pem: str | None = None
+    ldap_tls_name: str | None = None
     # Microsoft kurum alan adı (mlpcare.com) ya da kiracı kimliği; kaydederken çözülür.
     sso_domain: str | None = None
 
@@ -204,10 +205,16 @@ def _ldap_values(body: HospitalIn) -> dict:
                                 detail="Giriş yöntemi 'password', 'ldap' ya da 'microsoft' olmalı")
         values["login_mode"] = body.login_mode
     if body.ldap_url is not None:
-        url = body.ldap_url.strip()
+        url = " ".join(ldap_auth.adresler(body.ldap_url))[:600]
         if url and not ldap_auth.adres_gecerli(url):
-            raise HTTPException(status_code=400, detail="LDAP adresi ldaps://sunucu:636 biçiminde olmalı")
+            raise HTTPException(status_code=400,
+                                detail="LDAP adresi ldaps://sunucu:636 biçiminde olmalı (en çok 4 sunucu, yalnız LDAP portları)")
         values["ldap_url"] = url
+    if body.ldap_tls_name is not None:
+        name = body.ldap_tls_name.strip().lower()[:200]
+        if name and not sso.DOMAIN_RE.match(name):
+            raise HTTPException(status_code=400, detail="Sertifikadaki ad bir sunucu adı olmalı (örn. dc01.hastane.local)")
+        values["ldap_tls_name"] = name
     if body.ldap_user_format is not None:
         user_format = body.ldap_user_format.strip()[:200]
         if user_format and not ldap_auth.bicim_gecerli(user_format):
@@ -633,6 +640,7 @@ class LdapTestIn(BaseModel):
     ldap_base_dn: str = Field(default="", max_length=300)
     ldap_group: str = Field(default="", max_length=300)
     ldap_ca_pem: str = Field(default="", max_length=20000)
+    ldap_tls_name: str = Field(default="", max_length=200)
     hospital_id: int | None = None
     email: str = Field(default="", max_length=200)
     password: str = Field(default="", max_length=300)
@@ -652,9 +660,10 @@ async def console_ldap_try(body: LdapTestIn, request: Request, session: dict = D
     settings = ldap_auth.ayar({"login_mode": "ldap", "ldap_url": body.ldap_url,
                                "ldap_user_format": body.ldap_user_format or "{email}",
                                "ldap_base_dn": body.ldap_base_dn, "ldap_group": body.ldap_group,
-                               "ldap_ca_pem": pem})
+                               "ldap_ca_pem": pem, "ldap_tls_name": body.ldap_tls_name})
     if not settings or not ldap_auth.adres_gecerli(body.ldap_url):
-        raise HTTPException(status_code=400, detail="LDAP adresi ldaps://sunucu:636 biçiminde olmalı")
+        raise HTTPException(status_code=400,
+                            detail="LDAP adresi ldaps://sunucu:636 biçiminde olmalı (en çok 4 sunucu, yalnız LDAP portları)")
     if not body.email:
         try:
             message = await asyncio.to_thread(ldap_auth.baglanti_testi, settings)

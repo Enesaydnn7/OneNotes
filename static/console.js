@@ -831,7 +831,7 @@
     hForm.elements.id.value = h ? h.id : "";
     if (h) {
       for (const key of ["name", "comed_web_base", "comed_api_base", "seat_limit", "monthly_quota", "notes",
-        "ldap_url", "ldap_user_format", "ldap_base_dn", "ldap_group", "ldap_ca_pem", "sso_domain"]) {
+        "ldap_url", "ldap_user_format", "ldap_base_dn", "ldap_group", "ldap_ca_pem", "ldap_tls_name", "sso_domain"]) {
         hForm.elements[key].value = h[key] ?? "";
       }
       hForm.elements.license_from.value = h.license_from || "";
@@ -970,7 +970,8 @@
     const f = hForm.elements;
     return {ldap_url: f.ldap_url.value.trim(), ldap_user_format: f.ldap_user_format.value.trim(),
       ldap_base_dn: f.ldap_base_dn.value.trim(), ldap_group: f.ldap_group.value.trim(),
-      ldap_ca_pem: f.ldap_ca_pem.value.trim(), hospital_id: Number(f.id.value) || null, ...extra};
+      ldap_ca_pem: f.ldap_ca_pem.value.trim(), ldap_tls_name: f.ldap_tls_name.value.trim(),
+      hospital_id: Number(f.id.value) || null, ...extra};
   }
   // Alan adı yazılınca kiracı Microsoft'tan bulunur, onay bağlantısı kaydetmeden çıkar.
   let ssoTimer = 0;
@@ -1059,6 +1060,7 @@
       login_mode: f.login_mode.value || null, ldap_url: f.ldap_url.value,
       ldap_user_format: f.ldap_user_format.value || (f.login_mode.value === "ldap" ? "{email}" : ""),
       ldap_base_dn: f.ldap_base_dn.value, ldap_group: f.ldap_group.value, ldap_ca_pem: f.ldap_ca_pem.value,
+      ldap_tls_name: f.ldap_tls_name.value,
       // "Onay bekleyen hesap" iki kurum girişi için de aynı ayar.
       ldap_auto_join: f.login_mode.value === "microsoft" ? f.sso_auto_join.checked : f.ldap_auto_join.checked,
       sso_domain: f.sso_domain.value,
