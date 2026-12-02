@@ -233,7 +233,8 @@ async def _sso_values(body: HospitalIn) -> dict:
     """Microsoft kurum alan adını kiracı kimliğine çevir (Microsoft'a sorulur)."""
     if body.sso_domain is None:
         return {}
-    value = body.sso_domain.strip().lower()
+    # "@acibadem.com" ya da "ali@acibadem.com" yazılsa da alan adı alınır.
+    value = body.sso_domain.strip().lower().rpartition("@")[2]
     if not value:
         return {"sso_domain": "", "sso_tenant_id": ""}
     try:
@@ -556,7 +557,7 @@ async def console_login_attempts(
 @router.get("/admin/api/yonetim/sso-lookup")
 async def console_sso_lookup(domain: str = "", session: dict = Depends(console_admin)):
     """Alan adı -> Microsoft kiracısı ve onay bağlantısı (kaydetmeden, formda anında)."""
-    value = domain.strip().lower()
+    value = domain.strip().lower().rpartition("@")[2]
     try:
         tenant_id = await asyncio.to_thread(sso.kiraci_bul, value)
     except sso.GirisHatasi as exc:

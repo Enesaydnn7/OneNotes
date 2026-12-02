@@ -918,7 +918,7 @@
   let ssoTimer = 0;
   let ssoAsked = "";
   async function lookupSso() {
-    const domain = hForm.elements.sso_domain.value.trim().toLowerCase();
+    const domain = hForm.elements.sso_domain.value.trim().toLowerCase().split("@").pop();
     const found = $("#h-sso-found");
     if (domain === ssoAsked) return;
     ssoAsked = domain;

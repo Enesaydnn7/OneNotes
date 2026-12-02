@@ -126,8 +126,8 @@ class PasswordlessLoginTests(_Base):
                                                                     "mlpcare.com": TENANT}[v]),                 patch.object(config, "MICROSOFT_CLIENT_ID", "app-id"):
             self.assertEqual(self.client().get("/admin/api/yonetim/sso-lookup",
                                                params={"domain": "acibadem.com.tr"}).status_code, 401)
-            data = self.admin.get("/admin/api/yonetim/sso-lookup", params={"domain": " Acibadem.com.tr "}).json()
-            self.assertEqual(data["tenant_id"], acibadem)
+            data = self.admin.get("/admin/api/yonetim/sso-lookup", params={"domain": " Ali@Acibadem.com.tr "}).json()
+            self.assertEqual((data["domain"], data["tenant_id"]), ("acibadem.com.tr", acibadem))
             self.assertIn(f"/{acibadem}/adminconsent?client_id=app-id", data["consent_url"])
             self.assertEqual(data["same_tenant"], [])
             db.hospital_save({"name": "MLP Hastane", "login_mode": "microsoft", "sso_tenant_id": TENANT,
