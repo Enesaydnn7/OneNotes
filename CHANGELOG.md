@@ -1,3 +1,20 @@
+## v4.4.0 — 2 Aralık 2026 · Kurumsal giriş (LDAP / Active Directory)
+
+- **İkinci giriş yolu:** hastane Microsoft (Entra) ya da Kurumsal (LDAP/AD) seçer. LDAP'ta
+  doktor ve yönetici kurum e-postasını yazar, "Hastane şifreniz" kutusuna Windows şifresini
+  girer; şifre giriş anında şifreli bağlantıyla (LDAPS / zorunlu StartTLS) hastanenin AD'sine
+  sorulur, OneNotes'ta saklanmaz. Hesaplar e-postayla durur; ad dizinden gelir.
+- **Admin:** giriş yöntemi seçimi; LDAP adresi (en çok 4 DC, sırayla), kullanıcı biçimi
+  (`{email}`, `HASTANE\{user}`, DN şablonu), arama kökü, grup, kök sertifika, sertifikadaki ad;
+  kaydetmeden **Bağlantıyı dene** ve **Kullanıcıyla dene**; bilgi işleme hazır talep metni.
+  Bağlantı hataları Türkçe ve "ne yapılmalı" diye açıklanır.
+- **Güvenlik:** aynı hesapta 3 hatalı denemeden sonra 15 dk dizine sorulmaz (AD hesabı
+  kilitlenmesin), IP başına sınır; hesap var/yok aynı yanıt; e-posta ve DN enjeksiyona kapalı;
+  canlıda iç ağ adresleri ve LDAP dışı portlar yasak (SSRF). Sıkı izinli dizinde kişinin kendi
+  kaydı okunur; grup okunamazsa giriş kapalı kalır.
+- Eklenti ve mobil: LDAP'ta şifre kutusunun adı "Hastane şifreniz" (eski sürümler de girer).
+- Rehber: `docs/LDAP_POC.md` (PoC adımları, bilgi işlem soruları, 2 Aralık deneme sonuçları).
+
 ## v4.3.1 — 2 Aralık 2026 · Mobilden de "Görüşmede"
 
 - **Mobil uygulama "Görüşmede" gönderiyor:** doktor telefondan kayda başlayınca hastane

@@ -19,10 +19,10 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 2 Aralık 2026 · canlı = te
       - Apendektomi COMED ameliyat listesinde eşleşmedi, öyküye gitti; nedenine bakılacak.
       - Bu kayıt (#29) canlıda Enes Aydın hesabına "deneme1 ses kaydı" adıyla kopyalandı (#30);
         yukarıdakiler bunun üzerinden denenecek.
-- [ ] **Entra'sı olmayan hastaneler: LDAP ile giriş.** Kod 4.1.0'dan beri var (`ldap_auth.py`,
-      hastane ayarında giriş yöntemi "Kurumsal (LDAP)"); gerçek bir AD'ye hiç bağlanmadı.
-      Hastane IT'si 636'yı `213.250.146.158`'e açınca: önce test ortamında "Bağlantıyı dene",
-      sonra doktorla giriş. Giriş ekranında iki yol: Microsoft (Entra) ve Kurumsal (LDAP).
+- [ ] **LDAP: ilk gerçek AD denemesi.** Kod ve test ortamı hazır (v4.4.0, `docs/LDAP_POC.md`).
+      Hastane IT'si 636'yı `213.250.146.158`'e açınca: test ortamında "Bağlantıyı dene" ve
+      "Kullanıcıyla dene", sonra doktorla giriş. AD'ye özgü biçim (UPN / HASTANE\kullanıcı) ilk
+      kez gerçek AD'de görülecek.
 - [ ] **Admin paneline tanıtım sohbet botu.** Admin paneli, sistem ve ürün tanıtımı için asistan.
       - **Kimin için:** Yeni bir çalışana admin panelinde tüm yetki verilecek. Bu kişi repoyu
         görmeyecek ama sistemi anlaması gerekiyor. Tanıtım için hastanelere de bu kişi gidecek,
@@ -38,10 +38,10 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 2 Aralık 2026 · canlı = te
       Önce mimarisi çıkarılacak.
 
 ## Sizde (Enes)
-- [ ] Eklentiyi Chrome Web Store'a gönder — `build_artifacts\onenotes-comed-bridge-v4.3.1.zip` (güncel;
-      "Görüşmede" sinyali ve şifresiz giriş bu sürümde; 4.3.0 yerine bu yüklenecek).
+- [ ] Eklentiyi Chrome Web Store'a gönder — `build_artifacts\onenotes-comed-bridge-v4.4.0.zip`
+      (4.3.1'in üstüne yalnız LDAP'ta "Hastane şifreniz" yazısı; acelesi yok, 4.3.1 de LDAP'la girer).
 - [ ] Mağazadaki eklenti kimliğini ilet (sunucu ayarına yazılacak).
-- [ ] Yeni APK'yı (4.3.1, `build_artifacts\OneNotes-v4.3.1.apk`) telefonlara kur — mobilden "Görüşmede" bu sürümle.
+- [ ] Yeni APK'yı (4.4.0, `build_artifacts\OneNotes-v4.4.0.apk`) telefonlara kur — mobilden "Görüşmede" ve LDAP yazısı.
 - [ ] MLPCare Medikal alan adının tam hâli.
 - [ ] Eklentinin yeni mağaza adı ("MLPCARE" geçmeyecek).
 - [ ] Tanıtım sitesinde kaldırılacak "OneNotes public" yazısının yeri (sitede bulunamadı).
@@ -63,6 +63,8 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 2 Aralık 2026 · canlı = te
 - Ürün: iPhone'da Microsoft girişi; İngilizce sürüm.
 
 ## Bitti (son dönem)
+- 2 Aralık (v4.4.0): kurumsal giriş (LDAP / Active Directory) Microsoft'un yanında ikinci yol;
+  test ortamında gerçek LDAPS dizinle uçtan uca ve güvenlik denemesi (`docs/LDAP_POC.md`).
 - 2 Aralık (v4.3.1): saatler Türkiye saatinde (eski kayıtlar +3 saat düzeltildi); admin'de alan adı
   yazılınca Microsoft kiracısı ve onay bağlantısı anında; mobil uygulama da "Görüşmede" gönderiyor.
 - 1 Aralık (v4.3.0): şifre alanı kalktı (yalnız kurum hesabı); admin "Giriş denemeleri"; kalan

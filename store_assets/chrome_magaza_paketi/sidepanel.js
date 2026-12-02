@@ -133,9 +133,11 @@ async function login() {
   if (!username) return loginStatus("E-posta adresinizi girin.", "bad");
   if ($("password-row").classList.contains("hidden")) {
     let method = "password";
+    let info = {};
     try {
-      method = (await fetch(`${ONENOTES_API}/api/v1/mobile/auth/method?username=${encodeURIComponent(username)}`)
-        .then((r) => r.json())).method;
+      info = await fetch(`${ONENOTES_API}/api/v1/mobile/auth/method?username=${encodeURIComponent(username)}`)
+        .then((r) => r.json());
+      method = info.method;
     } catch (_) {
     }
     if (method === "microsoft") return msLogin();
@@ -143,8 +145,9 @@ async function login() {
       return loginStatus("Bu e-posta OneNotes'a kayıtlı değil. Hastane yöneticinizle görüşün.", "bad");
     }
     passwordStep(true);
+    $("password-label").textContent = info.password_label || "Şifre";
     $("password").focus();
-    return loginStatus("");
+    return loginStatus(method === "ldap" ? info.message || "" : "");
   }
   if (!password) return loginStatus("Şifrenizi girin.", "bad");
   $("connect").disabled = true;
