@@ -196,6 +196,23 @@ async function bridgeStatusSummary() {
   };
 }
 
+async function assertComedOwner(host, tabId) {
+  let comedUser = "";
+  try {
+    const tabUsers = (await sessionGet("comedTabUsers")) || {};
+    const value = await chrome.storage.local.get(["comedSessionUsers"]);
+    comedUser = String((tabId && tabUsers[tabId]) || value.comedSessionUsers?.[host]?.id || "");
+  } catch (_) {
+    comedUser = "";
+  }
+  if (!comedUser) return;
+  const check = await onenotesFetch("/api/v1/mobile/comed/bridge/config", {headers: {
+    "X-OneNotes-Comed-Host": host, "X-OneNotes-Comed-User": comedUser, "X-OneNotes-Comed-Check": "1"}});
+  if (["mismatch", "confirm"].includes(check.comed_user_state)) {
+    throw new Error(check.comed_user_message || "COMED'de açık doktor eklentideki hesapla eşleşmiyor");
+  }
+}
+
 async function openComedTarget(rawUrl, sender) {
   await sitesReady;
   const target = parsedUrl(rawUrl);
@@ -215,6 +232,8 @@ async function openComedTarget(rawUrl, sender) {
     return score(b) - score(a) || Number(b.active) - Number(a.active)
       || (b.lastAccessed || 0) - (a.lastAccessed || 0);
   })[0];
+
+  await assertComedOwner(target.hostname, tab?.id);
 
   let selected;
   if (tab) {

@@ -309,6 +309,7 @@ async function readPage() {
     tabId: tab ? tab.id : null,
     visitId: match ? match[1] : "",
     host: comed ? url.hostname : "",
+    comedHost: parsedUrl((ready || tabs[0])?.url)?.hostname || "",
     url: tab ? tab.url : "",
     comed: ready ? "ready" : site && isAuthPath(url) ? "auth"
       : tabs.some((t) => !isAuthPath(parsedUrl(t.url))) ? "unread" : tabs.length ? "auth" : "none",
@@ -316,7 +317,7 @@ async function readPage() {
     permission: site && !permitted ? site : null,
   };
   const changed = next.kind !== page.kind || next.visitId !== page.visitId
-    || next.host !== page.host || next.comed !== page.comed
+    || next.host !== page.host || next.comedHost !== page.comedHost || next.comed !== page.comed
     || next.permission?.origin !== page.permission?.origin;
   page = next;
   if (changed) {
@@ -340,7 +341,8 @@ chrome.runtime.onMessage.addListener((message) => {
 });
 
 async function checkLock() {
-  if (!page.host) {
+  const host = page.host || page.comedHost;
+  if (!host) {
     lock = {host: "", allowed: true, message: "", checkedAt: 0};
     return;
   }
@@ -349,20 +351,20 @@ async function checkLock() {
   try {
     const tabUsers = (await chrome.storage.session.get(["comedTabUsers"])).comedTabUsers || {};
     const stored = await chrome.storage.local.get(["comedSessionUsers"]);
-    const seen = stored.comedSessionUsers?.[page.host] || {};
+    const seen = stored.comedSessionUsers?.[host] || {};
     comedUser = String((page.comedTabId && tabUsers[page.comedTabId]) || seen.id || "");
     comedName = seen.id === comedUser ? String(seen.comedName || "") : "";
   } catch (_) { comedUser = ""; }
-  if (lock.host === page.host && lock.comedUser === comedUser
+  if (lock.host === host && lock.comedUser === comedUser
     && Date.now() - lock.checkedAt < LOCK_CHECK_MS) return;
   try {
-    const headers = {"X-OneNotes-Comed-Host": page.host, "X-OneNotes-Comed-Check": "1"};
+    const headers = {"X-OneNotes-Comed-Host": host, "X-OneNotes-Comed-Check": "1"};
     if (comedUser) headers["X-OneNotes-Comed-User"] = comedUser;
     const config = await api("/api/v1/mobile/comed/bridge/config", {headers});
     const mismatch = config.comed_user_state === "mismatch";
     const confirm = config.comed_user_state === "confirm";
     lock = {
-      host: page.host,
+      host: host,
       comedUser,
       comedName,
       mismatch,
@@ -377,7 +379,7 @@ async function checkLock() {
       checkedAt: Date.now(),
     };
   } catch (_) {
-    lock = {host: page.host, comedUser, comedName, allowed: true, message: "", checkedAt: Date.now()};
+    lock = {host: host, comedUser, comedName, allowed: true, message: "", checkedAt: Date.now()};
   }
 }
 

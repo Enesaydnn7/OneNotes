@@ -1,3 +1,12 @@
+## v4.4.2 — 2 Aralık 2026 · Eklenti: başka doktorun COMED oturumunda kart açılmaz
+
+- Yan panel OneNotes sekmesindeyken de COMED'deki doktoru denetler: eşleşmezse
+  liste yerine "COMED'deki doktor eşleşmiyor" ekranı (önceden yalnız COMED
+  sekmesinde çıkıyordu, OneNotes sekmesinde eklentideki hesabın listesi görünüyordu).
+- Hasta kartı (yan panelden ya da doktor panelinden) yalnız eklentideki hesabın
+  COMED oturumunda açılır. Önceden COMED'de başka doktor açıkken listeden hastaya
+  basınca kart o doktorun oturumunda açılıyordu.
+
 ## v4.4.1 — 2 Aralık 2026 · Eklenti: COMED'deki doktor her zaman okunur
 
 - Eklenti COMED'de açık doktoru COMED'in oturum kaydından da okur (önceden yalnız iş

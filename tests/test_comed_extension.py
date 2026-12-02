@@ -27,6 +27,17 @@ class ComedExtensionTests(unittest.TestCase):
         # 1430: COMED oturum kaydından doktor okuma (2 Aralık 2026).
         self.assertLess(source.count("\n"), 1430)
 
+    def test_comed_doctor_is_checked_everywhere(self):
+        """2 Aralık 2026: COMED'de başka doktor açıkken liste görünmez, kart açılmaz."""
+        content = (EXTENSION / "content.js").read_text(encoding="utf-8")
+        self.assertIn('sessionStorage.getItem("auth-personnel")', content)
+        self.assertIn("else syncComedPersonnel();", content)
+        background = (EXTENSION / "background.js").read_text(encoding="utf-8")
+        self.assertIn("await assertComedOwner(target.hostname, tab?.id);", background)
+        panel = (EXTENSION / "sidepanel.js").read_text(encoding="utf-8")
+        self.assertIn("const host = page.host || page.comedHost;", panel)
+        self.assertIn('id="gate-logout"', panel)
+
     def test_bridge_reads_identity_from_the_api_not_the_screen(self):
         """Kimlik COMED API'sinden okunur; panel açıp sayfadaki ilk "x"e basmak
         şikâyet Başlangıç Tarihi'ni siliyordu (12 Kasım 2026)."""

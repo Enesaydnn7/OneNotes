@@ -168,7 +168,9 @@ class SidePanelScriptTests(unittest.TestCase):
                 self.assertNotIn(forbidden, code)
 
     def test_respects_the_hospital_comed_lock(self):
-        self.assertIn('"X-OneNotes-Comed-Host": page.host', self.js)
+        # COMED dışı sekmede de açık COMED sekmesinin adresiyle denetlenir.
+        self.assertIn("const host = page.host || page.comedHost;", self.js)
+        self.assertIn('"X-OneNotes-Comed-Host": host', self.js)
         self.assertIn("lock.allowed", self.js)
 
     def test_microphone_permission_falls_back_to_an_extension_tab(self):
