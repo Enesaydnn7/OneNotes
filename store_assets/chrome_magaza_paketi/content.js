@@ -105,7 +105,7 @@
       const path = new URL(traced.url).pathname;
       if (PHYSICIAN_TASKS_RE.test(path)) {
         const id = String(traced.request_body?.assignedTo ?? "").replace(/\D/g, "");
-        if (id) storeComedUser(id);
+        if (id && !comedPersonnel().id) storeComedUser(id);
         return;
       }
       if (VISITS_RE.test(path) && comedUserId) {
@@ -141,15 +141,32 @@
       .catch(() => { identitySentFor = ""; });
   }
 
-  function storeComedUser(id, clearOnlyId = "") {
+  let personnelSeen = "";
+  function comedPersonnel() {
+    try {
+      const v = JSON.parse(sessionStorage.getItem("auth-personnel") || "null");
+      return {id: String(v?.id ?? "").replace(/\D/g, "").slice(0, 20),
+        name: String(v?.nameSurname || [v?.name, v?.surname].filter(Boolean).join(" ")).replace(/\s+/g, " ").trim().slice(0, 120)};
+    } catch (_) { return {id: "", name: ""}; }
+  }
+  function syncComedPersonnel() {
+    const {id, name} = comedPersonnel();
+    if (!id || (id === comedUserId && personnelSeen === `${id}|${name}`)) return;
+    personnelSeen = `${id}|${name}`;
+    storeComedUser(id, "", name);
+  }
+
+  function storeComedUser(id, clearOnlyId = "", comedName = "") {
     comedUserId = id;
     try {
       if (id) sessionStorage.setItem(COMED_SEEN_KEY, id);
       chrome.storage.local.get([COMED_USERS_KEY], (value) => {
         if (chrome.runtime.lastError) return;
         const users = {...(value?.[COMED_USERS_KEY] || {})};
-        if ((users[location.hostname]?.id || "") === id) return;
-        if (id) users[location.hostname] = {id, at: Date.now()};
+        const mine = users[location.hostname];
+        if ((mine?.id || "") === id && (!comedName || mine.comedName === comedName)) return;
+        if (id && mine?.id === id) users[location.hostname] = {...mine, comedName};
+        else if (id) users[location.hostname] = {id, at: Date.now(), ...(comedName ? {comedName} : {})};
         else if (clearOnlyId && users[location.hostname]?.id === clearOnlyId) delete users[location.hostname];
         else return;
         chrome.storage.local.set({[COMED_USERS_KEY]: users});
@@ -1116,6 +1133,7 @@
     }
     document.documentElement.setAttribute(HEARTBEAT_ATTR, String(Date.now()));
     if (COMED_AUTH_RE.test(location.pathname)) comedAuthScreen();
+    else syncComedPersonnel();
     ensureBridgeVisible();
     try {
       chrome.runtime.sendMessage({type: "onenotes-dev-tick"}, () => void chrome.runtime.lastError);
@@ -1133,6 +1151,7 @@
   }
   devLog(`içerik betiği başladı ${INSTANCE_TOKEN} ${location.pathname}`);
   window.postMessage({source: "onenotes-comed-trace-replay-v4"}, location.origin);
+  if (!COMED_AUTH_RE.test(location.pathname)) syncComedPersonnel();
 
   function ensureBridgeVisible() {
     if (document.getElementById("onenotes-comed-bridge") || !document.body) return;

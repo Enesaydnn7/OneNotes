@@ -1,3 +1,13 @@
+## v4.4.1 — 2 Aralık 2026 · Eklenti: COMED'deki doktor her zaman okunur
+
+- Eklenti COMED'de açık doktoru COMED'in oturum kaydından da okur (önceden yalnız iş
+  listesi isteğinden). COMED'e başka doktorla girilince yan panel "COMED oturumunuz
+  okunuyor"da takılı kalmaz.
+- COMED'deki doktor eklentideki hesapla eşleşmezse yan panelde "COMED'deki doktor
+  eşleşmiyor" ekranı: iki ad, ne yapılacağı, "Eklentiden çıkış yap" düğmesi. Eklentideki
+  hesabın hastaları bu sırada listelenmez.
+- Doktor yine okunamazsa "COMED sayfasını yenile" düğmesi.
+
 ## v4.4.0 — 2 Aralık 2026 · Kurumsal giriş (LDAP / Active Directory)
 
 - **İkinci giriş yolu:** hastane Microsoft (Entra) ya da Kurumsal (LDAP/AD) seçer. LDAP'ta

@@ -24,7 +24,8 @@ class ComedExtensionTests(unittest.TestCase):
         ):
             with self.subTest(removed=removed):
                 self.assertNotIn(removed, source)
-        self.assertLess(source.count("\n"), 1400)
+        # 1430: COMED oturum kaydından doktor okuma (2 Aralık 2026).
+        self.assertLess(source.count("\n"), 1430)
 
     def test_bridge_reads_identity_from_the_api_not_the_screen(self):
         """Kimlik COMED API'sinden okunur; panel açıp sayfadaki ilk "x"e basmak

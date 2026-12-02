@@ -345,10 +345,13 @@ async function checkLock() {
     return;
   }
   let comedUser = "";
+  let comedName = "";
   try {
     const tabUsers = (await chrome.storage.session.get(["comedTabUsers"])).comedTabUsers || {};
     const stored = await chrome.storage.local.get(["comedSessionUsers"]);
-    comedUser = String((page.comedTabId && tabUsers[page.comedTabId]) || stored.comedSessionUsers?.[page.host]?.id || "");
+    const seen = stored.comedSessionUsers?.[page.host] || {};
+    comedUser = String((page.comedTabId && tabUsers[page.comedTabId]) || seen.id || "");
+    comedName = seen.id === comedUser ? String(seen.comedName || "") : "";
   } catch (_) { comedUser = ""; }
   if (lock.host === page.host && lock.comedUser === comedUser
     && Date.now() - lock.checkedAt < LOCK_CHECK_MS) return;
@@ -361,6 +364,8 @@ async function checkLock() {
     lock = {
       host: page.host,
       comedUser,
+      comedName,
+      mismatch,
       confirm,
       allowed: config.allowed !== false && !mismatch && !confirm,
       message: config.site_enabled === false
@@ -372,7 +377,7 @@ async function checkLock() {
       checkedAt: Date.now(),
     };
   } catch (_) {
-    lock = {host: page.host, comedUser, allowed: true, message: "", checkedAt: Date.now()};
+    lock = {host: page.host, comedUser, comedName, allowed: true, message: "", checkedAt: Date.now()};
   }
 }
 
@@ -442,7 +447,8 @@ function render() {
     banner.innerHTML = `<b>${esc(page.permission.label)}</b> COMED'inde çalışmak için OneNotes'a bir kez izin verin.
       <button class="sp-btn small primary" id="grant-site" type="button">İzin ver</button>`;
   } else {
-    banner.className = `sp-banner bad${lock.allowed ? " hidden" : ""}`;
+    const mismatchGate = lock.mismatch && !recBusy() && rec.state !== "error";
+    banner.className = `sp-banner bad${lock.allowed || mismatchGate ? " hidden" : ""}`;
     banner.textContent = lock.message;
     if (lock.confirm && lock.comedUser) {
       const button = document.createElement("button");
@@ -454,22 +460,33 @@ function render() {
     }
   }
   const onCard = recBusy() || rec.state === "error" || (page.kind === "card" && !showList);
-  const gated = !onCard && page.comed !== "ready";
+  const gated = (!onCard && page.comed !== "ready") || (lock.mismatch && !recBusy() && rec.state !== "error");
   $("gate-view").classList.toggle("hidden", !gated);
-  $("card-view").classList.toggle("hidden", !onCard);
+  $("card-view").classList.toggle("hidden", !onCard || gated);
   $("list-view").classList.toggle("hidden", onCard || gated);
-  if (onCard) renderCard();
-  else if (gated) renderGate();
+  if (gated) renderGate();
+  else if (onCard) renderCard();
   else renderList();
 }
 
 function renderGate() {
   const comedUrl = data.webBase || saved.comedWebBase || "";
+  if (lock.mismatch && page.comed === "ready") {
+    const comedWho = lock.comedName || (lock.comedUser ? `personel #${lock.comedUser}` : "başka bir doktor");
+    $("gate").innerHTML = `<div class="sp-gate-icon">⚠️</div>
+       <b>COMED'deki doktor eşleşmiyor</b>
+       <p>COMED'de <b class="sp-inline">${esc(comedWho)}</b> açık, eklentide <b class="sp-inline">${esc(saved.displayName || "başka hesap")}</b> bağlı.
+       Hastalar ve COMED aktarımı bu yüzden durduruldu.</p>
+       <p>COMED'deki doktor sizseniz eklentiden çıkın, ardından kendi OneNotes hesabınızla girin.
+       Eklentideki hesap sizinse COMED'den çıkıp kendi kullanıcınızla girin.</p>
+       <button class="sp-btn primary" id="gate-logout" type="button">Eklentiden çıkış yap</button>`;
+    return;
+  }
   if (page.comed === "unread") {
     $("gate").innerHTML = `<div class="sp-gate-icon">⏳</div>
        <b>COMED oturumunuz okunuyor</b>
-       <p>COMED'de İş Listesi'ni açın ya da sayfayı yenileyin; hastalarınız birkaç saniyede burada görünür.</p>
-       ${page.kind === "comed" ? "" : '<button class="sp-btn primary" id="go-comed" type="button">COMED sekmesine geç</button>'}`;
+       <p>COMED'de hangi doktorun açık olduğu henüz okunamadı. Birkaç saniyede düzelmezse COMED sayfasını yenileyin.</p>
+       ${page.comedTabId ? '<button class="sp-btn primary" id="reload-comed" type="button">COMED sayfasını yenile</button>' : ""}`;
     return;
   }
   $("gate").innerHTML = page.comed === "auth"
@@ -1028,6 +1045,14 @@ document.addEventListener("click", async (event) => {
   }
   if (target.dataset.transfer) return transfer(target.dataset.transfer, target);
   if (target.dataset.epikriz) return toggleEpikriz(Number(target.dataset.epikriz));
+  if (target.id === "reload-comed") {
+    if (page.comedTabId) chrome.tabs.reload(page.comedTabId).catch(() => {});
+    return;
+  }
+  if (target.id === "gate-logout") {
+    $("logout").click();
+    return;
+  }
   if (target.id === "go-comed") {
     if (page.comedTabId) chrome.tabs.update(page.comedTabId, {active: true}).catch(() => {});
     return;

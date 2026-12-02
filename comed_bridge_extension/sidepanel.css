@@ -74,6 +74,7 @@ input:focus { outline: 2px solid #cfe7a4; border-color: var(--teal-2); }
 .sp-gate { text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 26px 18px 18px; margin-top: 6px; }
 .sp-gate-icon { font-size: 30px; margin-bottom: 8px; }
 .sp-gate b { font-size: 15px; display: block; }
+.sp-gate b.sp-inline { font-size: inherit; display: inline; color: var(--ink, inherit); }
 .sp-gate p { color: var(--muted); margin: 6px 0 14px; }
 
 /* Son görüşme kartı */
