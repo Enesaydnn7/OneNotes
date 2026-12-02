@@ -3,6 +3,9 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# Saatler panellerde, PDF'te ve eklentide sunucunun yazdığı gibi görünür.
+ENV TZ=Europe/Istanbul
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

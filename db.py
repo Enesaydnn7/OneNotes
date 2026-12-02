@@ -1802,6 +1802,58 @@ def _init_tenancy(c):
         # O güne kadar 0 yazılmış sınır "sınırsız" demekti; kutucuğa taşınır.
         c.execute("UPDATE hospitals SET seat_unlimited=1 WHERE seat_limit<=0")
         c.execute("UPDATE hospitals SET quota_unlimited=1 WHERE monthly_quota<=0")
+    if os.getenv("TZ") == "Europe/Istanbul" and _migration_once(c, "saat_tr_v1"):
+        _shift_to_tr(c)
+
+
+# Sunucu 2 Aralık'a kadar UTC'deydi; o güne kadarki saatler panellerde 3 saat
+# geri görünüyordu. Kap artık Türkiye saatinde (Dockerfile TZ); eski saatler
+# bir kez +3 saat kaydırılır. login_attempts zaten Türkiye saatiyle yazılıyordu.
+TR_SHIFT_COLUMNS = {
+    "kayitlar": ["olusturma"],
+    "bekleyen_sesler": ["olusturma"],
+    "transcription_jobs": ["created_at", "updated_at"],
+    "comed_worklist": ["synced_at"],
+    "comed_transfers": ["created_at", "updated_at"],
+    "hospitals": ["created_at"],
+    "doctor_accounts": ["created_at", "last_login_at", "extension_seen_at"],
+    "activity_log": ["at"],
+    "hospital_managers": ["created_at", "last_login_at"],
+    "sso_mobile_requests": ["created_at"],
+    "comed_api_runs": ["updated_at"],
+    "extension_sites": ["created_at", "updated_at"],
+}
+
+
+def _tr_shifted(value) -> str | None:
+    """UTC olarak yazılmış saat metnini (aynı biçimde) Türkiye saatine çevir."""
+    text = str(value or "")
+    if len(text) < 16:
+        return None  # yalnız tarih ya da boş
+    try:
+        stamp = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if stamp.tzinfo:
+        return None
+    frac = text[20:] if len(text) > 19 and text[19] == "." else ""
+    spec = ("microseconds" if len(frac) > 3 else "milliseconds" if frac
+            else "seconds" if len(text) >= 19 else "minutes")
+    return (stamp + timedelta(hours=3)).isoformat(sep=text[10], timespec=spec)
+
+
+def _shift_to_tr(c) -> None:
+    for table, columns in TR_SHIFT_COLUMNS.items():
+        for column in columns:
+            values = [row["v"] for row in c.execute(
+                f"SELECT DISTINCT {column} AS v FROM {table} WHERE {column} IS NOT NULL").fetchall()]
+            pairs = [(value, _tr_shifted(value)) for value in values]
+            # En yeniden başla: kaydırılan değer, henüz işlenmemiş bir değerle çakışmasın.
+            pairs = sorted(((old, new) for old, new in pairs if new),
+                           key=lambda pair: datetime.fromisoformat(pair[0]), reverse=True)
+            for old, new in pairs:
+                c.execute(f"UPDATE {table} SET {column}=? WHERE {column}=?", (new, old))
+    c.execute("DELETE FROM live_sessions")
 
 
 def _migration_once(c, name: str) -> bool:

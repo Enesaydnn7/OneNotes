@@ -1,3 +1,9 @@
+## v4.3.0 düzeltmesi 1 — 2 Aralık 2026 · Saatler Türkiye saatinde
+
+- Sunucu UTC'de çalıştığı için görüşme, giriş ve işlem saatleri panellerde, eklentide, mobilde
+  ve PDF'te 3 saat geri görünüyordu (18:28'deki kayıt "15:28"). Uygulama kabı artık
+  `TZ=Europe/Istanbul`; eski saatler ilk açılışta bir kez +3 saat kaydırılır (`saat_tr_v1`).
+
 ## v4.3.0 — 1 Aralık 2026 · Şifresiz giriş, giriş kaydı, "Görüşmede", veri seviyesi
 
 - **Şifre alanı yok:** doktor ve hastane yöneticisi yalnız kurum hesabıyla (Microsoft) girer.
