@@ -35,6 +35,10 @@ abstract class OneNotesApi {
     ComedPatient patient,
   );
   Future<ComedTransfer> getComedTransfer(String token, int transferId);
+
+  /// Hastane yöneticisi panelindeki "Görüşmede" bilgisi: kayıt sürerken
+  /// "recording", vazgeçilince "idle". Hata kaydı durdurmaz, sessizce geçilir.
+  Future<void> reportLive(String token, String state, {String patient = ''});
   Future<DownloadedPdf> downloadEpikriz(
     String token,
     Map<String, dynamic> epikriz,
@@ -307,7 +311,7 @@ class ApiClient implements OneNotesApi {
         'audio_id': transcription.audioId,
         'stt_usage': transcription.usage,
         'source': 'mobile',
-        'client_version': '4.3.0',
+        'client_version': '4.3.1',
         'metadata': {
           'platform': Platform.operatingSystem,
           if (comedPatient != null) 'comed_patient': comedPatient.toJson(),
@@ -403,6 +407,31 @@ class ApiClient implements OneNotesApi {
   }
 
   @override
+  Future<void> reportLive(
+    String token,
+    String state, {
+    String patient = '',
+  }) async {
+    try {
+      await _client
+          .post(
+            _uri('/api/v1/mobile/live'),
+            headers: {..._headers(token), 'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'state': state,
+              'patient': patient.length > 160
+                  ? patient.substring(0, 160)
+                  : patient,
+              'client': 'mobile',
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // Yalnız bilgi amaçlı; ağ hatası kaydı etkilemez.
+    }
+  }
+
+  @override
   Future<DownloadedPdf> downloadEpikriz(
     String token,
     Map<String, dynamic> epikriz,
@@ -449,7 +478,6 @@ class ApiClient implements OneNotesApi {
   }
 }
 
-
 /// Kurum hesabıyla giriş (Microsoft). Giriş telefonun tarayıcı görünümünde
 /// yapılır; bitince sayfa onenotes://giris-tamam?code=... bağlantısıyla
 /// uygulamaya döner. Tek kullanımlık kod yalnız bu telefona gelir; doğrulayıcı
@@ -494,23 +522,28 @@ class KurumGirisi {
   Future<String> yontem(String username) async {
     try {
       final response = await _client
-          .get(Uri.parse('$baseUrl/api/v1/mobile/auth/method')
-              .replace(queryParameters: {'username': username}))
+          .get(
+            Uri.parse('$baseUrl/api/v1/mobile/auth/method')
+                .replace(queryParameters: {'username': username}),
+          )
           .timeout(const Duration(seconds: 10));
       final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
-      return data['method']?.toString() == 'microsoft' ? 'microsoft' : 'password';
+      return data['method']?.toString() == 'microsoft'
+          ? 'microsoft'
+          : 'password';
     } catch (_) {
       return 'password';
     }
   }
 
-  Uri girisAdresi([String hint = '']) => Uri.parse('$baseUrl/auth/microsoft/start').replace(
-    queryParameters: {
-      'next': '/mobile',
-      'app_challenge': _challenge,
-      if (hint.contains('@')) 'hint': hint,
-    },
-  );
+  Uri girisAdresi([String hint = '']) =>
+      Uri.parse('$baseUrl/auth/microsoft/start').replace(
+        queryParameters: {
+          'next': '/mobile',
+          'app_challenge': _challenge,
+          if (hint.contains('@')) 'hint': hint,
+        },
+      );
 
   /// onenotes://giris-tamam?code=... bağlantısındaki kodu oturuma çevirir.
   Future<UserSession> koduTakasEt(String link) async {
@@ -527,7 +560,9 @@ class KurumGirisi {
         .timeout(const Duration(seconds: 15));
     Map<String, dynamic> data = const {};
     try {
-      data = Map<String, dynamic>.from(jsonDecode(utf8.decode(response.bodyBytes)));
+      data = Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(response.bodyBytes)),
+      );
     } catch (_) {
       // Hata metni okunamazsa aşağıdaki genel mesaj kullanılır.
     }

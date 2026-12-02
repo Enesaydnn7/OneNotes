@@ -1,7 +1,7 @@
 # OneNotes — Yapılacaklar
 
 Tek doğru liste budur; konuşma özetleri değil. Her madde koda bakılarak doğrulanır,
-biten madde "Bitti"ye taşınır. Son güncelleme: 1 Aralık 2026 · canlı = test = `main`.
+biten madde "Bitti"ye taşınır. Son güncelleme: 2 Aralık 2026 · canlı = test = `main`.
 
 ## Bizde (geliştirme)
 - [ ] **Hastaneye birden fazla e-posta alan adı** (ör. @mlpcare.com + @medicalpark.com.tr).
@@ -36,14 +36,12 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 1 Aralık 2026 · canlı = te
         1. Bot yalnız anlatsın mı, yoksa panelde iş de yapsın mı (ör. hastane eklesin mi)?
         2. Bunun için yeni sistem parçaları gerekir mi?
       Önce mimarisi çıkarılacak.
-- [ ] **Mobil uygulama "Görüşmede" sinyali:** web paneli ve eklenti gönderiyor; mobil kayıtta
-      yönetici yalnız "Analiz ediliyor" ve "Rapor hazır"ı görüyor (ses gönderilince).
 
 ## Sizde (Enes)
-- [ ] Eklentiyi Chrome Web Store'a gönder — `build_artifacts\onenotes-comed-bridge-v4.3.0.zip` (güncel;
-      "Görüşmede" sinyali ve şifresiz giriş bu sürümde).
+- [ ] Eklentiyi Chrome Web Store'a gönder — `build_artifacts\onenotes-comed-bridge-v4.3.1.zip` (güncel;
+      "Görüşmede" sinyali ve şifresiz giriş bu sürümde; 4.3.0 yerine bu yüklenecek).
 - [ ] Mağazadaki eklenti kimliğini ilet (sunucu ayarına yazılacak).
-- [ ] Yeni APK'yı (4.3.0) telefonlara kur.
+- [ ] Yeni APK'yı (4.3.1, `build_artifacts\OneNotes-v4.3.1.apk`) telefonlara kur — mobilden "Görüşmede" bu sürümle.
 - [ ] MLPCare Medikal alan adının tam hâli.
 - [ ] Eklentinin yeni mağaza adı ("MLPCARE" geçmeyecek).
 - [ ] Tanıtım sitesinde kaldırılacak "OneNotes public" yazısının yeri (sitede bulunamadı).
@@ -65,6 +63,8 @@ biten madde "Bitti"ye taşınır. Son güncelleme: 1 Aralık 2026 · canlı = te
 - Ürün: iPhone'da Microsoft girişi; İngilizce sürüm.
 
 ## Bitti (son dönem)
+- 2 Aralık (v4.3.1): saatler Türkiye saatinde (eski kayıtlar +3 saat düzeltildi); admin'de alan adı
+  yazılınca Microsoft kiracısı ve onay bağlantısı anında; mobil uygulama da "Görüşmede" gönderiyor.
 - 1 Aralık (v4.3.0): şifre alanı kalktı (yalnız kurum hesabı); admin "Giriş denemeleri"; kalan
   onay kutuları anahtar oldu; Ziyaret Diyalog Veri Seviyesi S1/S2/S3; hastane yöneticisinde
   canlı "Görüşmede / Analiz ediliyor / Rapor hazır".

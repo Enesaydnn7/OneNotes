@@ -58,6 +58,9 @@ class _RecorderScreenState extends State<RecorderScreen> {
   // kaliyordu.
   Timer? _worklistRetry;
   var _worklistTries = 0;
+  // Hastane yöneticisi panelinde "Görüşmede": kayıt sürerken yarım dakikada
+  // bir yoklanır; yoklama kesilirse sunucu 90 sn sonra durumu düşürür.
+  Timer? _liveTimer;
 
   bool get _isRecording =>
       _state == RecordingState.recording || _state == RecordingState.paused;
@@ -142,8 +145,34 @@ class _RecorderScreenState extends State<RecorderScreen> {
   // 6 sn x 25 = ~2,5 dakika sessiz deneme; sonra hasta elle yenileyebilir.
   static const _maxWorklistTries = 25;
 
+  void _liveStart() {
+    if (_patientMode) return;
+    final patient = _selectedPatient?.patientName ?? '';
+    void ping() => unawaited(
+      widget.api.reportLive(
+        widget.session.token,
+        'recording',
+        patient: patient,
+      ),
+    );
+    _liveTimer?.cancel();
+    ping();
+    _liveTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_isRecording) ping();
+    });
+  }
+
+  void _liveStop({bool idle = false}) {
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    if (idle && !_patientMode) {
+      unawaited(widget.api.reportLive(widget.session.token, 'idle'));
+    }
+  }
+
   @override
   void dispose() {
+    if (_liveTimer != null) _liveStop(idle: true);
     _timer?.cancel();
     _worklistRetry?.cancel();
     _processingTimer?.cancel();
@@ -182,6 +211,7 @@ class _RecorderScreenState extends State<RecorderScreen> {
         }
       });
       if (mounted) setState(() => _state = RecordingState.recording);
+      _liveStart();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     }
@@ -198,6 +228,7 @@ class _RecorderScreenState extends State<RecorderScreen> {
   }
 
   Future<void> _cancel() async {
+    _liveStop(idle: true);
     await _recorder.cancel();
     _timer?.cancel();
     if (mounted) {
@@ -211,6 +242,8 @@ class _RecorderScreenState extends State<RecorderScreen> {
 
   Future<void> _stop() async {
     _timer?.cancel();
+    // Kayıt bitti; analize gönderilince sunucu "Analiz ediliyor" yazar.
+    _liveStop();
     try {
       final file = await _recorder.stop();
       if (file == null || !file.existsSync() || file.lengthSync() == 0) {
@@ -229,6 +262,7 @@ class _RecorderScreenState extends State<RecorderScreen> {
         _error = null;
       });
     } catch (error) {
+      _liveStop(idle: true);
       if (mounted) {
         setState(() {
           _state = RecordingState.idle;
@@ -240,6 +274,7 @@ class _RecorderScreenState extends State<RecorderScreen> {
   }
 
   Future<void> _discardRecordedFile() async {
+    _liveStop(idle: true);
     final file = _recordedFile;
     if (file != null) unawaited(_recorder.deleteRecording(file));
     if (!mounted) return;
@@ -408,8 +443,10 @@ class _RecorderScreenState extends State<RecorderScreen> {
                     : ready
                     ? 'Görüşme tamamlandı'
                     : 'Yeni görüşme',
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w800, color: onenotesNavy),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: onenotesNavy,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
@@ -761,11 +798,17 @@ class _PatientAppointmentStrip extends StatelessWidget {
                 ),
                 if (islem.isNotEmpty) ...[
                   const SizedBox(height: 3),
-                  _AppointmentLine(icon: Icons.medical_services_outlined, text: islem),
+                  _AppointmentLine(
+                    icon: Icons.medical_services_outlined,
+                    text: islem,
+                  ),
                 ],
                 if (doktor.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  _AppointmentLine(icon: Icons.person_outline_rounded, text: doktor),
+                  _AppointmentLine(
+                    icon: Icons.person_outline_rounded,
+                    text: doktor,
+                  ),
                 ],
                 const SizedBox(height: 4),
                 const Text(
@@ -972,7 +1015,11 @@ class _IdleRecording extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Kişisel Verilerin Korunması', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                Text(
+                  'Kişisel Verilerin Korunması',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 14),
                 const Text(
                   'Görüşme sesi; sağlık hizmetinin yürütülmesi, görüşmenin yazıya çevrilmesi ve doktor/hasta raporlarının hazırlanması amacıyla işlenir. Kayıt yalnızca yetkili hesaplarla ilişkilendirilir. Doktor son kontrolü yapmadan COMED kaydı imzalanmaz.',
@@ -988,7 +1035,9 @@ class _IdleRecording extends StatelessWidget {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     onPressed: () => launchUrl(
-                      Uri.parse('https://www.mlpcare.com/tr/protection-of-personal-data'),
+                      Uri.parse(
+                        'https://www.mlpcare.com/tr/protection-of-personal-data',
+                      ),
                       mode: LaunchMode.externalApplication,
                     ),
                     icon: const Icon(Icons.open_in_new_rounded),

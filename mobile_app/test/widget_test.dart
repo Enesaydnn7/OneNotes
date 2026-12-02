@@ -84,6 +84,15 @@ class FakeApi implements OneNotesApi {
     clinicalCardUrl: 'https://goztepetest.comed.mlpcare.com/test',
   );
 
+  final liveStates = <String>[];
+
+  @override
+  Future<void> reportLive(
+    String token,
+    String state, {
+    String patient = '',
+  }) async => liveStates.add(state);
+
   @override
   Future<ComedTransfer> getComedTransfer(String token, int transferId) async =>
       const ComedTransfer(
@@ -277,7 +286,7 @@ void main() {
     );
 
     expect(find.text('OneNotes'), findsOneWidget);
-    expect(find.textContaining('v4.3.0'), findsOneWidget);
+    expect(find.textContaining('v4.3.1'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('usernameField')), 'admin');
     await tester.enterText(find.byKey(const Key('passwordField')), 'secret');
     await tester.tap(find.byKey(const Key('loginButton')));
@@ -583,9 +592,12 @@ void main() {
       await tester.tap(find.byKey(const Key('recordingConsentSwitch')));
       await tester.tap(find.byKey(const Key('startRecordingButton')));
       await tester.pump();
+      // Hastane yöneticisi "Görüşmede" görür; kayıt bitince yoklama durur.
+      expect(api.liveStates, ['recording']);
       await tester.ensureVisible(find.byKey(const Key('stopRecordingButton')));
       await tester.tap(find.byKey(const Key('stopRecordingButton')));
       await tester.pumpAndSettle();
+      expect(api.liveStates, ['recording']);
 
       expect(find.text('Görüşme tamamlandı'), findsOneWidget);
       expect(find.text('Analiz et'), findsOneWidget);
@@ -628,42 +640,41 @@ void main() {
     },
   );
 
-  testWidgets(
-    'patient never picks an appointment even with several of them',
-    (tester) async {
-      // Hasta T.C. kimlik numarasi + dogum tarihiyle dogrulandi; sunucu
-      // yalnizca ONA ait randevulari donuyor. Listeden secim yaptirmak
-      // anlamsiz ve hataya acik oldugu icin tamamen kaldirildi.
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildOneNotesTheme(),
-          home: RecorderScreen(
-            api: MultiAppointmentApi(),
-            session: UserSession(
-              token: 'patient-token',
-              username: '1300013',
-              role: 'patient',
-              displayName: 'Enes Aydin',
-            ),
+  testWidgets('patient never picks an appointment even with several of them', (
+    tester,
+  ) async {
+    // Hasta T.C. kimlik numarasi + dogum tarihiyle dogrulandi; sunucu
+    // yalnizca ONA ait randevulari donuyor. Listeden secim yaptirmak
+    // anlamsiz ve hataya acik oldugu icin tamamen kaldirildi.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildOneNotesTheme(),
+        home: RecorderScreen(
+          api: MultiAppointmentApi(),
+          session: UserSession(
+            token: 'patient-token',
+            username: '1300013',
+            role: 'patient',
+            displayName: 'Enes Aydin',
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      // Secim arayuzu HIC olmamali.
-      expect(find.byType(DropdownButtonFormField<ComedPatient>), findsNothing);
-      expect(find.text('Randevularim'), findsNothing);
+    // Secim arayuzu HIC olmamali.
+    expect(find.byType(DropdownButtonFormField<ComedPatient>), findsNothing);
+    expect(find.text('Randevularim'), findsNothing);
 
-      // Bunun yerine randevu bilgisi gosterilir: hangi muayene, hangi doktor.
-      expect(find.text('Randevunuz'), findsOneWidget);
-      expect(find.text('Kardiyoloji muayenesi'), findsOneWidget);
-      expect(find.text('Prof. Dr. Personel Kaya'), findsOneWidget);
-      expect(find.textContaining('randevunuza'), findsOneWidget);
+    // Bunun yerine randevu bilgisi gosterilir: hangi muayene, hangi doktor.
+    expect(find.text('Randevunuz'), findsOneWidget);
+    expect(find.text('Kardiyoloji muayenesi'), findsOneWidget);
+    expect(find.text('Prof. Dr. Personel Kaya'), findsOneWidget);
+    expect(find.textContaining('randevunuza'), findsOneWidget);
 
-      // Ikinci randevu secenek olarak sunulmamali.
-      expect(find.text('Dahiliye muayenesi'), findsNothing);
-    },
-  );
+    // Ikinci randevu secenek olarak sunulmamali.
+    expect(find.text('Dahiliye muayenesi'), findsNothing);
+  });
 
   testWidgets('patient waiting for an appointment sees what is happening', (
     tester,
@@ -689,7 +700,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Randevunuz aranıyor…'), findsOneWidget);
-    expect(find.textContaining('Doktorunuz sizi sistemde açtığında'), findsOneWidget);
+    expect(
+      find.textContaining('Doktorunuz sizi sistemde açtığında'),
+      findsOneWidget,
+    );
     // Secim arayuzu yine olmamali.
     expect(find.byType(DropdownButtonFormField<ComedPatient>), findsNothing);
 

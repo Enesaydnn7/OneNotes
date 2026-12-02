@@ -1,3 +1,10 @@
+## v4.3.1 — 2 Aralık 2026 · Mobilden de "Görüşmede"
+
+- **Mobil uygulama "Görüşmede" gönderiyor:** doktor telefondan kayda başlayınca hastane
+  yöneticisinin kartında "Görüşmede · Mobil uygulama" çıkar; kayıt sürerken yarım dakikada bir
+  yoklanır, vazgeçilince düşer. Artık web paneli, eklenti ve mobil üçü de aynı bilgiyi verir.
+- Bu sürümde saat düzeltmesi ve admin onay bağlantısı (aşağıdaki iki düzeltme) da var.
+
 ## v4.3.0 düzeltmesi 2 — 2 Aralık 2026 · Alan adından onay bağlantısı
 
 - Admin > hastane formu: "Kurumun Microsoft alan adı"na yazılınca (ör. mlpcare.com) kiracı
