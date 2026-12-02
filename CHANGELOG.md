@@ -1,6 +1,6 @@
 ## v4.3.0 düzeltmesi 2 — 2 Aralık 2026 · Alan adından onay bağlantısı
 
-- Admin > hastane formu: "Kurumun Microsoft alan adı"na yazılınca (ör. acibadem.com.tr) kiracı
+- Admin > hastane formu: "Kurumun Microsoft alan adı"na yazılınca (ör. mlpcare.com) kiracı
   Microsoft'tan anında bulunur, onay bağlantısı kaydetmeden çıkar. Aynı kiracıyı kullanan
   hastaneler gösterilir (onay bir kez yeter); gmail gibi kişisel alanlar ve bulunamayan alanlar
   uyarı verir.

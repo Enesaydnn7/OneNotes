@@ -233,7 +233,7 @@ async def _sso_values(body: HospitalIn) -> dict:
     """Microsoft kurum alan adını kiracı kimliğine çevir (Microsoft'a sorulur)."""
     if body.sso_domain is None:
         return {}
-    # "@acibadem.com" ya da "ali@acibadem.com" yazılsa da alan adı alınır.
+    # "@hastane.com" ya da "ali@hastane.com" yazılsa da alan adı alınır.
     value = body.sso_domain.strip().lower().rpartition("@")[2]
     if not value:
         return {"sso_domain": "", "sso_tenant_id": ""}

@@ -121,14 +121,14 @@ class PasswordlessLoginTests(_Base):
         self.assertEqual(self.attempts()[0]["client"], "eklenti")
 
     def test_sso_lookup_gives_tenant_and_consent_link_before_save(self):
-        acibadem = "11111111-2222-3333-4444-555555555555"
-        with patch.object(sso, "kiraci_bul", side_effect=lambda v: {"acibadem.com.tr": acibadem,
+        yeni_kiraci = "11111111-2222-3333-4444-555555555555"
+        with patch.object(sso, "kiraci_bul", side_effect=lambda v: {"hastane.com.tr": yeni_kiraci,
                                                                     "mlpcare.com": TENANT}[v]),                 patch.object(config, "MICROSOFT_CLIENT_ID", "app-id"):
             self.assertEqual(self.client().get("/admin/api/yonetim/sso-lookup",
-                                               params={"domain": "acibadem.com.tr"}).status_code, 401)
-            data = self.admin.get("/admin/api/yonetim/sso-lookup", params={"domain": " Ali@Acibadem.com.tr "}).json()
-            self.assertEqual((data["domain"], data["tenant_id"]), ("acibadem.com.tr", acibadem))
-            self.assertIn(f"/{acibadem}/adminconsent?client_id=app-id", data["consent_url"])
+                                               params={"domain": "hastane.com.tr"}).status_code, 401)
+            data = self.admin.get("/admin/api/yonetim/sso-lookup", params={"domain": " Ali@Hastane.com.tr "}).json()
+            self.assertEqual((data["domain"], data["tenant_id"]), ("hastane.com.tr", yeni_kiraci))
+            self.assertIn(f"/{yeni_kiraci}/adminconsent?client_id=app-id", data["consent_url"])
             self.assertEqual(data["same_tenant"], [])
             db.hospital_save({"name": "MLP Hastane", "login_mode": "microsoft", "sso_tenant_id": TENANT,
                               "sso_domain": "mlpcare.com"})
