@@ -27,15 +27,12 @@ Yönetim Merkezi → Hastaneler → Yeni hastane → **Doktor ve yönetici giri�
 
 - **Microsoft:** alan adını yazın (örn. `mlpcare.com`); kiracı Microsoft'tan bulunur,
   onay bağlantısı çıkar → bilgi işleme gönderin.
-- **LDAP:** alan adı (doktorların e-posta uzantısı) + LDAPS adresi + kullanıcı biçimi
-  + arama kökü (+ isteğe bağlı grup, kök sertifika, sertifikadaki ad).
-  - **Bilgi işleme gönderilecekler → Metni kopyala:** hazır talep metni.
-  - **Bağlantıyı dene:** kaydetmeden ağ + sertifika denemesi (kimseyle girmez).
-  - **Kullanıcıyla dene:** test kullanıcısının e-posta + şifresiyle; adı, e-postası ve
-    grupları görünür. Şifre saklanmaz, kayda yazılmaz.
-  - Birden çok DC: adres kutusuna boşlukla yazın (`ldaps://dc01:636 ldaps://dc02:636`),
-    biri kapalıysa öbürü denenir.
-  - IP ile bağlanılıyor ve sertifikada iç ad yazıyorsa: **Sertifikadaki sunucu adı**.
+- **LDAP:** alan adı + **sunucu adresi** → **Bağlantıyı dene** (arama kökünü dizinden kendisi
+  okur) → test kullanıcısının e-posta ve şifresiyle **Dene** (kullanıcı biçimini sırayla
+  dener, tutanı kendisi yazar) → Kaydet. Grup, kök sertifika, sertifikadaki ad ve onay
+  bekleyen hesap **Gelişmiş ayarlar** altında; "sertifika tanınmıyor" denirse oradan
+  kök sertifika yapıştırılır (bölüm kendiliğinden açılır).
+  - Birden çok DC: adres kutusuna boşlukla yazın, biri kapalıysa öbürü denenir.
 
 Kullanıcı biçimleri: `{email}` (AD'de oturum adı/UPN e-postayla aynıysa),
 `HASTANE\{user}`, `{user}@hastane.local`, OpenLDAP için
@@ -48,13 +45,13 @@ aynı hastane şifresiyle girer.
 
 ## 3. Bilgi işleme gönderilecek metin (LDAP)
 
-Admin panelindeki "Metni kopyala" düğmesi bunu hastane adıyla üretir:
+Admin panelindeki "Metni kopyala" düğmesi bunu hastane adıyla üretir. Yalnız iki şey:
 
 1. Güvenlik duvarı: YALNIZ `213.250.146.158` → AD sunucusu **TCP 636 (LDAPS)**.
-2. LDAPS adresi (dışarıdan erişilecek ad/IP) ve iç CA ise kök sertifika (.pem/.cer).
-3. Kullanıcı biçimi: UPN e-postayla aynıysa yeterli; değilse NetBIOS etki alanı adı.
-4. Arama kökü (Base DN); isteğe bağlı OneNotes AD grubu.
-5. Bir test kullanıcısı.
+2. AD sunucusunun dışarıdan erişilecek **adresi** (birden çok DC varsa hepsi).
+
+Gerekirse sonra istenir: kök sertifika (Bağlantıyı dene "tanınmıyor" derse), test
+kullanıcısı, OneNotes AD grubu (hastane isterse).
 
 ## 4. PoC — ilk kez giden ekip için senaryo
 
