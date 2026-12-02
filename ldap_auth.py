@@ -37,6 +37,7 @@ USER_RE = re.compile(r"^[a-z0-9._-]{2,64}$")
 EMAIL_RE = re.compile(r"^([a-z0-9._-]{2,64})@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$")
 _URL_RE = re.compile(r"^(ldaps?)://([a-z0-9.-]+)(?::(\d{1,5}))?/?$", re.IGNORECASE)
 _INVALID_CREDENTIALS = 49
+_BIND_REJECTED = {_INVALID_CREDENTIALS, 34, 32}
 
 
 class DizinHatasi(Exception):
@@ -220,7 +221,9 @@ def dogrula(settings: dict, email: str, password: str) -> dict:
         except LDAPException as exc:
             raise DizinHatasi(f"Dizin girişi yapılamadı: {exc}") from exc
         if not bound:
-            if (conn.result or {}).get("result") == _INVALID_CREDENTIALS:
+            # 49: yanlış şifre / ad; 34: bu biçimde ad geçersiz (OpenLDAP e-postayı DN
+            # saymaz); 32: böyle kişi yok. Üçü de "bu ad + şifre tutmadı" demektir.
+            if (conn.result or {}).get("result") in _BIND_REJECTED:
                 return {"ok": False, "reason": "credentials"}
             raise DizinHatasi(f"Dizin girişi reddedildi: {(conn.result or {}).get('description')}")
         info = {"ok": True, "display_name": "", "mail": "", "groups": []}
