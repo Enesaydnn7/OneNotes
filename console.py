@@ -553,6 +553,22 @@ async def console_login_attempts(
     return {"items": items, "results": LOGIN_RESULTS}
 
 
+@router.get("/admin/api/yonetim/sso-lookup")
+async def console_sso_lookup(domain: str = "", session: dict = Depends(console_admin)):
+    """Alan adı -> Microsoft kiracısı ve onay bağlantısı (kaydetmeden, formda anında)."""
+    value = domain.strip().lower()
+    try:
+        tenant_id = await asyncio.to_thread(sso.kiraci_bul, value)
+    except sso.GirisHatasi as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if tenant_id in sso.CONSUMER_TENANTS:
+        raise HTTPException(status_code=400, detail="Kişisel Microsoft hesabı alan adı (gmail, outlook…) kurum olarak eklenemez")
+    same = [h["name"] for h in db.hospital_list()
+            if (h.get("sso_tenant_id") or "").lower() == tenant_id and h.get("login_mode") == "microsoft"]
+    return {"domain": value, "tenant_id": tenant_id,
+            "consent_url": sso.yonetici_onay_adresi(tenant_id), "same_tenant": same}
+
+
 @router.post("/admin/api/yonetim/hospitals")
 async def console_hospital_create(body: HospitalIn, session: dict = Depends(console_admin)):
     values = {**_hospital_values(body, creating=True), **await _sso_values(body)}

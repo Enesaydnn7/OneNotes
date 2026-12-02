@@ -120,6 +120,24 @@ class PasswordlessLoginTests(_Base):
         self.assertIn("kayıtlı değil", login.json()["detail"])
         self.assertEqual(self.attempts()[0]["client"], "eklenti")
 
+    def test_sso_lookup_gives_tenant_and_consent_link_before_save(self):
+        acibadem = "11111111-2222-3333-4444-555555555555"
+        with patch.object(sso, "kiraci_bul", side_effect=lambda v: {"acibadem.com.tr": acibadem,
+                                                                    "mlpcare.com": TENANT}[v]),                 patch.object(config, "MICROSOFT_CLIENT_ID", "app-id"):
+            self.assertEqual(self.client().get("/admin/api/yonetim/sso-lookup",
+                                               params={"domain": "acibadem.com.tr"}).status_code, 401)
+            data = self.admin.get("/admin/api/yonetim/sso-lookup", params={"domain": " Acibadem.com.tr "}).json()
+            self.assertEqual(data["tenant_id"], acibadem)
+            self.assertIn(f"/{acibadem}/adminconsent?client_id=app-id", data["consent_url"])
+            self.assertEqual(data["same_tenant"], [])
+            db.hospital_save({"name": "MLP Hastane", "login_mode": "microsoft", "sso_tenant_id": TENANT,
+                              "sso_domain": "mlpcare.com"})
+            self.assertEqual(self.admin.get("/admin/api/yonetim/sso-lookup",
+                                            params={"domain": "mlpcare.com"}).json()["same_tenant"], ["Kurum Hastanesi", "MLP Hastane"])
+        with patch.object(sso, "kiraci_bul", return_value=sso.CONSUMER_TENANT):
+            self.assertEqual(self.admin.get("/admin/api/yonetim/sso-lookup",
+                                            params={"domain": "gmail.com"}).status_code, 400)
+
     def test_login_attempts_are_admin_only_and_filterable(self):
         self.client().post("/giris", data={"user": "a@gmail.com"})
         self.client().post("/giris", data={"user": "b@mlpcare.com"}, follow_redirects=False)

@@ -144,7 +144,8 @@
           <p class="c-hint">Doktor "Kurum hesabıyla giriş"e basar, hastanenin Microsoft sayfasında kendi mail ve şifresiyle
             (gerekirse telefon onayıyla) girer. Şifre OneNotes'a hiç gelmez. Hesabı açıp kapatmak yine bizde.</p>
           <div class="c-grid">
-            <label class="c-wide">Kurumun Microsoft alan adı <small>(örn. mlpcare.com — ya da kiracı kimliği)</small><input name="sso_domain" placeholder="hastane.com"></label>
+            <label class="c-wide">Kurumun Microsoft alan adı <small>(örn. mlpcare.com — ya da kiracı kimliği)</small><input name="sso_domain" placeholder="hastane.com" autocomplete="off"></label>
+            <p class="c-wide c-sso-found hidden" id="h-sso-found"></p>
             <label class="c-switch c-switch-row c-wide"><input name="sso_auto_join" type="checkbox"><span class="c-switch-ui" aria-hidden="true"></span> <span>Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</span></label>
           </div>
           <div class="c-sso-consent hidden" id="h-sso-consent">

@@ -849,6 +849,8 @@
       hForm.elements.license_until.value = "";
     }
     $("#h-sso-link").value = (h && h.sso_consent_url) || "";
+    $("#h-sso-found").classList.add("hidden");
+    ssoAsked = hForm.elements.sso_domain.value.trim().toLowerCase();
     syncLimitFields();
     syncLdapFields();
     $("#h-ldap-result").textContent = "Önce kaydedin; deneme kimseyle giriş yapmaz, yalnız şifreli bağlantıyı ve sertifikayı sınar.";
@@ -912,6 +914,42 @@
     }
   });
   hForm.elements.login_mode.addEventListener("change", syncLdapFields);
+  // Alan adı yazılınca kiracı Microsoft'tan bulunur, onay bağlantısı kaydetmeden çıkar.
+  let ssoTimer = 0;
+  let ssoAsked = "";
+  async function lookupSso() {
+    const domain = hForm.elements.sso_domain.value.trim().toLowerCase();
+    const found = $("#h-sso-found");
+    if (domain === ssoAsked) return;
+    ssoAsked = domain;
+    if (!domain || !domain.includes(".") && domain.length !== 36) {
+      found.classList.add("hidden");
+      return;
+    }
+    found.className = "c-wide c-sso-found";
+    found.innerHTML = `<i class="bi bi-arrow-repeat"></i> Microsoft'a soruluyor…`;
+    try {
+      const data = await api(`/admin/api/yonetim/sso-lookup?domain=${encodeURIComponent(domain)}`);
+      if (ssoAsked !== domain) return;
+      const same = data.same_tenant.filter((name) => name !== hForm.elements.name.value.trim());
+      found.innerHTML = `<i class="bi bi-check-circle-fill"></i> <b>${esc(domain)}</b> → Microsoft kiracısı <code>${esc(data.tenant_id)}</code>`
+        + (same.length ? `<br><span>Aynı kiracı: ${same.map(esc).join(", ")} — onay bir kez verildiyse tekrar gerekmez.</span>`
+          : `<br><span>Yeni kiracı: aşağıdaki bağlantıyı o kurumun Microsoft yöneticisine gönderin.</span>`);
+      found.classList.add("ok");
+      $("#h-sso-link").value = data.consent_url || "";
+    } catch (err) {
+      if (ssoAsked !== domain) return;
+      found.innerHTML = `<i class="bi bi-exclamation-triangle-fill"></i> ${esc(err.message || "Bulunamadı")}`;
+      found.classList.add("bad");
+      $("#h-sso-link").value = "";
+    }
+    syncLdapFields();
+  }
+  hForm.elements.sso_domain.addEventListener("input", () => {
+    clearTimeout(ssoTimer);
+    ssoTimer = setTimeout(lookupSso, 700);
+  });
+  hForm.elements.sso_domain.addEventListener("change", lookupSso);
   $("#h-ldap-test").addEventListener("click", async () => {
     const out = $("#h-ldap-result");
     out.className = "c-sub";

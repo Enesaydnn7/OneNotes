@@ -1,3 +1,10 @@
+## v4.3.0 düzeltmesi 2 — 2 Aralık 2026 · Alan adından onay bağlantısı
+
+- Admin > hastane formu: "Kurumun Microsoft alan adı"na yazılınca (ör. acibadem.com.tr) kiracı
+  Microsoft'tan anında bulunur, onay bağlantısı kaydetmeden çıkar. Aynı kiracıyı kullanan
+  hastaneler gösterilir (onay bir kez yeter); gmail gibi kişisel alanlar ve bulunamayan alanlar
+  uyarı verir.
+
 ## v4.3.0 düzeltmesi 1 — 2 Aralık 2026 · Saatler Türkiye saatinde
 
 - Sunucu UTC'de çalıştığı için görüşme, giriş ve işlem saatleri panellerde, eklentide, mobilde

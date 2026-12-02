@@ -79,6 +79,11 @@
 .c-actions-left{justify-content:flex-start;align-items:center;gap:10px}
 .c-actions-left .ok{color:#0a7b4f}
 .c-actions-left .bad{color:#b42318}
+.c-sso-found{margin:0;padding:8px 12px;border-radius:10px;background:#f1f5f9;color:#334155;font-size:13px;line-height:1.5}
+.c-sso-found code{font:12px ui-monospace,Consolas,monospace;background:rgba(255,255,255,.7);padding:1px 5px;border-radius:5px}
+.c-sso-found span{color:#64748b;font-size:12px}
+.c-sso-found.ok{background:#f0fdf4;color:#166534}.c-sso-found.ok .bi{color:#16a34a}
+.c-sso-found.bad{background:#fef2f2;color:#991b1b}
 .c-sso-consent{margin-top:10px;padding:10px 12px;border-radius:10px;background:#f0fdfa}
 .c-sso-consent input{flex:1;min-width:0;font:12px ui-monospace,Consolas,monospace}
 
