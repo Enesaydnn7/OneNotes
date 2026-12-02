@@ -918,13 +918,17 @@ async def mobile_login(body: MobileLoginIn, request: Request):
     # Kurumsal (LDAP) adlar "ALAN\ad" ya da "ad@alan" yazılabilir; oturum
     # her zaman hesaptaki ada açılır.
     client = {"extension": "eklenti"}.get(body.client_type or "", "mobil")
-    if not config.PASSWORD_LOGIN:
+    username = auth.giris_adi(body.username)
+    kurumsal = await asyncio.to_thread(auth.giris_yontemi, username) == "ldap"
+    if not config.PASSWORD_LOGIN and not kurumsal:
         # Şifreli giriş kapalı: eski eklenti/uygulama şifre kutusunu gösterse de girilmez.
+        # Yalnız kurumsal (LDAP) hastanenin e-postası şifreyle (hastane şifresi) girer.
         _login_log(request, body.username, "kayitsiz", "Şifreyle denedi (şifreli giriş kapalı)", client)
         raise HTTPException(status_code=401, detail=KAYITSIZ_MESAJI)
-    username = auth.giris_adi(body.username)
-    role, problem = auth.api_girisi(username, body.password)
+    ip = request.client.host if request.client else ""
+    role, problem = await asyncio.to_thread(auth.api_girisi, username, body.password, ip)
     if not role:
+        _login_log(request, username, "reddedildi", problem or "Kullanıcı adı veya şifre hatalı", client)
         raise HTTPException(status_code=401, detail=problem or "Kullanıcı adı veya şifre hatalı")
     requested_role = (body.requested_role or "").strip().lower()
     if requested_role in {"doctor", "patient"} and requested_role != role:
@@ -937,6 +941,8 @@ async def mobile_login(body: MobileLoginIn, request: Request):
     user = username
     if role == "doctor":
         _note_login(user, body.client_type or "mobile")
+        _login_log(request, user, "basarili", "Hastane şifresiyle (LDAP)" if kurumsal else "Şifreyle", client,
+                   hospital_id=(auth.doktor_hesabi(user) or {}).get("hospital_id"))
     return _mobile_login_payload(user, role)
 
 
@@ -1632,7 +1638,7 @@ async def mobile_comed_identity(body: ComedIdentityIn, user: dict = Depends(come
         raise HTTPException(status_code=422, detail="Geçersiz ad")
     account = auth.doktor_hesabi(user["user"]) or {}
     source = str(account.get("name_source") or "")
-    if source not in {"email", "microsoft", "comed"} or account.get("display_name") == name:
+    if source not in {"email", "microsoft", "ldap", "comed"} or account.get("display_name") == name:
         return {"updated": False, "display_name": account.get("display_name") or ""}
     db.doctor_account_update(user["user"], display_name=name, name_source="comed")
     db.activity_add(user["user"], "admin", target=user["user"],
@@ -1902,6 +1908,8 @@ async def privacy_page(request: Request):
 LOGIN_PAGE = "/giris"
 # Şifreli giriş kapalıyken (config.PASSWORD_LOGIN) kayıtlı olmayan e-postaya verilen yanıt.
 KAYITSIZ_MESAJI = "Bu e-posta OneNotes'a kayıtlı değil. Hastane yöneticinizle görüşün."
+LDAP_SIFRE_IPUCU = ("Hastanenizde bilgisayara girerken kullandığınız şifre. OneNotes saklamaz; "
+                    "yalnız hastanenizin sunucusuna sorulur.")
 
 
 def _login_log(request: Request | None, email: str, result: str, detail: str = "",
@@ -2098,7 +2106,11 @@ async def mobile_login_method(request: Request, username: str = Query(default=""
     if method == "kayitsiz":
         # Microsoft'a gidenler dönüşte yazılır; burada yalnız orada biten deneme.
         _login_log(request, username, "kayitsiz", "Eklenti/mobil giriş ekranı", "uygulama")
-    return {"method": method, "message": KAYITSIZ_MESAJI if method == "kayitsiz" else ""}
+    # 'ldap': eski eklenti/uygulama "microsoft" dışındaki yanıtta şifre kutusunu açar;
+    # yenileri kutunun adını "Hastane şifreniz" yapar.
+    return {"method": method,
+            "message": KAYITSIZ_MESAJI if method == "kayitsiz" else LDAP_SIFRE_IPUCU if method == "ldap" else "",
+            "password_label": "Hastane şifreniz" if method == "ldap" else "Şifre"}
 
 
 EXTENSION_CODE_PREFIX = "ext:"
@@ -2185,12 +2197,14 @@ async def unified_login(
 ):
     user = user.strip()
     # Robot doğrulaması her adımda (e-posta ve şifre); kapalıysa geçer.
+    method = await asyncio.to_thread(auth.giris_yontemi, user)
+    kurumsal = method == "ldap"
     if not await console.captcha_ok(request):
         _login_log(request, user, "robot", "Robot doğrulaması geçmedi")
-        return _doctor_login_page(request, captcha.MESSAGE, 400, kullanici=user,
-                                  parola_adimi=bool(password) and config.PASSWORD_LOGIN)
+        return _doctor_login_page(request, captcha.MESSAGE, 400, kullanici=user, kurumsal=kurumsal,
+                                  parola_adimi=bool(password) and (config.PASSWORD_LOGIN or kurumsal))
     # Kurum e-postası (örn. @mlpcare.com) yazıldıysa şifre sorulmaz, Microsoft açılır.
-    method = await asyncio.to_thread(auth.giris_yontemi, user)
+    # LDAP hastanesinin e-postasıysa şifre kutusu açılır; şifre hastanenin dizinine sorulur.
     if method == "microsoft":
         _login_log(request, user, "yonlendirildi", "Microsoft giriş sayfasına gönderildi")
         return RedirectResponse(f"/auth/microsoft/start?hint={quote(user)}&next=/panel", status_code=303)
@@ -2199,29 +2213,40 @@ async def unified_login(
         _login_log(request, user, "kayitsiz", "Kurum hesabı değil" if user else "E-posta boş")
         return _doctor_login_page(request, KAYITSIZ_MESAJI, 401, kullanici=user)
     if not password:
-        # Şifreli hesap: ikinci adımda şifre kutusu açılır.
-        return _doctor_login_page(request, None, 200, kullanici=user, parola_adimi=True)
+        # Şifreli ya da kurumsal (LDAP) hesap: ikinci adımda şifre kutusu açılır.
+        return _doctor_login_page(request, None, 200, kullanici=user, parola_adimi=True, kurumsal=kurumsal)
+    user = auth.giris_adi(user)
+    ip = request.client.host if request.client else ""
     # Şifreli giriş: bu kullanıcı adının doktor ve/veya yönetici kaydı. Yalnız var
     # olan kayıt denenir (hatalı şifre sayacı bir kez artsın).
     has_doctor = bool(db.doctor_account_get(user))
     manager_row = db.manager_get(user, with_hash=True) or {}
-    # Kurum girişli (şifresiz: "!sso"/"!ldap") yönetici kaydı şifreyle denenmez.
-    has_manager = bool(manager_row) and not str(manager_row.get("password_hash") or "").startswith("!")
+    # Microsoft girişli ("!sso") yönetici kaydı şifreyle denenmez; LDAP'lı ("!ldap")
+    # yönetici hastane şifresiyle girer.
+    manager_hash = str(manager_row.get("password_hash") or "")
+    has_manager = bool(manager_row) and (not manager_hash.startswith("!")
+                                         or manager_row.get("hospital_login_mode") == "ldap")
     doctor = manager = None
     problem = None
     if has_doctor or not has_manager:
-        doctor, problem = auth.doktor_girisi(user, password)
+        doctor, problem = auth.doktor_girisi(user, password, ip)
     if has_manager and (doctor or not has_doctor):
-        manager, manager_problem = auth.yonetici_girisi(user, password)
-        problem = problem or manager_problem
+        if doctor and kurumsal:
+            # Aynı kişi, aynı dizin: şifre ikinci kez sorulmaz (sayaç da iki kez artmaz).
+            manager = auth.yonetici_bilgisi(user)
+        else:
+            manager, manager_problem = auth.yonetici_girisi(user, password, ip)
+            problem = problem or manager_problem
     if not (doctor or manager):
-        _login_log(request, user, "reddedildi", problem or "Kullanıcı adı veya şifre hatalı.")
+        _login_log(request, user, "reddedildi", problem or "Kullanıcı adı veya şifre hatalı.",
+                   hospital_id=(manager_row or {}).get("hospital_id"))
         return _doctor_login_page(request, problem or "Kullanıcı adı veya şifre hatalı.", 401,
-                                  kullanici=user, parola_adimi=True)
+                                  kullanici=user, parola_adimi=True, kurumsal=kurumsal)
     # "Beni hatırla" işaretliyse oturum 12 saat yerine 30 gün yaşar.
     hatirla = str(remember).strip().lower() in {"1", "true", "on", "yes"}
     response = RedirectResponse("/doctor" if doctor else "/hastane", status_code=303)
-    _login_log(request, user, "basarili", "Şifreyle", hospital_id=(doctor or manager).get("hospital_id"))
+    _login_log(request, user, "basarili", "Hastane şifresiyle (LDAP)" if kurumsal else "Şifreyle",
+               hospital_id=(doctor or manager).get("hospital_id"))
     if doctor:
         _note_login(doctor["username"], "web")
         roller.cerez_yaz(response, "doctor", doctor["username"], remember=hatirla)

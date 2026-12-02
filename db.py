@@ -2237,6 +2237,16 @@ def ldap_hospitals() -> list[dict]:
     return [_hospital_dict(row) for row in rows]
 
 
+def ldap_domain_hospitals(domain: str) -> list[dict]:
+    """Bu e-posta alan adıyla kurumsal girişi (LDAP) açık hastaneler."""
+    with _lock, _conn() as c:
+        rows = c.execute(
+            "SELECT * FROM hospitals WHERE login_mode='ldap' AND active=1 "
+            "AND LOWER(sso_domain)=LOWER(?) ORDER BY id", (domain or "",),
+        ).fetchall()
+    return [_hospital_dict(row) for row in rows]
+
+
 def sso_hospitals(tenant_id: str) -> list[dict]:
     """Bu Microsoft kiracısıyla kurum girişi açık hastaneler."""
     with _lock, _conn() as c:

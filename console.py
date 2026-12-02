@@ -24,7 +24,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import auth
 import captcha
@@ -210,9 +210,9 @@ def _ldap_values(body: HospitalIn) -> dict:
         values["ldap_url"] = url
     if body.ldap_user_format is not None:
         user_format = body.ldap_user_format.strip()[:200]
-        if user_format and "{user}" not in user_format:
+        if user_format and not ldap_auth.bicim_gecerli(user_format):
             raise HTTPException(status_code=400,
-                                detail="Kullanıcı biçiminde {user} geçmeli (örn. {user}@hastane.com)")
+                                detail="Kullanıcı biçiminde {email} ya da {user} geçmeli (örn. {email}, HASTANE\\{user})")
         values["ldap_user_format"] = user_format
     if body.ldap_base_dn is not None:
         values["ldap_base_dn"] = body.ldap_base_dn.strip()[:300]
@@ -229,14 +229,19 @@ def _ldap_values(body: HospitalIn) -> dict:
     return values
 
 
-async def _sso_values(body: HospitalIn) -> dict:
-    """Microsoft kurum alan adını kiracı kimliğine çevir (Microsoft'a sorulur)."""
+async def _sso_values(body: HospitalIn, mode: str | None = None) -> dict:
+    """Kurum e-posta alan adı. Microsoft'ta kiracı kimliğine çevrilir (Microsoft'a
+    sorulur); LDAP'ta yalnız doktorun e-postasından hastanesini bulmaya yarar."""
     if body.sso_domain is None:
         return {}
     # "@hastane.com" ya da "ali@hastane.com" yazılsa da alan adı alınır.
     value = body.sso_domain.strip().lower().rpartition("@")[2]
     if not value:
         return {"sso_domain": "", "sso_tenant_id": ""}
+    if (body.login_mode or mode) == "ldap":
+        if not sso.DOMAIN_RE.match(value):
+            raise HTTPException(status_code=400, detail="Kurum e-posta alan adı geçersiz (örn. hastane.com.tr)")
+        return {"sso_domain": value[:120], "sso_tenant_id": ""}
     try:
         tenant_id = await asyncio.to_thread(sso.kiraci_bul, value)
     except sso.GirisHatasi as exc:
@@ -246,11 +251,26 @@ async def _sso_values(body: HospitalIn) -> dict:
     return {"sso_domain": value[:120], "sso_tenant_id": tenant_id}
 
 
-def _check_login_mode(hospital: dict) -> None:
+def _check_login_mode(hospital: dict, hospital_id: int | None = None) -> None:
     mode = hospital.get("login_mode") or "password"
     if mode == "ldap" and not ldap_auth.ayar(hospital):
         raise HTTPException(status_code=400,
                             detail="Kurumsal giriş için LDAP adresi ve kullanıcı biçimi gerekli")
+    if mode == "ldap" and not hospital.get("sso_domain"):
+        raise HTTPException(status_code=400,
+                            detail="Kurumsal girişte doktorların e-posta alan adı gerekli (örn. hastane.com.tr)")
+    domain = (hospital.get("sso_domain") or "").lower()
+    if mode in {"ldap", "microsoft"} and domain:
+        # Aynı alan adı bir hastanede Microsoft, ötekinde LDAP olamaz: giriş ekranı
+        # e-postadan yöntemi bulur, ikisi birden olursa doktor yanlış yere gider.
+        for other in db.hospital_list():
+            if (other["id"] != hospital_id and other.get("active")
+                    and (other.get("sso_domain") or "").lower() == domain
+                    and other.get("login_mode") in {"ldap", "microsoft"} and other.get("login_mode") != mode):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"'{domain}' alan adı '{other['name']}' hastanesinde "
+                           f"{'Microsoft' if other.get('login_mode') == 'microsoft' else 'LDAP'} ile kullanılıyor")
     if mode == "microsoft" and not sso.GUID_RE.match(hospital.get("sso_tenant_id") or ""):
         raise HTTPException(status_code=400,
                             detail="Microsoft kurum girişi için kurumun alan adı (örn. hastane.com) gerekli")
@@ -352,15 +372,15 @@ def _is_directory(hospital: dict) -> bool:
 
 
 def _directory_username(hospital: dict, username: str | None) -> str | None:
-    """Kurum girişinde hesabın adı: LDAP'ta kısa ad, Microsoft'ta kurum e-postası."""
+    """Kurum girişinde hesabın adı kurum e-postasıdır. LDAP'ta e-posta hastanenin
+    alan adında olmalı (giriş ekranı hastaneyi alan adından bulur)."""
     username = (username or "").strip().lower()
     if hospital.get("login_mode") == "microsoft":
         return username if _EMAIL_RE.match(username) else None
-    if "\\" in username:
-        username = username.split("\\", 1)[1]
-    if "@" in username:
-        username = username.rpartition("@")[0]
-    return username if ldap_auth.USER_RE.match(username) else None
+    match = ldap_auth.EMAIL_RE.match(username)
+    if not match or match.group(2) != (hospital.get("sso_domain") or "").lower():
+        return None
+    return username
 
 
 def _create_directory_doctor(session: dict, hospital: dict, display_name: str,
@@ -373,7 +393,7 @@ def _create_directory_doctor(session: dict, hospital: dict, display_name: str,
             status_code=400,
             detail=("Microsoft kurum girişinde doktorun kurum e-postası gerekli (örn. ayse.yilmaz@hastane.com)"
                     if microsoft else
-                    "Kurumsal girişte doktorun hastanedeki kullanıcı adı gerekli (örn. ayse.yilmaz)"),
+                    f"Kurumsal girişte doktorun @{hospital.get('sso_domain') or 'hastane'} uzantılı e-postası gerekli"),
         )
     display_name = re.sub(r"\s+", " ", display_name or "").strip()[:120] or clean
     if db.doctor_username_taken(clean):
@@ -447,7 +467,10 @@ def _create_doctor_by_email(session: dict, hospital: dict, raw_email: str) -> di
     username = _email_username(hospital, email)
     if mode in {"microsoft", "ldap"}:
         if not username:
-            raise HTTPException(status_code=400, detail=f"'{email}' bu hastanenin kurum girişine uymuyor")
+            raise HTTPException(
+                status_code=400,
+                detail=(f"'{email}' bu hastanenin e-posta alan adında değil (@{hospital.get('sso_domain')})"
+                        if mode == "ldap" else f"'{email}' bu hastanenin kurum girişine uymuyor"))
         password, password_hash = None, (auth.SSO_PASSWORD_HASH if mode == "microsoft" else auth.LDAP_PASSWORD_HASH)
     else:
         if _sso_customer_email(email):
@@ -584,8 +607,8 @@ async def console_hospital_create(body: HospitalIn, session: dict = Depends(cons
 async def console_hospital_update(hospital_id: int, body: HospitalIn,
                                   session: dict = Depends(console_admin)):
     before = _hospital_or_404(hospital_id)
-    values = {**_hospital_values(body), **await _sso_values(body)}
-    _check_login_mode({**before, **values})
+    values = {**_hospital_values(body), **await _sso_values(body, before.get("login_mode"))}
+    _check_login_mode({**before, **values}, hospital_id)
     db.hospital_save(values, hospital_id)
     changed = {k: values[k] for k in values if values[k] != before.get(k)}
     _audit(session, "hospital.update", values["name"], {"changed": sorted(changed)},
@@ -601,6 +624,65 @@ async def console_hospital_delete(hospital_id: int, session: dict = Depends(cons
     _audit(session, "hospital.delete", hospital["name"],
            {"doctors": result["doctors"], "managers": result["managers"]}, hospital_id=hospital_id)
     return {"id": hospital_id, **result}
+
+
+class LdapTestIn(BaseModel):
+    """Kaydetmeden dene: formdaki ayar; e-posta + şifre verilirse o kullanıcıyla da."""
+    ldap_url: str = Field(default="", max_length=300)
+    ldap_user_format: str = Field(default="", max_length=200)
+    ldap_base_dn: str = Field(default="", max_length=300)
+    ldap_group: str = Field(default="", max_length=300)
+    ldap_ca_pem: str = Field(default="", max_length=20000)
+    hospital_id: int | None = None
+    email: str = Field(default="", max_length=200)
+    password: str = Field(default="", max_length=300)
+
+
+@router.post("/admin/api/yonetim/ldap-test")
+async def console_ldap_try(body: LdapTestIn, request: Request, session: dict = Depends(console_admin)):
+    """Yönetim Merkezi'nde 'Bağlantıyı dene' / 'Kullanıcıyla dene' (kayıt gerekmez).
+
+    Bağlantı denemesi kimseyle giriş yapmaz. Kullanıcı denemesi şifreyi yalnız o an
+    dizine sorar; şifre kaydedilmez, kayıtlara yazılmaz. Hatalı deneme doktorun
+    giriş sayacına işler (AD hesabı burada da kilitlenmesin)."""
+    pem = body.ldap_ca_pem.strip()
+    if not pem and body.hospital_id:
+        # Kayıtlı sertifika formda gösterilmez; kayıtlı hastaneninki kullanılır.
+        pem = (db.hospital_get(body.hospital_id) or {}).get("ldap_ca_pem") or ""
+    settings = ldap_auth.ayar({"login_mode": "ldap", "ldap_url": body.ldap_url,
+                               "ldap_user_format": body.ldap_user_format or "{email}",
+                               "ldap_base_dn": body.ldap_base_dn, "ldap_group": body.ldap_group,
+                               "ldap_ca_pem": pem})
+    if not settings or not ldap_auth.adres_gecerli(body.ldap_url):
+        raise HTTPException(status_code=400, detail="LDAP adresi ldaps://sunucu:636 biçiminde olmalı")
+    if not body.email:
+        try:
+            message = await asyncio.to_thread(ldap_auth.baglanti_testi, settings)
+        except ldap_auth.DizinHatasi as exc:
+            return {"ok": False, "message": str(exc)[:400]}
+        return {"ok": True, "message": message}
+    email = body.email.strip().lower()
+    bind = ldap_auth.bind_adi(settings, email)
+    if not bind or not body.password:
+        raise HTTPException(status_code=400, detail="Denenecek kişinin kurum e-postasını ve şifresini yazın")
+    ip = request.client.host if request.client else ""
+    if auth.ldap_kilitli(email, ip):
+        return {"ok": False, "message": auth.LDAP_LOCKED_MESSAGE, "bind": bind}
+    try:
+        result = await asyncio.to_thread(ldap_auth.dogrula, settings, email, body.password)
+    except ldap_auth.DizinHatasi as exc:
+        return {"ok": False, "message": str(exc)[:400], "bind": bind}
+    _audit(session, "ldap.user_test", email, {"ok": bool(result.get("ok")), "reason": result.get("reason", "")},
+           hospital_id=body.hospital_id)
+    if not result.get("ok"):
+        auth.ldap_hatali(email, ip)
+        reason = ("Kişi dizinde var ama izin verilen grupta değil" if result.get("reason") == "group"
+                  else "Dizin bu e-posta / şifreyi kabul etmedi")
+        return {"ok": False, "message": reason, "bind": bind}
+    auth.giris_basarili(f"ldap:{email}")
+    return {"ok": True, "bind": bind, "message": "Dizin kullanıcıyı doğruladı",
+            "display_name": result.get("display_name", ""), "mail": result.get("mail", ""),
+            "groups": result.get("groups", [])}
 
 
 @router.post("/admin/api/yonetim/hospitals/{hospital_id}/ldap-test")
@@ -648,8 +730,7 @@ def _add_doctors(session: dict, hospital: dict, raw_names: str) -> dict:
                                 detail=f"Zaten kayıtlı ya da tekrar eden e-posta: {', '.join(taken[:5]) or 'tekrar'}")
         return {"items": [_create_doctor_by_email(session, hospital, e) for e in emails]}
     if _is_directory(hospital):
-        # Kurum girişinde her satır "Ad Soyad; kullanıcı" ya da yalnız kullanıcı
-        # (LDAP'ta kısa ad, Microsoft'ta kurum e-postası).
+        # Kurum girişinde her satır "Ad Soyad; kurum e-postası" ya da yalnız e-posta.
         created = []
         for line in names:
             parts = [part.strip() for part in re.split(r"[;\t,]", line) if part.strip()]
@@ -660,7 +741,7 @@ def _add_doctors(session: dict, hospital: dict, raw_names: str) -> dict:
             else:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"'{line}': kurum girişinde kullanıcı adı gerekli (Ad Soyad; kullanıcı)",
+                    detail=f"'{line}': kurum girişinde doktorun kurum e-postası gerekli",
                 )
         return {"items": created}
     created = [_create_doctor(session, hospital, name) for name in names]
@@ -848,12 +929,16 @@ def _manager_or_404(username: str) -> dict:
 async def console_manager_create(hospital_id: int, body: ManagerIn,
                                  session: dict = Depends(console_admin)):
     hospital = _hospital_or_404(hospital_id)
-    if hospital.get("login_mode") == "microsoft":
-        # Rol tabanlı giriş: yönetici kurum e-postasıyla eklenir, Microsoft ile girer;
-        # şifre üretilmez. Adı ilk girişte Microsoft'tan gelir.
+    if hospital.get("login_mode") in {"microsoft", "ldap"}:
+        # Rol tabanlı giriş: yönetici kurum e-postasıyla eklenir, Microsoft ile ya da
+        # (LDAP'ta) hastane şifresiyle girer; şifre üretilmez.
+        ldap = hospital.get("login_mode") == "ldap"
         email = (body.username or "").strip().lower()
         if not _EMAIL_RE.match(email):
-            raise HTTPException(status_code=400, detail="Bu hastane Microsoft ile girer: yöneticinin kurum e-postasını yazın.")
+            raise HTTPException(status_code=400, detail="Bu hastane kurum hesabıyla girer: yöneticinin kurum e-postasını yazın.")
+        if ldap and not _directory_username(hospital, email):
+            raise HTTPException(status_code=400,
+                                detail=f"Yöneticinin e-postası hastanenin alan adında olmalı (@{hospital.get('sso_domain')})")
         if db.manager_get(email):
             raise HTTPException(status_code=409, detail="Bu e-posta zaten yönetici")
         other = db.doctor_account_get(email)
@@ -865,13 +950,14 @@ async def console_manager_create(hospital_id: int, body: ManagerIn,
             if _seats_left(hospital) == 0:
                 raise HTTPException(status_code=409, detail="Hastanenin doktor koltuğu dolu")
             _create_doctor_by_email(session, hospital, email)
-        db.manager_create(email, display_name, hospital["id"], auth.SSO_PASSWORD_HASH)
+        db.manager_create(email, display_name, hospital["id"],
+                          auth.LDAP_PASSWORD_HASH if ldap else auth.SSO_PASSWORD_HASH)
         db.manager_update(email, audio_access=body.audio)
         _audit(session, "manager.create", email, {"display_name": display_name,
                                                   "rol": "doktor + yönetici" if body.doctor else "yönetici"},
                hospital_id=hospital["id"])
         return {"username": email, "display_name": display_name, "password": None,
-                "hospital": hospital["name"], "login": "microsoft", "doctor": body.doctor}
+                "hospital": hospital["name"], "login": "ldap" if ldap else "microsoft", "doctor": body.doctor}
     display_name, username = _new_identity(body.display_name, body.username, "Yönetici")
     password = auth.sifre_uret()
     db.manager_create(username, display_name, hospital["id"], auth.sifre_hashle(password))
@@ -884,8 +970,8 @@ async def console_manager_create(hospital_id: int, body: ManagerIn,
 @router.post("/admin/api/yonetim/managers/{username}/reset-password")
 async def console_manager_reset(username: str, session: dict = Depends(console_admin)):
     account = _manager_or_404(username)
-    if account.get("hospital_login_mode") == "microsoft":
-        raise HTTPException(status_code=409, detail="Bu yönetici Microsoft ile girer; şifresi yok.")
+    if account.get("hospital_login_mode") in {"microsoft", "ldap"}:
+        raise HTTPException(status_code=409, detail="Bu yönetici kurum hesabıyla girer; şifresi hastanenin sisteminde.")
     password = auth.sifre_uret()
     db.manager_update(username, password_hash=auth.sifre_hashle(password),
                       tokens_valid_after=int(time.time()))
@@ -979,7 +1065,7 @@ def _public_hospital(hospital: dict) -> dict:
     keys = ("id", "name", "comed_web_base", "seat_limit", "monthly_quota", "seat_unlimited",
             "quota_unlimited", "license_from", "license_until",
             "active", "doctor_count", "active_doctor_count", "month_analyses", "month_transfers",
-            "login_mode", "audio_store", "audio_manager")
+            "login_mode", "sso_domain", "audio_store", "audio_manager")
     return {key: hospital.get(key) for key in keys}
 
 

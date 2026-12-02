@@ -150,9 +150,11 @@ async function login() {
   if ($("password-row").classList.contains("hidden")) {
     // Önce nasıl gireceğine bak: kurum e-postası Microsoft'a, şifreli hesap şifreye.
     let method = "password";
+    let info = {};
     try {
-      method = (await fetch(`${ONENOTES_API}/api/v1/mobile/auth/method?username=${encodeURIComponent(username)}`)
-        .then((r) => r.json())).method;
+      info = await fetch(`${ONENOTES_API}/api/v1/mobile/auth/method?username=${encodeURIComponent(username)}`)
+        .then((r) => r.json());
+      method = info.method;
     } catch (_) {
       // Sunucuya sorulamazsa şifreli girişle devam edilir.
     }
@@ -162,8 +164,10 @@ async function login() {
       return loginStatus("Bu e-posta OneNotes'a kayıtlı değil. Hastane yöneticinizle görüşün.", "bad");
     }
     passwordStep(true);
+    // Kurumsal (LDAP) hastane: şifre hastanenin bilgisayar şifresidir, OneNotes'unki değil.
+    $("password-label").textContent = info.password_label || "Şifre";
     $("password").focus();
-    return loginStatus("");
+    return loginStatus(method === "ldap" ? info.message || "" : "");
   }
   if (!password) return loginStatus("Şifrenizi girin.", "bad");
   $("connect").disabled = true;

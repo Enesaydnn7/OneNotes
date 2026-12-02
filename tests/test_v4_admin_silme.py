@@ -54,10 +54,12 @@ def test_console_buttons_say_what_they_do():
     assert ">${d.active ? \"Kapat\" : \"Aç\"}<" not in js
 
 
-def test_only_microsoft_login_is_offered_for_doctors():
+def test_only_institution_logins_are_offered_for_doctors():
+    """2 Aralık: hastane Microsoft ya da kurumsal LDAP seçer; OneNotes şifresi seçeneği yok."""
     html = (ROOT / "templates" / "console.html").read_text(encoding="utf-8")
-    assert '<input type="hidden" name="login_mode" value="microsoft">' in html
-    assert "LDAP / Active Directory hesabı</option>" not in html
+    assert '<input type="radio" name="login_mode" value="microsoft" checked>' in html
+    assert '<input type="radio" name="login_mode" value="ldap">' in html
+    assert 'value="password"' not in html
     assert "OneNotes şifresi (şifreyi biz üretiriz)" not in html
 
 

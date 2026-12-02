@@ -76,6 +76,8 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   // kullanıcı adını/e-postasını yazar; kurum e-postasıysa Microsoft uygulama
   // içinde açılır, değilse şifre sorulur. Sahte istemcide (testler) doğrudan şifre.
   var _parolaGerekli = false;
+  // Kurumsal (LDAP) hastane: şifre kutusu "Hastane şifreniz" olur.
+  var _hastaneSifresi = false;
   KurumGirisi? _kurum;
   Timer? _kurumTimer;
   DateTime? _kurumBitis;
@@ -223,10 +225,14 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       } else if (!_parolaGerekli) {
         // Önce nasıl gireceğine bak: kurum e-postası mı, OneNotes şifresi mi?
         final kurum = KurumGirisi(_baseUrl!);
-        if (await kurum.yontem(_username.text.trim()) == 'microsoft') {
+        final yontem = await kurum.yontem(_username.text.trim());
+        if (yontem == 'microsoft') {
           await _kurumGirisi(_username.text.trim());
         } else if (mounted) {
-          setState(() => _parolaGerekli = true);
+          setState(() {
+            _parolaGerekli = true;
+            _hastaneSifresi = yontem == 'ldap';
+          });
         }
       } else {
         final session = await widget.api.login(
@@ -347,7 +353,11 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                             obscureText: _obscure,
                             onFieldSubmitted: (_) => _busy ? null : _submit(),
                             decoration: InputDecoration(
-                              labelText: 'Şifre',
+                              labelText: _hastaneSifresi ? 'Hastane şifreniz' : 'Şifre',
+                              helperText: _hastaneSifresi
+                                  ? 'Hastanede bilgisayara girerken kullandığınız şifre. OneNotes saklamaz.'
+                                  : null,
+                              helperMaxLines: 2,
                               prefixIcon: const Icon(Icons.lock_outline_rounded),
                               suffixIcon: IconButton(
                                 onPressed: () => setState(() => _obscure = !_obscure),

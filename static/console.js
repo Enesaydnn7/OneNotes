@@ -118,6 +118,10 @@
         const note = document.createElement("span");
         note.innerHTML = ` Kurum hesabıyla giriş için Microsoft yöneticiniz bu bağlantıyı bir kez açıp onaylamalı: <a href="${esc(own.sso_consent_url)}" target="_blank" rel="noopener">Microsoft yönetici onayı</a>.`;
         $("#d-seats").appendChild(note);
+      } else if (!ADMIN && own?.login_mode === "ldap") {
+        const note = document.createElement("span");
+        note.innerHTML = ` Doktorlarınız <b>@${esc(own.sso_domain || "")}</b> e-postası ve hastanedeki bilgisayar şifreleriyle girer (kurumsal giriş); şifre OneNotes'ta tutulmaz.`;
+        $("#d-seats").appendChild(note);
       }
     }
   }
@@ -188,7 +192,8 @@
       return `
       <tr class="${d.active ? "" : "off"}">
         <td><div class="c-name">${esc(d.display_name)}${isManager(d) ? ' <span class="c-badge role" title="Bu kişi aynı zamanda hastane yöneticisi">Yönetici</span>' : ""}${liveBadge(d.username)}</div>${namePending}</td>
-        <td><span class="c-mono">${esc(d.username)}</span>${ldap ? '<div class="c-sub">kurumsal giriş</div>' : ""}</td>
+        <td><span class="c-mono">${esc(d.username)}</span>${d.login_mode === "ldap" ? '<div class="c-sub">hastane şifresiyle (LDAP)</div>'
+          : ldap ? '<div class="c-sub">Microsoft ile</div>' : ""}</td>
         <td class="col-hospital">${esc(d.hospital_name || "—")}</td>
         <td>${fmtDate(d.last_login_at)}${d.last_login_client ? `<div class="c-sub">${esc(d.last_login_client)}</div>` : ""}</td>
         <td>${d.month_analyses} görüşme<div class="c-sub">${d.month_transfers} aktarım</div></td>
@@ -364,7 +369,7 @@
           <button type="button" class="c-icon-btn" data-reveal="${i}" title="Şifreyi göster" aria-label="Şifreyi göster" aria-pressed="false"><i class="bi bi-eye"></i></button>
           <button type="button" class="c-icon-btn" data-copy="password" data-i="${i}" title="Yalnız şifreyi kopyala" aria-label="Şifreyi kopyala">${COPY_ICON}</button></div>`
           : `<div class="c-cred-row"><span class="c-cred-lbl">Şifre</span><span class="c-sub">${c.login === "microsoft"
-            ? "Yok — doktor Microsoft kurum hesabıyla girer" : "Yok — doktor hastanedeki kendi şifresiyle girer (kurumsal giriş)"}</span></div>`}
+            ? "Yok — doktor Microsoft kurum hesabıyla girer" : "Yok — doktor e-postası ve hastanedeki bilgisayar şifresiyle girer (kurumsal giriş)"}</span></div>`}
       </div>`).join("");
     $("#cred-csv").classList.toggle("hidden", items.length < 2);
     $("#cred-modal").classList.remove("hidden");
@@ -832,7 +837,8 @@
       hForm.elements.license_from.value = h.license_from || "";
       hForm.elements.license_until.value = h.license_until || "";
       hForm.elements.active.checked = Boolean(h.active);
-      hForm.elements.login_mode.value = "microsoft";
+      // Eski şifreli hastanede seçim boş kalır; kaydedilirken seçilen yöntem yazılır.
+      hForm.elements.login_mode.value = ["microsoft", "ldap"].includes(h.login_mode) ? h.login_mode : "";
       hForm.elements.ldap_auto_join.checked = Boolean(h.ldap_auto_join);
       hForm.elements.sso_auto_join.checked = Boolean(h.ldap_auto_join);
       hForm.elements.seat_unlimited.checked = Boolean(h.seat_unlimited);
@@ -853,8 +859,12 @@
     ssoAsked = hForm.elements.sso_domain.value.trim().toLowerCase();
     syncLimitFields();
     syncLdapFields();
-    $("#h-ldap-result").textContent = "Önce kaydedin; deneme kimseyle giriş yapmaz, yalnız şifreli bağlantıyı ve sertifikayı sınar.";
+    $("#h-ldap-result").textContent = "Kaydetmeden denenir; kimseyle giriş yapmaz, yalnız ağ erişimini ve sertifikayı sınar.";
     $("#h-ldap-result").className = "c-sub";
+    $("#h-ldap-email").value = "";
+    $("#h-ldap-pass").value = "";
+    $("#h-ldap-user-result").className = "c-sub";
+    $("#h-ldap-user-result").textContent = "Test kullanıcısının şifresi yalnız bu deneme için sunucuya sorulur; hiçbir yerde saklanmaz.";
     hForm.classList.remove("hidden");
     hForm.elements.name.focus();
   }
@@ -900,8 +910,10 @@
     const mode = hForm.elements.login_mode.value;
     $("#h-ldap").classList.toggle("hidden", mode !== "ldap");
     $("#h-sso").classList.toggle("hidden", mode !== "microsoft");
-    $("#h-ldap-test").disabled = !hForm.elements.id.value;
-    $("#h-sso-consent").classList.toggle("hidden", !$("#h-sso-link").value);
+    $("#h-legacy-mode").classList.toggle("hidden", Boolean(mode));
+    // Kiracı araması yalnız Microsoft'ta; LDAP'ta alan adı doktorun hastanesini bulmaya yarar.
+    if (mode !== "microsoft") $("#h-sso-found").classList.add("hidden");
+    $("#h-sso-consent").classList.toggle("hidden", mode !== "microsoft" || !$("#h-sso-link").value);
     $("#h-sso-off").classList.toggle("hidden", state.ssoReady !== false);
   }
   $("#h-sso-copy").addEventListener("click", async () => {
@@ -913,13 +925,60 @@
       toast("Kopyalanamadı; bağlantıyı seçip elle kopyalayın", true);
     }
   });
-  hForm.elements.login_mode.addEventListener("change", syncLdapFields);
+  for (const radio of hForm.querySelectorAll('input[name="login_mode"]')) {
+    radio.addEventListener("change", () => {
+      syncLdapFields();
+      if (hForm.elements.login_mode.value === "microsoft") {
+        ssoAsked = "";
+        lookupSso();
+      }
+    });
+  }
+  function itText() {
+    const f = hForm.elements;
+    const domain = f.sso_domain.value.trim().toLowerCase().split("@").pop() || "hastane.com.tr";
+    return [
+      `OneNotes kurumsal giriş (LDAP/Active Directory) için bilgi işlem talebi — ${f.name.value.trim() || "Hastane"}`,
+      "",
+      "Doktorlar OneNotes'a kurum e-postası ve hastanedeki bilgisayar (Windows) şifreleriyle girecek.",
+      "Şifre OneNotes'ta saklanmaz; yalnız giriş anında, şifreli bağlantıyla (LDAPS) AD'nize sorulur.",
+      "",
+      "1) Güvenlik duvarı: YALNIZ 213.250.146.158 adresinden AD sunucusuna TCP 636 (LDAPS) izni.",
+      "   Bu adres OneNotes sunucusunun tek çıkış adresidir; başka port gerekmez.",
+      "2) LDAPS adresi: dışarıdan erişilecek ad ya da IP (örn. ldaps://dc01.hastane.local:636)",
+      "   ve sunucu sertifikası iç CA'dan ise kök sertifika (.pem ya da .cer).",
+      `3) Kullanıcı biçimi: AD'de oturum adı (UPN) e-postayla aynıysa (ad.soyad@${domain}) yeterli;`,
+      "   değilse NetBIOS etki alanı adı (örn. HASTANE\\ad.soyad).",
+      "4) Arama kökü (Base DN, örn. DC=hastane,DC=local). İsteğe bağlı: yalnız bu AD grubundakiler",
+      "   girebilsin (örn. OneNotes-Doktorlar).",
+      "5) Deneme için bir test kullanıcısı (e-posta + geçici şifre).",
+      "",
+      "Hesap kilidi: OneNotes aynı hesap için 3 hatalı denemeden sonra 15 dakika AD'ye hiç sormaz;",
+      "AD'nizdeki kilit eşiği bunun üstündeyse doktorlar OneNotes yüzünden kilitlenmez.",
+      "Ayrılan çalışan: AD'de hesabı kapatıldığında OneNotes'a yeniden giremez (açık oturum en geç 7 gün).",
+    ].join("\n");
+  }
+  $("#h-it-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(itText());
+      toast("Bilgi işlem metni kopyalandı");
+    } catch (_) {
+      toast("Kopyalanamadı", true);
+    }
+  });
+  function ldapBody(extra = {}) {
+    const f = hForm.elements;
+    return {ldap_url: f.ldap_url.value.trim(), ldap_user_format: f.ldap_user_format.value.trim(),
+      ldap_base_dn: f.ldap_base_dn.value.trim(), ldap_group: f.ldap_group.value.trim(),
+      ldap_ca_pem: f.ldap_ca_pem.value.trim(), hospital_id: Number(f.id.value) || null, ...extra};
+  }
   // Alan adı yazılınca kiracı Microsoft'tan bulunur, onay bağlantısı kaydetmeden çıkar.
   let ssoTimer = 0;
   let ssoAsked = "";
   async function lookupSso() {
     const domain = hForm.elements.sso_domain.value.trim().toLowerCase().split("@").pop();
     const found = $("#h-sso-found");
+    if (hForm.elements.login_mode.value !== "microsoft") return;
     if (domain === ssoAsked) return;
     ssoAsked = domain;
     if (!domain || !domain.includes(".") && domain.length !== 36) {
@@ -955,12 +1014,32 @@
     out.className = "c-sub";
     out.textContent = "Deneniyor…";
     try {
-      const result = await api(`${API}/hospitals/${hForm.elements.id.value}/ldap-test`, {method: "POST", body: {}});
+      const result = await api(`${API}/ldap-test`, {method: "POST", body: ldapBody()});
       out.className = result.ok ? "ok" : "bad";
       out.textContent = result.ok ? `Bağlantı tamam — ${result.message}` : `Bağlanılamadı — ${result.message}`;
     } catch (error) {
       out.className = "bad";
       out.textContent = error.message;
+    }
+  });
+  $("#h-ldap-user-test").addEventListener("click", async () => {
+    const out = $("#h-ldap-user-result");
+    const pass = $("#h-ldap-pass");
+    out.className = "c-sub";
+    out.textContent = "Dizine soruluyor…";
+    try {
+      const r = await api(`${API}/ldap-test`, {method: "POST",
+        body: ldapBody({email: $("#h-ldap-email").value.trim(), password: pass.value})});
+      out.className = r.ok ? "ok" : "bad";
+      out.innerHTML = r.ok
+        ? `<b>Giriş doğrulandı</b> — ${esc(r.display_name || "(ad yok)")}${r.mail ? ` · ${esc(r.mail)}` : ""}`
+          + `<br><span>Dizine sorulan ad: <code>${esc(r.bind)}</code>${r.groups?.length ? ` · Gruplar: ${r.groups.slice(0, 8).map(esc).join(", ")}` : ""}</span>`
+        : `<b>Olmadı</b> — ${esc(r.message)}${r.bind ? `<br><span>Dizine sorulan ad: <code>${esc(r.bind)}</code></span>` : ""}`;
+    } catch (error) {
+      out.className = "bad";
+      out.textContent = error.message;
+    } finally {
+      pass.value = "";
     }
   });
 
@@ -977,7 +1056,8 @@
       license_from: f.license_from.value || null,
       license_until: f.license_until.value || null, notes: f.notes.value, active: f.active.checked,
       audio_store: f.audio_store.checked, audio_manager: f.audio_manager.checked,
-      login_mode: f.login_mode.value, ldap_url: f.ldap_url.value, ldap_user_format: f.ldap_user_format.value,
+      login_mode: f.login_mode.value || null, ldap_url: f.ldap_url.value,
+      ldap_user_format: f.ldap_user_format.value || (f.login_mode.value === "ldap" ? "{email}" : ""),
       ldap_base_dn: f.ldap_base_dn.value, ldap_group: f.ldap_group.value, ldap_ca_pem: f.ldap_ca_pem.value,
       // "Onay bekleyen hesap" iki kurum girişi için de aynı ayar.
       ldap_auto_join: f.login_mode.value === "microsoft" ? f.sso_auto_join.checked : f.ldap_auto_join.checked,
@@ -1064,7 +1144,7 @@
     }
     // Yönetici formu hep kurum e-postası ister (şifresiz); doktor formu hastanenin giriş türüne göre.
     const userField = form.id === "m-form" ? null : form.elements.username;
-    if (userField) userField.placeholder = mode === "microsoft" ? "ayse.yilmaz@hastane.com" : "ayse.yilmaz";
+    if (userField) userField.placeholder = ldap ? `ayse.yilmaz@${hospital?.sso_domain || "hastane.com"}` : "ayse.yilmaz";
     for (const el of $$("[data-ldap-only]", form)) el.classList.toggle("hidden", !ldap);
     for (const el of $$("[data-password-only]", form)) el.classList.toggle("hidden", ldap);
     if (userField) userField.required = ldap;
@@ -1257,7 +1337,9 @@
         }});
         event.target.reset();
         event.target.classList.add("hidden");
-        toast("Yönetici eklendi; kurum hesabıyla (Microsoft) girecek");
+        const target = state.hospitals.find((h) => String(h.id) === String(f.hospital_id.value));
+        toast(target?.login_mode === "ldap" ? "Yönetici eklendi; e-postası ve hastane şifresiyle girecek"
+          : "Yönetici eklendi; kurum hesabıyla (Microsoft) girecek");
         await load();
       } catch (error) {
         toast(error.message, true);

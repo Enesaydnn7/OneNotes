@@ -518,7 +518,8 @@ class KurumGirisi {
     }
   }
 
-  /// 'microsoft' ya da 'password': kurum e-postasıysa şifre sorulmaz.
+  /// 'microsoft', 'ldap' ya da 'password': kurum e-postasıysa şifre sorulmaz;
+  /// 'ldap' ise şifre hastanenin bilgisayar şifresidir.
   Future<String> yontem(String username) async {
     try {
       final response = await _client
@@ -528,9 +529,8 @@ class KurumGirisi {
           )
           .timeout(const Duration(seconds: 10));
       final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
-      return data['method']?.toString() == 'microsoft'
-          ? 'microsoft'
-          : 'password';
+      final method = data['method']?.toString();
+      return method == 'microsoft' || method == 'ldap' ? method! : 'password';
     } catch (_) {
       return 'password';
     }

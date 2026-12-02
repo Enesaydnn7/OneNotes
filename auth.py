@@ -139,12 +139,13 @@ def _login_key(user: str) -> str:
     return (user or "").strip().lower()
 
 
-def giris_kilitli(user: str) -> bool:
+def giris_kilitli(user: str, limit: int | None = None, window: int | None = None) -> bool:
     now = time.time()
+    window = window or LOGIN_LOCK_SECONDS
     with _LOGIN_LOCK:
-        recent = [t for t in _LOGIN_FAILURES.get(_login_key(user), []) if now - t < LOGIN_LOCK_SECONDS]
+        recent = [t for t in _LOGIN_FAILURES.get(_login_key(user), []) if now - t < window]
         _LOGIN_FAILURES[_login_key(user)] = recent
-        return len(recent) >= LOGIN_MAX_FAILURES
+        return len(recent) >= (limit or LOGIN_MAX_FAILURES)
 
 
 def giris_hatali(user: str) -> None:
@@ -206,37 +207,37 @@ def doktor_bilgisi(user: str) -> dict | None:
 # Hesap bizde küçük harfli kısa adla durur; şifre hiç saklanmaz.
 LDAP_PASSWORD_HASH = "!ldap"
 PENDING_MESSAGE = "Hesabınız açıldı; hastane yöneticinizin onayını bekliyor."
+NO_ACCOUNT_MESSAGE = "OneNotes hesabınız yok. Hastane yöneticinizden hesap açmasını isteyin."
 DIRECTORY_DOWN_MESSAGE = ("Hastanenizin kullanıcı dizinine (LDAP) şu an ulaşılamıyor. "
                           "Biraz sonra tekrar deneyin; sürerse bilgi işleminize haber verin.")
 
 
-def _ldap_domains() -> set[str]:
-    try:
-        hospitals = db.ldap_hospitals()
-    except Exception:  # noqa: BLE001 - tablo henüz yoksa kurumsal giriş de yoktur
-        return set()
-    return {ldap_auth.alan_adi(h.get("ldap_user_format", "")) for h in hospitals} - {""}
+# Hastanenin AD'si de hatalı şifrede hesabı kilitler (çoğunlukla 5–10 deneme).
+# Bizim sınır ondan önce devreye girer: kötü niyetli biri OneNotes üzerinden
+# doktorun Windows hesabını kilitleyemesin. Aynı IP'den çok sayıda hatalı
+# kurumsal deneme de durdurulur (hastane NAT'ı yüzünden sınır geniş tutulur).
+LDAP_MAX_FAILURES = int(os.getenv("LDAP_MAX_FAILURES", "3"))
+LDAP_LOCK_SECONDS = int(os.getenv("LDAP_LOCK_SECONDS", "900"))
+LDAP_IP_MAX_FAILURES = int(os.getenv("LDAP_IP_MAX_FAILURES", "30"))
+LDAP_LOCKED_MESSAGE = ("Çok fazla hatalı deneme. Hastane hesabınız kilitlenmesin diye 15 dakika "
+                       "bekleyin; şifrenizi bilgi işlemden kontrol edin.")
+
+
+def ldap_kilitli(user: str, ip: str = "") -> bool:
+    return (giris_kilitli(f"ldap:{user}", LDAP_MAX_FAILURES, LDAP_LOCK_SECONDS)
+            or (bool(ip) and giris_kilitli(f"ldap-ip:{ip}", LDAP_IP_MAX_FAILURES, LDAP_LOCK_SECONDS)))
+
+
+def ldap_hatali(user: str, ip: str = "") -> None:
+    giris_hatali(f"ldap:{user}")
+    if ip:
+        giris_hatali(f"ldap-ip:{ip}")
 
 
 def giris_adi(user: str) -> str:
-    """Girilen kullanıcı adını hesaptaki biçime çevir.
-
-    Şifreli hesaplar olduğu gibi kalır. Kurumsal adlar küçük harfe iner,
-    'ALAN\ad' ve 'ad@alan' biçimlerindeki alan kısmı atılır.
-    """
+    """Girilen adı hesaptaki biçime çevir: e-posta küçük harfe iner, diğerleri olduğu gibi."""
     raw = (user or "").strip()
-    if not raw or db_hesap_var(raw):
-        return raw
-    short = raw.split("\\", 1)[1] if "\\" in raw else raw
-    decorated = short != raw
-    if "@" in short:
-        local, _, domain = short.rpartition("@")
-        if domain.lower() in _ldap_domains():
-            short, decorated = local, True
-    short = short.strip().lower()
-    if decorated or db_hesap_var(short):
-        return short
-    return raw
+    return raw.lower() if "@" in raw else raw
 
 
 def db_hesap_var(user: str) -> bool:
@@ -246,26 +247,29 @@ def db_hesap_var(user: str) -> bool:
         return False
 
 
-def _kurumsal_dogrula(hospital: dict, user: str, sifre: str) -> tuple[dict | None, str | None]:
+def _kurumsal_dogrula(hospital: dict, user: str, sifre: str, ip: str = "") -> tuple[dict | None, str | None]:
     """(dizin bilgisi, hata). Hatalı şifre sayacını burada artırır."""
     settings = ldap_auth.ayar(hospital)
     if not settings:
         return None, "Hastanenizin kurumsal giriş ayarı eksik. OneNotes ile görüşün."
+    if ldap_kilitli(user, ip):
+        return None, LDAP_LOCKED_MESSAGE
     try:
         result = ldap_auth.dogrula(settings, user, sifre)
     except ldap_auth.DizinHatasi as exc:
         logger.warning("LDAP dizinine ulaşılamadı (hastane %s): %s", hospital.get("id"), exc)
         return None, DIRECTORY_DOWN_MESSAGE
     if result.get("ok"):
+        giris_basarili(f"ldap:{user}")
         return result, None
-    giris_hatali(user)
+    ldap_hatali(user, ip)
     if result.get("reason") == "group":
         return None, "Kurumsal hesabınız OneNotes kullanıcı grubunda değil. Bilgi işleminize başvurun."
     return None, "Kullanıcı adı veya şifre hatalı."
 
 
-def _kurumsal_giris(account: dict, user: str, sifre: str) -> tuple[dict | None, str | None]:
-    info, problem = _kurumsal_dogrula(db.hospital_get(account["hospital_id"]) or {}, user, sifre)
+def _kurumsal_giris(account: dict, user: str, sifre: str, ip: str = "") -> tuple[dict | None, str | None]:
+    info, problem = _kurumsal_dogrula(db.hospital_get(account["hospital_id"]) or {}, user, sifre, ip)
     if not info:
         return None, problem
     account.pop("password_hash", None)
@@ -274,52 +278,59 @@ def _kurumsal_giris(account: dict, user: str, sifre: str) -> tuple[dict | None, 
     problem = hesap_engeli(account)
     if problem:
         return None, problem
-    # Kullanıcı adıyla açılmış hesaba dizindeki gerçek adı yaz (yöneticinin
-    # elle girdiği adı ezme).
+    # Yalnız e-postayla açılmış hesaba dizindeki gerçek adı yaz (Microsoft'taki gibi;
+    # COMED'deki ad gelince o kazanır, yöneticinin elle girdiği ada dokunulmaz).
     name = (info.get("display_name") or "").strip()[:120]
-    if name and account.get("display_name") in {"", user}:
-        db.doctor_account_update(user, display_name=name)
+    if name and (account.get("display_name") in {"", user} or account.get("name_source") == "email"):
+        db.doctor_account_update(user, display_name=name, name_source="ldap")
         account["display_name"] = name
     giris_basarili(user)
     return account, None
 
 
-def _kurumsal_ilk_giris(user: str, sifre: str) -> str | None:
-    """Hesabı olmayan kurumsal kullanıcı: 'kendiliğinden katıl' açık hastanede
-    dizin doğrularsa KAPALI ve onay bekleyen hesap açılır. Hata mesajı ya da
-    (kurumsal giriş bu kullanıcıya uygulanmıyorsa) None döndürür."""
-    if not ldap_auth.USER_RE.match(user) or not sifre:
-        return None
+def ldap_hastaneleri(email: str) -> list[dict]:
+    """Bu kurum e-postasının alan adıyla LDAP girişi açık hastaneler."""
+    match = ldap_auth.EMAIL_RE.match((email or "").strip().lower())
+    if not match:
+        return []
     try:
-        hospitals = [h for h in db.ldap_hospitals()
-                     if h.get("ldap_auto_join") and ldap_auth.ayar(h)]
-    except Exception:  # noqa: BLE001
+        return db.ldap_domain_hospitals(match.group(2))
+    except Exception:  # noqa: BLE001 - tablo henüz yoksa kurumsal giriş de yoktur
+        return []
+
+
+def _kurumsal_ilk_giris(user: str, sifre: str, ip: str = "") -> str | None:
+    """Hesabı olmayan kurumsal kullanıcı: alan adı tek bir LDAP hastanesine aitse ve
+    orada 'kendiliğinden katıl' açıksa, dizin doğrularsa KAPALI ve onay bekleyen hesap
+    açılır. Hata mesajı ya da (kurumsal giriş bu kullanıcıya uygulanmıyorsa) None."""
+    hospitals = ldap_hastaneleri(user)
+    if not hospitals or not sifre:
         return None
-    by_directory: dict[tuple, list[dict]] = {}
-    for hospital in hospitals:
-        key = (hospital["ldap_url"].strip().lower(), hospital["ldap_user_format"].strip().lower())
-        by_directory.setdefault(key, []).append(hospital)
-    # Aynı dizini paylaşan birden çok hastane varsa doktorun hangisine
-    # katılacağı belli değildir; o dizinde kendiliğinden katılım yapılmaz.
-    candidates = [group[0] for group in by_directory.values() if len(group) == 1]
-    problem = None
-    for hospital in candidates:
-        info, problem = _kurumsal_dogrula(hospital, user, sifre)
-        if not info:
-            if problem == DIRECTORY_DOWN_MESSAGE:
-                continue
-            return problem
-        if db.doctor_username_taken(user):
-            return "Bu kullanıcı adı OneNotes'ta başka bir hesapta kullanılıyor."
-        name = (info.get("display_name") or user).strip()[:120]
-        db.doctor_account_create(user, name, hospital["id"], LDAP_PASSWORD_HASH,
-                                 active=False, pending=True)
-        db.activity_add(user, "admin", target=user,
-                        detail={"action": "doctor.ldap_join", "display_name": name},
-                        hospital_id=hospital["id"])
-        giris_basarili(user)
-        return PENDING_MESSAGE
-    return problem
+    # Aynı alan adını paylaşan birden çok hastane varsa doktorun hangisine
+    # katılacağı belli değildir; kendiliğinden katılım yapılmaz. Dizine de
+    # sorulmaz: hesabı olmayan ad için hastanenin AD'sine istek gitmesin.
+    if len(hospitals) != 1 or not hospitals[0].get("ldap_auto_join"):
+        sifre_dogrula(sifre, _sahte_ozet())
+        return NO_ACCOUNT_MESSAGE
+    hospital = hospitals[0]
+    info, problem = _kurumsal_dogrula(hospital, user, sifre, ip)
+    if not info:
+        return problem
+    if db.doctor_username_taken(user):
+        return "Bu e-posta OneNotes'ta başka bir hesapta kullanılıyor."
+    name = (info.get("display_name") or name_from_email(user)).strip()[:120]
+    db.doctor_account_create(user, name, hospital["id"], LDAP_PASSWORD_HASH,
+                             active=False, pending=True)
+    db.activity_add(user, "admin", target=user,
+                    detail={"action": "doctor.ldap_join", "display_name": name},
+                    hospital_id=hospital["id"])
+    return PENDING_MESSAGE
+
+
+def name_from_email(email: str) -> str:
+    local = (email or "").partition("@")[0]
+    words = [w for w in local.replace("_", ".").replace("-", ".").split(".") if w and not w.isdigit()]
+    return " ".join(w[:1].upper() + w[1:] for w in words)[:120] or local[:120]
 
 
 # --------------------------------------- kurum hesabıyla giriş (Microsoft)
@@ -329,7 +340,10 @@ SSO_ONLY_MESSAGE = ("Bu hesap kurum hesabıyla girer: \"Kurum hesabıyla giriş 
 
 
 def giris_yontemi(user: str) -> str:
-    """'microsoft', 'password' ya da (şifreli giriş kapalıyken) 'kayitsiz'.
+    """'microsoft', 'ldap', 'password' ya da (şifreli giriş kapalıyken) 'kayitsiz'.
+
+    'ldap': e-postanın alan adı kurumsal (LDAP/AD) girişli bir hastaneye ait; şifre
+    kutusu açılır, şifre hastanenin dizinine sorulur (OneNotes şifresi değil).
 
     Bu soru giriş ekranında herkese açık; yanıtı hangi kurumlarla çalıştığımızı
     ele vermemeli. Bu yüzden kurum girişi açık müşterinin alan adı da, Microsoft
@@ -337,8 +351,10 @@ def giris_yontemi(user: str) -> str:
     müşteri olmayan kurum Microsoft'tan döndükten sonra reddedilir. Şifreli
     hesabı olan e-posta (ör. şifreli şubede açılmış doktor) şifreye gider.
     """
+    if ldap_hastaneleri(user):
+        return "ldap"
     method = _giris_yontemi(user)
-    # Şifreli giriş kapalı (config.PASSWORD_LOGIN): şifre kutusu hiç açılmaz.
+    # Şifreli giriş kapalı (config.PASSWORD_LOGIN): OneNotes şifresinin kutusu hiç açılmaz.
     return method if method == "microsoft" or config.PASSWORD_LOGIN else "kayitsiz"
 
 
@@ -461,7 +477,7 @@ def _sahte_ozet() -> str:
     return _SAHTE_OZET[0]
 
 
-def doktor_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
+def doktor_girisi(user: str, sifre: str, ip: str = "") -> tuple[dict | None, str | None]:
     """Doktoru doğrula (OneNotes şifresi ya da hastanenin dizini). (hesap, hata)."""
     user = giris_adi(user)
     if giris_kilitli(user):
@@ -474,9 +490,12 @@ def doktor_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
         # Kurum hesabının şifresi Microsoft'ta; burada hiç sorulmaz.
         return None, SSO_ONLY_MESSAGE
     if account and account.get("login_mode") == "ldap" and account.get("hospital_id"):
-        return _kurumsal_giris(account, user, sifre)
+        return _kurumsal_giris(account, user, sifre, ip)
+    if account and str(account.get("password_hash") or "").startswith("!"):
+        # Kurum hesabı (şifresi bizde yok) ama hastanesi artık bu yöntemde değil.
+        return None, "Hastanenizin giriş yöntemi değişti. Hastane yöneticinizle görüşün."
     if not account:
-        problem = _kurumsal_ilk_giris(user, sifre)
+        problem = _kurumsal_ilk_giris(user, sifre, ip)
         if problem:
             return None, problem
     if not account or not sifre_dogrula(sifre, account.get("password_hash", "")):
@@ -504,15 +523,23 @@ def yonetici_bilgisi(user: str) -> dict | None:
     return account
 
 
-def yonetici_girisi(user: str, sifre: str) -> tuple[dict | None, str | None]:
+def yonetici_girisi(user: str, sifre: str, ip: str = "") -> tuple[dict | None, str | None]:
     """Hastane yöneticisi şifresini doğrula. (hesap, hata) döndürür."""
-    user = (user or "").strip()
+    user = giris_adi(user)
     if giris_kilitli(user):
         return None, "Çok fazla hatalı deneme. 5 dakika sonra tekrar deneyin."
     try:
         account = db.manager_get(user, with_hash=True)
     except Exception:  # noqa: BLE001
         account = None
+    if account and account.get("hospital_login_mode") == "ldap" and str(account.get("password_hash") or "").startswith("!"):
+        # Kurumsal (LDAP) hastanenin yöneticisi de hastane şifresiyle girer.
+        account.pop("password_hash", None)
+        info, problem = _kurumsal_dogrula(db.hospital_get(account["hospital_id"]) or {}, user, sifre, ip)
+        if not info:
+            return None, problem
+        problem = hesap_engeli(account)
+        return (None, problem) if problem else (account, None)
     if not account or not sifre_dogrula(sifre, account.get("password_hash", "")):
         giris_hatali(user)
         return None, "Kullanıcı adı veya şifre hatalı."
@@ -823,11 +850,11 @@ def token_gecerli(token: str) -> bool:
     return token_bilgisi(token) is not None
 
 
-def api_girisi(user: str, password: str) -> tuple[str | None, str | None]:
+def api_girisi(user: str, password: str, ip: str = "") -> tuple[str | None, str | None]:
     """Kullanıcıyı doğrula: (rol, hata mesajı). Hatalı şifre sayacı bir kez artar."""
     if secrets.compare_digest(user or "", ADMIN_USER):
         return None, "Kullanıcı adı veya şifre hatalı."
-    account, problem = doktor_girisi(user, password)
+    account, problem = doktor_girisi(user, password, ip)
     if account:
         return "doctor", None
     legacy_patient_login = os.getenv("PATIENT_LEGACY_LOGIN_ENABLED", "false").strip().lower() in {

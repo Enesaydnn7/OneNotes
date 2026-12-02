@@ -2,9 +2,12 @@
 """
 Kurumsal giriş: hastanenin kendi kullanıcı dizini (LDAP / Active Directory).
 
-Hastane Yönetim Merkezi'nde "kurumsal giriş" seçilmişse doktor, hastanedeki
-bilgisayar kullanıcı adı ve şifresiyle girer. Şifre bizde hiç saklanmaz;
-yalnız giriş anında, şifreli bağlantıyla (LDAPS ya da StartTLS) hastanenin
+Hastane Yönetim Merkezi'nde "kurumsal giriş" seçilmişse doktor kurum e-postasını
+yazar, hastanedeki bilgisayar (Windows) şifresiyle girer. Hesap bizde e-postayla
+durur; dizine hangi adla sorulacağını hastanenin "kullanıcı biçimi" belirler:
+"{email}" (AD'de giriş adı e-postaysa), "HASTANE\\{user}", "{user}@hastane.local"
+ya da "uid={user},ou=people,dc=hastane,dc=local" ({user} e-postanın @ öncesi).
+Şifre bizde hiç saklanmaz; yalnız giriş anında, şifreli bağlantıyla (LDAPS ya da StartTLS) hastanenin
 dizinine sorulur. Sertifika her zaman doğrulanır; şifre düz bağlantıdan asla
 gitmez.
 
@@ -21,6 +24,9 @@ from ldap3.utils.conv import escape_filter_chars
 TIMEOUT_SECONDS = 6
 # Dizin kullanıcı adı: harf, rakam, nokta, alt çizgi, tire (AD sAMAccountName).
 USER_RE = re.compile(r"^[a-z0-9._-]{2,64}$")
+# Kurum e-postası: @ öncesi dizin adı kuralına uyar; DN ve filtreye girecek her
+# karakter bu iki kuralla sınırlı (enjeksiyon olmaz).
+EMAIL_RE = re.compile(r"^([a-z0-9._-]{2,64})@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$")
 _URL_RE = re.compile(r"^(ldaps?)://([a-z0-9.-]+)(?::(\d{1,5}))?/?$", re.IGNORECASE)
 _INVALID_CREDENTIALS = 49
 
@@ -35,7 +41,7 @@ def ayar(hospital: dict | None) -> dict | None:
         return None
     url = str(hospital.get("ldap_url") or "").strip()
     user_format = str(hospital.get("ldap_user_format") or "").strip()
-    if not url or "{user}" not in user_format:
+    if not url or not bicim_gecerli(user_format):
         return None
     return {
         "url": url,
@@ -44,6 +50,18 @@ def ayar(hospital: dict | None) -> dict | None:
         "group": str(hospital.get("ldap_group") or "").strip(),
         "ca_pem": str(hospital.get("ldap_ca_pem") or "").strip(),
     }
+
+
+def bicim_gecerli(user_format: str) -> bool:
+    return ("{user}" in user_format) != ("{email}" in user_format)
+
+
+def bind_adi(settings: dict, email: str) -> str | None:
+    """Kurum e-postası -> dizine sorulacak ad (kullanıcı biçimine göre); geçersizse None."""
+    match = EMAIL_RE.match((email or "").strip().lower())
+    if not match:
+        return None
+    return settings["user_format"].replace("{email}", match.group(0)).replace("{user}", match.group(1))
 
 
 def alan_adi(user_format: str) -> str:
@@ -104,17 +122,19 @@ def _in_group(member_of: list[str], group: str) -> bool:
     return False
 
 
-def dogrula(settings: dict, user: str, password: str) -> dict:
-    """Kullanıcı adı ve şifreyi hastanenin dizinine sor.
+def dogrula(settings: dict, email: str, password: str) -> dict:
+    """Kurum e-postası ve şifreyi hastanenin dizinine sor.
 
-    {"ok": True, "display_name", "mail"} ya da {"ok": False, "reason":
+    {"ok": True, "display_name", "mail", "groups"} ya da {"ok": False, "reason":
     "credentials" | "group"} döndürür. Dizine ulaşılamazsa DizinHatasi.
     """
-    user = (user or "").strip().lower()
+    email = (email or "").strip().lower()
+    bind = bind_adi(settings, email)
     # Boş şifre LDAP'ta "anonim giriş" sayılır ve BAŞARILI döner; asla gönderme.
-    if not USER_RE.match(user) or not password:
+    if not bind or not password:
         return {"ok": False, "reason": "credentials"}
-    conn = _open(settings, settings["user_format"].replace("{user}", user), password)
+    user = email.partition("@")[0]
+    conn = _open(settings, bind, password)
     try:
         try:
             bound = conn.bind()
@@ -124,13 +144,13 @@ def dogrula(settings: dict, user: str, password: str) -> dict:
             if (conn.result or {}).get("result") == _INVALID_CREDENTIALS:
                 return {"ok": False, "reason": "credentials"}
             raise DizinHatasi(f"Dizin girişi reddedildi: {(conn.result or {}).get('description')}")
-        info = {"ok": True, "display_name": "", "mail": ""}
+        info = {"ok": True, "display_name": "", "mail": "", "groups": []}
         if settings["base_dn"]:
             value = escape_filter_chars(user)
             conn.search(
                 settings["base_dn"],
-                f"(|(sAMAccountName={value})(uid={value})"
-                f"(userPrincipalName={escape_filter_chars(settings['user_format'].replace('{user}', user))}))",
+                f"(|(mail={escape_filter_chars(email)})(userPrincipalName={escape_filter_chars(bind)})"
+                f"(sAMAccountName={value})(uid={value}))",
                 attributes=["displayName", "cn", "mail", "memberOf"],
                 size_limit=2,
             )
@@ -139,6 +159,8 @@ def dogrula(settings: dict, user: str, password: str) -> dict:
             first = lambda key: str((values.get(key) or [""])[0] or "")  # noqa: E731
             info["display_name"] = first("displayName") or first("cn")
             info["mail"] = first("mail")
+            member_of = [str(dn) for dn in values.get("memberOf") or []]
+            info["groups"] = [dn.split(",", 1)[0].partition("=")[2] for dn in member_of][:30]
             if settings["group"] and not _in_group(values.get("memberOf") or [], settings["group"]):
                 return {"ok": False, "reason": "group"}
         elif settings["group"]:
