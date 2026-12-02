@@ -351,8 +351,13 @@ SSO_ONLY_MESSAGE = ("Bu hesap kurum hesabıyla girer: \"Kurum hesabıyla giriş 
 def giris_yontemi(user: str) -> str:
     """'microsoft', 'ldap', 'password' ya da (şifreli giriş kapalıyken) 'kayitsiz'.
 
-    'ldap': e-postanın alan adı kurumsal (LDAP/AD) girişli bir hastaneye ait; şifre
-    kutusu açılır, şifre hastanenin dizinine sorulur (OneNotes şifresi değil).
+    'ldap': kişinin hesabı kurumsal (LDAP/AD) girişli bir hastanede (ya da hesabı yok
+    ama alan adı yalnız LDAP'lı hastanelerde); şifre kutusu açılır, şifre hastanenin
+    dizinine sorulur (OneNotes şifresi değil).
+
+    Önce kişinin HESABINA bakılır, sonra alan adına (2 Aralık): aynı alan adı
+    (örn. mlpcare.com) bir hastanede Microsoft, ötekinde LDAP olabilir; doktor
+    hangi hastanedeyse onun yoluna gider.
 
     Bu soru giriş ekranında herkese açık; yanıtı hangi kurumlarla çalıştığımızı
     ele vermemeli. Bu yüzden kurum girişi açık müşterinin alan adı da, Microsoft
@@ -360,11 +365,38 @@ def giris_yontemi(user: str) -> str:
     müşteri olmayan kurum Microsoft'tan döndükten sonra reddedilir. Şifreli
     hesabı olan e-posta (ör. şifreli şubede açılmış doktor) şifreye gider.
     """
-    if ldap_hastaneleri(user):
+    mode = hesap_yontemi(user)
+    if mode == "ldap" or (mode is None and ldap_hastaneleri(user) and not _microsoft_alani(user)):
         return "ldap"
     method = _giris_yontemi(user)
     # Şifreli giriş kapalı (config.PASSWORD_LOGIN): OneNotes şifresinin kutusu hiç açılmaz.
     return method if method == "microsoft" or config.PASSWORD_LOGIN else "kayitsiz"
+
+
+def hesap_yontemi(user: str) -> str | None:
+    """Bu e-postanın doktor ya da yönetici hesabı hangi girişte: 'ldap', 'microsoft',
+    'password'; hesap yoksa (ya da hastanesi kapalıysa) None."""
+    user = giris_adi(user)
+    if "@" not in user:
+        return None
+    try:
+        doctor = db.doctor_account_get(user)
+        manager = db.manager_get(user)
+    except Exception:  # noqa: BLE001
+        return None
+    if doctor and doctor.get("hospital_active"):
+        return doctor.get("login_mode") or "password"
+    if manager and manager.get("hospital_active"):
+        return manager.get("hospital_login_mode") or "password"
+    return None
+
+
+def _microsoft_alani(user: str) -> bool:
+    domain = (user or "").strip().lower().rpartition("@")[2]
+    try:
+        return bool(domain) and db.sso_domain_active(domain)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _giris_yontemi(user: str) -> str:

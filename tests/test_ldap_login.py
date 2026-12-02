@@ -119,19 +119,32 @@ class LdapLoginTests(unittest.TestCase):
                 "name": "POC Hastanesi", "sso_domain": f"ali@{DOMAIN.upper()}"}).status_code, 200)
         self.assertEqual(db.hospital_get(hid)["sso_domain"], DOMAIN)
 
-    def test_same_domain_cannot_be_microsoft_and_ldap(self):
+    def test_same_domain_can_be_microsoft_in_one_hospital_and_ldap_in_another(self):
+        """2 Aralık: @mlpcare.com Göztepe'de Entra, devarge'da LDAP. Giriş ekranı önce hesaba bakar."""
         tenant = "11111111-2222-3333-4444-555555555555"
         with patch.object(sso, "kiraci_bul", return_value=tenant):
             ms = self.admin.post("/admin/api/yonetim/hospitals", headers=H, json={
-                "name": "MS Hastane", "login_mode": "microsoft", "sso_domain": DOMAIN})
-            self.assertEqual(ms.status_code, 200, ms.text)
-            clash = self.admin.post("/admin/api/yonetim/hospitals", headers=H,
-                                    json={"name": "LDAP Hastane", **LDAP})
-            self.assertEqual(clash.status_code, 409)
-            self.assertIn("MS Hastane", clash.json()["detail"])
-            # Aynı yöntemle iki şube aynı alan adını paylaşabilir.
-            self.assertEqual(self.admin.post("/admin/api/yonetim/hospitals", headers=H, json={
-                "name": "MS Şube 2", "login_mode": "microsoft", "sso_domain": DOMAIN}).status_code, 200)
+                "name": "Göztepe (Entra)", "login_mode": "microsoft", "sso_domain": DOMAIN})
+        self.assertEqual(ms.status_code, 200, ms.text)
+        ldap_id = self.hospital("devarge (LDAP)")
+        self.assertEqual(self.add_doctor(ldap_id, ENES).status_code, 200)
+        self.assertEqual(self.add_doctor(ms.json()["id"], AYSE).status_code, 200)
+        method = lambda u: self.client().get("/api/v1/mobile/auth/method", params={"username": u}).json()["method"]
+        self.assertEqual(method(ENES.upper()), "ldap")
+        self.assertEqual(method(AYSE), "microsoft")
+        self.assertEqual(method(f"hesapsiz@{DOMAIN}"), "microsoft")
+        self.assertEqual(method("biri@gmail.com"), "kayitsiz")
+        # LDAP doktoru hastane şifresiyle girer; Entra doktoru şifreyle giremez.
+        self.assertEqual(self.api_login(ENES, "Dizin-Sifresi-1").status_code, 200)
+        self.assertEqual(self.api_login(AYSE, "Ayse-Sifre-2").status_code, 401)
+        # LDAP doktoru Microsoft'tan dönse de Entra hastanesine giremez.
+        account, problem = auth.kurum_hesabi_girisi({"tid": tenant, "oid": "x", "preferred_username": ENES})
+        self.assertIsNone(account)
+        self.assertIn("başka bir kurumda", problem)
+        # Yönetici de hesabına göre yönlenir.
+        self.admin.post(f"/admin/api/yonetim/hospitals/{ldap_id}/managers", headers=H,
+                        json={"username": f"bashekim@{DOMAIN}"})
+        self.assertEqual(method(f"bashekim@{DOMAIN}"), "ldap")
 
     def test_manager_sees_domain_but_not_directory_settings(self):
         hid = self.hospital()

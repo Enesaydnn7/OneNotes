@@ -266,18 +266,10 @@ def _check_login_mode(hospital: dict, hospital_id: int | None = None) -> None:
     if mode == "ldap" and not hospital.get("sso_domain"):
         raise HTTPException(status_code=400,
                             detail="Kurumsal girişte doktorların e-posta alan adı gerekli (örn. hastane.com.tr)")
-    domain = (hospital.get("sso_domain") or "").lower()
-    if mode in {"ldap", "microsoft"} and domain:
-        # Aynı alan adı bir hastanede Microsoft, ötekinde LDAP olamaz: giriş ekranı
-        # e-postadan yöntemi bulur, ikisi birden olursa doktor yanlış yere gider.
-        for other in db.hospital_list():
-            if (other["id"] != hospital_id and other.get("active")
-                    and (other.get("sso_domain") or "").lower() == domain
-                    and other.get("login_mode") in {"ldap", "microsoft"} and other.get("login_mode") != mode):
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"'{domain}' alan adı '{other['name']}' hastanesinde "
-                           f"{'Microsoft' if other.get('login_mode') == 'microsoft' else 'LDAP'} ile kullanılıyor")
+    # Aynı alan adı bir hastanede Microsoft, ötekinde LDAP olabilir (2 Aralık): giriş
+    # ekranı önce doktorun hesabına bakar (auth.giris_yontemi). Hesabı olmayan kişi
+    # o alan adında Microsoft'a gider; LDAP'lı hastanede "kendiliğinden katılım" bu
+    # yüzden yalnız alan adı Microsoft'ta kullanılmıyorsa işler.
     if mode == "microsoft" and not sso.GUID_RE.match(hospital.get("sso_tenant_id") or ""):
         raise HTTPException(status_code=400,
                             detail="Microsoft kurum girişi için kurumun alan adı (örn. hastane.com) gerekli")

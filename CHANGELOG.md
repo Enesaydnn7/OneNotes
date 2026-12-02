@@ -12,6 +12,8 @@
   kilitlenmesin), IP başına sınır; hesap var/yok aynı yanıt; e-posta ve DN enjeksiyona kapalı;
   canlıda iç ağ adresleri ve LDAP dışı portlar yasak (SSRF). Sıkı izinli dizinde kişinin kendi
   kaydı okunur; grup okunamazsa giriş kapalı kalır.
+- **Aynı alan adı iki yöntemde:** giriş ekranı önce kişinin hesabına bakar; @mlpcare.com bir
+  hastanede Entra, ötekinde LDAP olabilir (hesapsız kişi Microsoft'a, gmail "kayıtlı değil").
 - Eklenti ve mobil: LDAP'ta şifre kutusunun adı "Hastane şifreniz" (eski sürümler de girer).
 - Rehber: `docs/LDAP_POC.md` (PoC adımları, bilgi işlem soruları, 2 Aralık deneme sonuçları).
 

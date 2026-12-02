@@ -76,10 +76,12 @@ Test ortamında (`comed-test.onenotes.ai`) hastaneyi açın.
 **Başarılıysa canlıya:** aynı ayarlar canlı admin panelinde; port izni ikisinde de
 geçerli (aynı sunucu, aynı IP).
 
-**İki hastaneli PoC (biri Entra, biri LDAP):** iki hastane ayrı açılır; alan adları
-farklı olmalı (aynı alan adı bir hastanede Microsoft, ötekinde LDAP olamaz — panel
-izin vermez). Doktor aynı giriş ekranında e-postasını yazar; Entra'lı hastanenin
-doktoru Microsoft'a, LDAP'lınınki "Hastane şifreniz"e gider. Yönetici panelleri ayrı;
+**İki hastaneli PoC (biri Entra, biri LDAP):** iki hastane ayrı açılır; alan adı aynı
+olabilir (örn. ikisi de @mlpcare.com). Giriş ekranı önce kişinin hesabına bakar: hesabı
+Entra'lı hastanedeyse Microsoft'a, LDAP'lı hastanedeyse "Hastane şifreniz"e gider;
+hesabı yoksa o alan adında Microsoft'a gider (gmail vb. "kayıtlı değil"). Paylaşılan
+alan adında LDAP'lı hastanenin "ilk girişte onay bekleyen hesap" seçeneği işlemez
+(hesapsız kişi Microsoft'a gider); doktorları önceden e-postayla ekleyin. Yönetici panelleri ayrı;
 her yönetici yalnız kendi hastanesini görür.
 
 ## 5. 2 Aralık deneme sonuçları (test ortamı, gerçek OpenLDAP + LDAPS)
