@@ -348,6 +348,7 @@ class LdapLoginTests(unittest.TestCase):
         self.assertEqual(manager.status_code, 303, manager.text)
         self.assertEqual(manager.headers["location"], "/hastane")
         self.assertEqual(auth.token_bilgisi(manager.cookies.get(auth.MANAGER_COOKIE))["user"], AYSE)
+        self.assertEqual(db.manager_get(AYSE)["display_name"], "Prof. Dr. Ayşe Yılmaz")
         self.assertEqual(self.panel_login(AYSE, "yanlis").status_code, 401)
         # Doktor + yönetici aynı kişi: tek şifre, dizine bir kez sorulur, iki oturum açılır.
         self.admin.post(f"/admin/api/yonetim/hospitals/{hid}/managers", headers=H,

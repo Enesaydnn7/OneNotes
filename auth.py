@@ -544,7 +544,14 @@ def yonetici_girisi(user: str, sifre: str, ip: str = "") -> tuple[dict | None, s
         if not info:
             return None, problem
         problem = hesap_engeli(account)
-        return (None, problem) if problem else (account, None)
+        if problem:
+            return None, problem
+        # Yönetici e-postayla açılır; adı dizinden gelir (doktorsa COMED'deki ad zaten görünür).
+        name = (info.get("display_name") or "").strip()[:120]
+        if name and account.get("display_name") in {"", user}:
+            db.manager_update(user, display_name=name)
+            account["display_name"] = name
+        return account, None
     if not account or not sifre_dogrula(sifre, account.get("password_hash", "")):
         giris_hatali(user)
         return None, "Kullanıcı adı veya şifre hatalı."
