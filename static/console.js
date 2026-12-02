@@ -1330,6 +1330,7 @@
     $("#m-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       const f = event.target.elements;
+      const target = state.hospitals.find((h) => String(h.id) === String(f.hospital_id.value));
       try {
         await api(`${API}/hospitals/${Number(f.hospital_id.value)}/managers`, {method: "POST", body: {
           username: f.username.value.trim().toLowerCase(), doctor: f.doctor.checked,
@@ -1337,7 +1338,6 @@
         }});
         event.target.reset();
         event.target.classList.add("hidden");
-        const target = state.hospitals.find((h) => String(h.id) === String(f.hospital_id.value));
         toast(target?.login_mode === "ldap" ? "Yönetici eklendi; e-postası ve hastane şifresiyle girecek"
           : "Yönetici eklendi; kurum hesabıyla (Microsoft) girecek");
         await load();

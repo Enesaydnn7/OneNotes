@@ -675,7 +675,8 @@ async def console_ldap_try(body: LdapTestIn, request: Request, session: dict = D
     _audit(session, "ldap.user_test", email, {"ok": bool(result.get("ok")), "reason": result.get("reason", "")},
            hospital_id=body.hospital_id)
     if not result.get("ok"):
-        auth.ldap_hatali(email, ip)
+        if result.get("reason") == "credentials":
+            auth.ldap_hatali(email, ip)
         reason = {"group": "Kişi dizinde var ama izin verilen grupta değil",
                   "unreadable": ("Şifre doğru ama kişinin kaydı/grubu okunamadı: arama kökünü (Base DN) "
                                  "ya da dizin okuma iznini kontrol edin")}.get(

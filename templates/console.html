@@ -147,8 +147,10 @@
               <span><i class="bi bi-hdd-network"></i><b>Kurumsal (LDAP / Active Directory)</b><small>Microsoft yok; hastanenin kendi sunucusu</small></span></label>
           </div>
           <p class="c-hint hidden" id="h-legacy-mode">Bu hastane eski şifreli girişte. Bir yöntem seçip kaydedin; doktorlar o yoldan girer.</p>
-          <label class="c-wide c-domain">Kurum e-posta alan adı <small>(doktorların e-postası; örn. mlpcare.com)</small><input name="sso_domain" placeholder="hastane.com.tr" autocomplete="off"></label>
-          <p class="c-wide c-sso-found hidden" id="h-sso-found"></p>
+          <div class="c-grid">
+            <label class="c-wide">Kurum e-posta alan adı <small>(doktorların e-postası; örn. mlpcare.com)</small><input name="sso_domain" placeholder="hastane.com.tr" autocomplete="off"></label>
+            <p class="c-wide c-sso-found hidden" id="h-sso-found"></p>
+          </div>
         </fieldset>
         <fieldset class="c-ldap hidden" id="h-sso">
           <legend>Kurum hesabıyla giriş (Microsoft)</legend>
