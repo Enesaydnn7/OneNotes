@@ -3,6 +3,10 @@
 - **Mobil uygulama "Görüşmede" gönderiyor:** doktor telefondan kayda başlayınca hastane
   yöneticisinin kartında "Görüşmede · Mobil uygulama" çıkar; kayıt sürerken yarım dakikada bir
   yoklanır, vazgeçilince düşer. Artık web paneli, eklenti ve mobil üçü de aynı bilgiyi verir.
+- **Eklenti: aktarımdan sonra kart yenilenmiyordu.** Aktarım sürerken COMED sekmesinde basılan
+  herhangi bir tuş (Ctrl, ok, ekran görüntüsü kısayolu) "doktor yazıyor" sayılıyor, kart
+  yenilenmiyor ve bu uyarı "Aktarım bitti" yazısının altında kalıyordu. Artık yalnız kartta bir
+  alan gerçekten değişirse yenileme durur; o zaman balonda kırmızı "kart yenilenmedi, F5" görünür.
 - Bu sürümde saat düzeltmesi ve admin onay bağlantısı (aşağıdaki iki düzeltme) da var.
 
 ## v4.3.0 düzeltmesi 2 — 2 Aralık 2026 · Alan adından onay bağlantısı

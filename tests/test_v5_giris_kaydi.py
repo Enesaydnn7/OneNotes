@@ -232,3 +232,13 @@ class DataLevelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_card_refresh_not_blocked_by_plain_key_presses():
+    """2 Aralık: aktarım sırasında basılan Ctrl/ok tuşu kartın yenilenmesini engelliyordu."""
+    js = Path("comed_bridge_extension/content.js").read_text(encoding="utf-8")
+    assert 'document.addEventListener("keydown", markUserInput' not in js
+    assert 'document.addEventListener("input", markUserInput, true)' in js
+    assert 't.closest("#onenotes-comed-bridge, #onenotes-ghost")' in js
+    # Yenilenmediyse balonda uyarı görünür, "Aktarım bitti" üstüne yazılmaz.
+    assert "kart yenilenmedi: kartta kaydedilmemiş yazınız var" in js

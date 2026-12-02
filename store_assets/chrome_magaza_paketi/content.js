@@ -835,9 +835,12 @@
   const CARD_REFRESH_DELAY_MS = 1800;
   let transferStartedAt = 0;
   let lastUserInputAt = 0;
-  const markUserInput = (event) => { if (event.isTrusted) lastUserInputAt = Date.now(); };
+  const markUserInput = (event) => {
+    const t = event.target;
+    if (event.isTrusted && t instanceof Element && !t.closest("#onenotes-comed-bridge, #onenotes-ghost")) lastUserInputAt = Date.now();
+  };
   document.addEventListener("input", markUserInput, true);
-  document.addEventListener("keydown", markUserInput, true);
+  document.addEventListener("change", markUserInput, true);
 
   function scheduleCardRefresh(transfer, finalText, finalState, report = null) {
     const match = location.pathname.match(CARD_RE);
@@ -856,7 +859,8 @@
         sessionStorage.removeItem(CARD_REFRESH_NOTE_KEY);
         bridgeStatus("Kart yenilenmedi: aktarım sırasında kartta yazdığınız var. "
           + "Aktarılanları görmek için kendi değişikliklerinizi kaydedip sayfayı yenileyin.", "idle");
-        renderBridgeStatus(finalText, finalState);
+        renderBridgeStatus("Aktarım bitti · kart yenilenmedi: kartta kaydedilmemiş yazınız var. "
+          + "Kaydedip sayfayı yenileyin (F5); aktarılanlar o zaman görünür", "bad");
         return;
       }
       sessionStorage.setItem(SUPPRESS_RELOAD_PROMPT_KEY, String(Date.now()));
