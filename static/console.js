@@ -859,12 +859,14 @@
     ssoAsked = hForm.elements.sso_domain.value.trim().toLowerCase();
     syncLimitFields();
     syncLdapFields();
-    $("#h-ldap-result").textContent = "Kaydetmeden denenir; kimseyle giriş yapmaz, yalnız ağ erişimini ve sertifikayı sınar.";
+    $("#h-ldap-result").textContent = "Kimseyle giriş yapmaz; bağlantıyı ve sertifikayı dener.";
     $("#h-ldap-result").className = "c-sub";
     $("#h-ldap-email").value = "";
     $("#h-ldap-pass").value = "";
     $("#h-ldap-user-result").className = "c-sub";
-    $("#h-ldap-user-result").textContent = "Test kullanıcısının şifresi yalnız bu deneme için sunucuya sorulur; hiçbir yerde saklanmaz.";
+    $("#h-ldap-user-result").textContent = "Şifre yalnız bu deneme için sorulur, saklanmaz.";
+    // Gelişmiş ayarlar yalnız doluysa açık gelir.
+    $("#h-ldap-adv").open = Boolean(h && (h.ldap_group || h.ldap_ca_pem || h.ldap_tls_name));
     hForm.classList.remove("hidden");
     hForm.elements.name.focus();
   }
@@ -943,15 +945,10 @@
       "Doktorlar OneNotes'a kurum e-postası ve hastanedeki bilgisayar (Windows) şifreleriyle girecek.",
       "Şifre OneNotes'ta saklanmaz; yalnız giriş anında, şifreli bağlantıyla (LDAPS) AD'nize sorulur.",
       "",
-      "1) Güvenlik duvarı: YALNIZ 213.250.146.158 adresinden AD sunucusuna TCP 636 (LDAPS) izni.",
+      "Rica ettiklerimiz:",
+      "1) Güvenlik duvarında YALNIZ 213.250.146.158 adresinden AD sunucunuza TCP 636 (LDAPS) izni.",
       "   Bu adres OneNotes sunucusunun tek çıkış adresidir; başka port gerekmez.",
-      "2) LDAPS adresi: dışarıdan erişilecek ad ya da IP (örn. ldaps://dc01.hastane.local:636)",
-      "   ve sunucu sertifikası iç CA'dan ise kök sertifika (.pem ya da .cer).",
-      `3) Kullanıcı biçimi: AD'de oturum adı (UPN) e-postayla aynıysa (ad.soyad@${domain}) yeterli;`,
-      "   değilse NetBIOS etki alanı adı (örn. HASTANE\\ad.soyad).",
-      "4) Arama kökü (Base DN, örn. DC=hastane,DC=local). İsteğe bağlı: yalnız bu AD grubundakiler",
-      "   girebilsin (örn. OneNotes-Doktorlar).",
-      "5) Deneme için bir test kullanıcısı (e-posta + geçici şifre).",
+      "2) AD sunucusunun dışarıdan erişilecek adresi (ad ya da IP; birden çok DC varsa hepsi).",
       "",
       "Hesap kilidi: OneNotes aynı hesap için 3 hatalı denemeden sonra 15 dakika AD'ye hiç sormaz;",
       "AD'nizdeki kilit eşiği bunun üstündeyse doktorlar OneNotes yüzünden kilitlenmez.",
@@ -1018,6 +1015,13 @@
       const result = await api(`${API}/ldap-test`, {method: "POST", body: ldapBody()});
       out.className = result.ok ? "ok" : "bad";
       out.textContent = result.ok ? `Bağlantı tamam — ${result.message}` : `Bağlanılamadı — ${result.message}`;
+      const f = hForm.elements;
+      if (result.base_dn && !f.ldap_base_dn.value.trim()) {
+        f.ldap_base_dn.value = result.base_dn;
+        out.textContent += ` Arama kökü bulundu: ${result.base_dn}`;
+      }
+      // Sertifika sorununda ilgili kutular gelişmiş ayarlarda: açılsın.
+      if (!result.ok && /sertifika/i.test(result.message || "")) $("#h-ldap-adv").open = true;
     } catch (error) {
       out.className = "bad";
       out.textContent = error.message;
@@ -1032,6 +1036,9 @@
       const r = await api(`${API}/ldap-test`, {method: "POST",
         body: ldapBody({email: $("#h-ldap-email").value.trim(), password: pass.value})});
       out.className = r.ok ? "ok" : "bad";
+      // Bulunan kullanıcı biçimi ve arama kökü kaydedilmek üzere kutulara yazılır.
+      if (r.user_format) hForm.elements.ldap_user_format.value = r.user_format;
+      if (r.base_dn && !hForm.elements.ldap_base_dn.value.trim()) hForm.elements.ldap_base_dn.value = r.base_dn;
       out.innerHTML = r.ok
         ? `<b>Giriş doğrulandı</b> — ${esc(r.display_name || "(ad yok)")}${r.mail ? ` · ${esc(r.mail)}` : ""}`
           + `<br><span>Dizine sorulan ad: <code>${esc(r.bind)}</code>${r.groups?.length ? ` · Gruplar: ${r.groups.slice(0, 8).map(esc).join(", ")}` : ""}</span>`

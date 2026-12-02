@@ -171,47 +171,50 @@
         </fieldset>
         <fieldset class="c-ldap hidden" id="h-ldap">
           <legend>Kurumsal giriş (LDAP / Active Directory)</legend>
-          <p class="c-hint">Doktor e-postasını ve hastanede bilgisayara girerken kullandığı şifreyi yazar. Şifre OneNotes'ta
-            hiç saklanmaz; yalnız giriş anında şifreli bağlantıyla (LDAPS) hastanenin sunucusuna sorulur. Hesabı açıp
-            kapatmak yine bizde ve hastane yöneticisinde.</p>
+          <p class="c-hint">Doktor e-postasını ve bilgisayar şifresini yazar; şifre yalnız giriş anında hastanenin sunucusuna sorulur, OneNotes'ta saklanmaz.</p>
           <div class="c-it-box">
-            <div class="c-it-head"><b><i class="bi bi-send"></i> Bilgi işleme gönderilecekler</b>
+            <div class="c-it-head"><b><i class="bi bi-send"></i> Bilgi işlemden istenecek</b>
               <button type="button" class="mini-btn" id="h-it-copy"><i class="bi bi-clipboard"></i> Metni kopyala</button></div>
             <ol class="c-it-list">
-              <li>Güvenlik duvarında <b>yalnız <code>213.250.146.158</code></b> adresinden AD sunucusuna <b>TCP 636 (LDAPS)</b> izni</li>
-              <li>LDAPS adresi (dışarıdan erişilen ad) ve sertifikası iç CA'dan ise <b>kök sertifika (.pem / .cer)</b></li>
-              <li>Kullanıcı biçimi: AD'de giriş adı e-postaysa <code>{email}</code>, değilse <code>HASTANE\{user}</code></li>
-              <li>Arama kökü (örn. <code>DC=hastane,DC=local</code>) ve isteğe bağlı <b>OneNotes grubu</b></li>
-              <li>Deneme için <b>bir test kullanıcısı</b></li>
+              <li>Yalnız <code>213.250.146.158</code> adresine AD sunucusunda <b>TCP 636</b> izni</li>
+              <li>AD sunucusunun dışarıdan erişilen <b>adresi</b></li>
             </ol>
           </div>
-          <div class="c-grid">
-            <label class="c-wide">LDAP adresi <small>(ldaps://sunucu:636 — birden çok DC varsa boşlukla yazın, sırayla denenir; düz ldap:// olursa StartTLS zorunlu)</small><input name="ldap_url" placeholder="ldaps://dc01.hastane.com.tr:636 ldaps://dc02.hastane.com.tr:636"></label>
-            <label class="c-wide">Sertifikadaki sunucu adı <small>(isteğe bağlı — IP ile bağlanılıyor ve sertifikada iç ad yazıyorsa, örn. dc01.hastane.local)</small><input name="ldap_tls_name" placeholder="dc01.hastane.local"></label>
-            <label>Kullanıcı biçimi <small>{email}: e-posta · {user}: @ öncesi</small><input name="ldap_user_format" placeholder="{email}" list="h-ldap-formats"></label>
-            <datalist id="h-ldap-formats">
-              <option value="{email}">AD'de giriş adı e-posta (UPN)</option>
-              <option value="HASTANE\{user}">Windows etki alanı\kullanıcı</option>
-              <option value="{user}@hastane.local">İç UPN</option>
-              <option value="uid={user},ou=people,dc=hastane,dc=local">OpenLDAP DN</option>
-            </datalist>
-            <label>Arama kökü (Base DN) <small>(ad, e-posta ve grup için)</small><input name="ldap_base_dn" placeholder="DC=hastane,DC=local"></label>
-            <label class="c-wide">Yalnız bu grup girebilir <small>(isteğe bağlı; grup adı ya da tam DN)</small><input name="ldap_group" placeholder="OneNotes-Doktorlar"></label>
-            <label class="c-wide">Kök sertifika (PEM) <small>(sunucu sertifikası hastanenin kendi CA'sından ise)</small><textarea name="ldap_ca_pem" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
-            <label class="c-switch c-switch-row c-wide"><input name="ldap_auto_join" type="checkbox"><span class="c-switch-ui" aria-hidden="true"></span> <span>Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</span></label>
-          </div>
-          <div class="c-ldap-try">
-            <div class="c-actions c-actions-left">
-              <button type="button" class="mini-btn" id="h-ldap-test"><i class="bi bi-plug"></i> Bağlantıyı dene</button>
-              <span class="c-sub" id="h-ldap-result">Kaydetmeden denenir; kimseyle giriş yapmaz, yalnız ağ erişimini ve sertifikayı sınar.</span>
+          <ol class="c-ldap-steps">
+            <li>
+              <label>Sunucu adresi <small>(birden çok varsa boşlukla)</small><input name="ldap_url" placeholder="ldaps://dc01.hastane.com.tr:636"></label>
+              <div class="c-actions c-actions-left">
+                <button type="button" class="mini-btn" id="h-ldap-test"><i class="bi bi-plug"></i> Bağlantıyı dene</button>
+                <span class="c-sub" id="h-ldap-result">Kimseyle giriş yapmaz; bağlantıyı ve sertifikayı dener.</span>
+              </div>
+            </li>
+            <li>
+              <span class="c-step-title">Test kullanıcısıyla dene <small>(kullanıcı biçimini sistem kendisi bulur)</small></span>
+              <div class="c-ldap-user">
+                <input id="h-ldap-email" type="text" inputmode="email" autocomplete="off" placeholder="test.kullanici@hastane.com.tr" aria-label="Denenecek e-posta">
+                <input id="h-ldap-pass" type="password" autocomplete="new-password" placeholder="Şifresi" aria-label="Denenecek şifre">
+                <button type="button" class="mini-btn" id="h-ldap-user-test"><i class="bi bi-person-check"></i> Dene</button>
+              </div>
+              <div class="c-sub" id="h-ldap-user-result">Şifre yalnız bu deneme için sorulur, saklanmaz.</div>
+            </li>
+          </ol>
+          <details class="c-adv" id="h-ldap-adv">
+            <summary>Gelişmiş ayarlar <small>(genelde gerekmez; denemeler kendisi doldurur)</small></summary>
+            <div class="c-grid">
+              <label>Kullanıcı biçimi <small>{email} · HASTANE\{user} · uid={user},…</small><input name="ldap_user_format" placeholder="otomatik" list="h-ldap-formats"></label>
+              <datalist id="h-ldap-formats">
+                <option value="{email}">AD'de giriş adı e-posta (UPN)</option>
+                <option value="HASTANE\{user}">Windows etki alanı\kullanıcı</option>
+                <option value="{user}@hastane.local">İç UPN</option>
+                <option value="uid={user},ou=people,dc=hastane,dc=local">OpenLDAP DN</option>
+              </datalist>
+              <label>Arama kökü (Base DN)<input name="ldap_base_dn" placeholder="otomatik (DC=hastane,DC=local)"></label>
+              <label class="c-wide">Yalnız bu AD grubu girebilir <small>(hastane isterse)</small><input name="ldap_group" placeholder="OneNotes-Doktorlar"></label>
+              <label class="c-wide">Kök sertifika <small>("sertifika tanınmıyor" derse bilgi işlemden istenir)</small><textarea name="ldap_ca_pem" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+              <label class="c-wide">Sertifikadaki sunucu adı <small>(IP ile bağlanılıyorsa)</small><input name="ldap_tls_name" placeholder="dc01.hastane.local"></label>
+              <label class="c-switch c-switch-row c-wide"><input name="ldap_auto_join" type="checkbox"><span class="c-switch-ui" aria-hidden="true"></span> <span>Hesabı olmayan doktor ilk girişte <b>onay bekleyen</b> hesap açtırabilsin</span></label>
             </div>
-            <div class="c-ldap-user">
-              <input id="h-ldap-email" type="text" inputmode="email" autocomplete="off" placeholder="test.kullanici@hastane.com.tr" aria-label="Denenecek e-posta">
-              <input id="h-ldap-pass" type="password" autocomplete="new-password" placeholder="Şifresi" aria-label="Denenecek şifre">
-              <button type="button" class="mini-btn" id="h-ldap-user-test"><i class="bi bi-person-check"></i> Kullanıcıyla dene</button>
-            </div>
-            <div class="c-sub" id="h-ldap-user-result">Test kullanıcısının şifresi yalnız bu deneme için sunucuya sorulur; hiçbir yerde saklanmaz.</div>
-          </div>
+          </details>
         </fieldset>
         <div class="c-actions">
           <button type="button" class="mini-btn" id="h-cancel">Vazgeç</button>

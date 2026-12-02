@@ -91,6 +91,16 @@
 .c-seg-opt input:checked + span i{color:#0f766e}
 .c-seg-opt input:focus-visible + span{outline:2px solid #0f766e;outline-offset:2px}
 @media (max-width:640px){.c-seg{grid-template-columns:1fr}}
+.c-ldap-steps{margin:4px 0 8px;padding-left:22px;display:grid;gap:14px}
+.c-ldap-steps>li::marker{font-weight:700;color:#0f766e}
+.c-ldap-steps label{display:grid;gap:6px}
+.c-ldap-steps .c-actions{margin-top:8px}
+.c-step-title{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.c-step-title small{font-weight:400;color:#64748b}
+.c-adv{margin-top:6px;border-top:1px solid #e2e8f0;padding-top:8px}
+.c-adv summary{cursor:pointer;font-size:13px;font-weight:600;color:#334155;padding:4px 0}
+.c-adv summary small{font-weight:400;color:#64748b}
+.c-adv[open] summary{margin-bottom:8px}
 .c-it-box{margin:4px 0 12px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px dashed #cbd5e1}
 .c-it-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
 .c-it-list{margin:8px 0 0;padding-left:20px;font-size:12.5px;color:#334155;line-height:1.6}

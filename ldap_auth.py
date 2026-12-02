@@ -279,6 +279,53 @@ def _kendi_kaydi(conn, base_dn: str, email: str, bind: str, user: str):
     return None
 
 
+def _kok(conn) -> str:
+    """RootDSE (şifresiz, herkese açık "ben hangi dizinim" kaydı) -> arama kökü (Base DN)."""
+    try:
+        conn.search("", "(objectClass=*)", search_scope=ldap3.BASE,
+                    attributes=["defaultNamingContext", "namingContexts"])
+    except LDAPException:
+        return ""
+    if not conn.entries:
+        return ""
+    values = conn.entries[0].entry_attributes_as_dict
+    for value in (values.get("defaultNamingContext") or []) + (values.get("namingContexts") or []):
+        value = str(value or "").strip()
+        if value.lower().startswith("dc="):
+            return value
+    return ""
+
+
+def kesif(settings: dict) -> dict:
+    """'Bağlantıyı dene': şifreli bağlan, sertifikayı doğrula, arama kökünü dizinden oku.
+
+    Kimseyle giriş yapmaz; kimsenin bilgisi okunmaz (RootDSE yalnız dizinin adıdır)."""
+    conn = _open(settings)
+    try:
+        return {"message": f"{conn.server.host}:{conn.server.port} adresine şifreli (TLS) bağlantı kuruldu, "
+                           "sertifika doğrulandı.",
+                "base_dn": _kok(conn)}
+    finally:
+        try:
+            conn.unbind()
+        except LDAPException:
+            pass
+
+
+def bicim_adaylari(base_dn: str) -> list[str]:
+    """Kullanıcı biçimi bilinmiyorsa sırayla denenecekler (AD'de en yaygından başlayarak)."""
+    parts = [p.strip().split("=", 1)[1] for p in (base_dn or "").split(",")
+             if p.strip().lower().startswith("dc=") and "=" in p]
+    dns = ".".join(parts)
+    candidates = ["{email}"]
+    if dns:
+        candidates += ["{user}@" + dns, parts[0].upper() + "\\{user}"]
+    if base_dn:
+        candidates += [f"uid={{user}},ou=people,{base_dn}", f"uid={{user}},ou=users,{base_dn}",
+                       f"cn={{user}},cn=users,{base_dn}"]
+    return candidates
+
+
 def baglanti_testi(settings: dict) -> str:
     """Yönetim Merkezi'ndeki 'Bağlantıyı dene': sunucuya şifreli bağlanılabiliyor mu?
 

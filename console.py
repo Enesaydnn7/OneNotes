@@ -658,21 +658,30 @@ async def console_ldap_try(body: LdapTestIn, request: Request, session: dict = D
                             detail="LDAP adresi ldaps://sunucu:636 biçiminde olmalı (en çok 4 sunucu, yalnız LDAP portları)")
     if not body.email:
         try:
-            message = await asyncio.to_thread(ldap_auth.baglanti_testi, settings)
+            found = await asyncio.to_thread(ldap_auth.kesif, settings)
         except ldap_auth.DizinHatasi as exc:
             return {"ok": False, "message": str(exc)[:400]}
-        return {"ok": True, "message": message}
+        return {"ok": True, "message": found["message"], "base_dn": found["base_dn"]}
     email = body.email.strip().lower()
-    bind = ldap_auth.bind_adi(settings, email)
-    if not bind or not body.password:
+    if not ldap_auth.bind_adi(settings, email) or not body.password:
         raise HTTPException(status_code=400, detail="Denenecek kişinin kurum e-postasını ve şifresini yazın")
     ip = request.client.host if request.client else ""
     if auth.ldap_kilitli(email, ip):
-        return {"ok": False, "message": auth.LDAP_LOCKED_MESSAGE, "bind": bind}
+        return {"ok": False, "message": auth.LDAP_LOCKED_MESSAGE}
+    # Biçim / arama kökü boşsa sistem bulur: kök dizinden okunur, biçimler sırayla denenir.
+    base_dn = settings["base_dn"]
     try:
-        result = await asyncio.to_thread(ldap_auth.dogrula, settings, email, body.password)
+        if not base_dn:
+            base_dn = (await asyncio.to_thread(ldap_auth.kesif, settings))["base_dn"]
+        formats = [body.ldap_user_format] if body.ldap_user_format else ldap_auth.bicim_adaylari(base_dn)
+        for user_format in formats:
+            trial = {**settings, "user_format": user_format, "base_dn": base_dn}
+            bind = ldap_auth.bind_adi(trial, email)
+            result = await asyncio.to_thread(ldap_auth.dogrula, trial, email, body.password)
+            if result.get("reason") != "credentials":
+                break  # şifre bu biçimle doğrulandı (grup sorunu olsa bile biçim bu)
     except ldap_auth.DizinHatasi as exc:
-        return {"ok": False, "message": str(exc)[:400], "bind": bind}
+        return {"ok": False, "message": str(exc)[:400]}
     _audit(session, "ldap.user_test", email, {"ok": bool(result.get("ok")), "reason": result.get("reason", "")},
            hospital_id=body.hospital_id)
     if not result.get("ok"):
@@ -681,10 +690,15 @@ async def console_ldap_try(body: LdapTestIn, request: Request, session: dict = D
         reason = {"group": "Kişi dizinde var ama izin verilen grupta değil",
                   "unreadable": ("Şifre doğru ama kişinin kaydı/grubu okunamadı: arama kökünü (Base DN) "
                                  "ya da dizin okuma iznini kontrol edin")}.get(
-            result.get("reason"), "Dizin bu e-posta / şifreyi kabul etmedi")
-        return {"ok": False, "message": reason, "bind": bind}
+            result.get("reason"),
+            "Dizin bu e-posta / şifreyi kabul etmedi" + ("" if body.ldap_user_format else
+                                                         " (denenen biçimlerin hiçbiri tutmadı)"))
+        found = result.get("reason") in {"group", "unreadable"}
+        return {"ok": False, "message": reason, "bind": bind,
+                **({"user_format": user_format, "base_dn": base_dn} if found else {})}
     auth.giris_basarili(f"ldap:{email}")
     return {"ok": True, "bind": bind, "message": "Dizin kullanıcıyı doğruladı",
+            "user_format": user_format, "base_dn": base_dn,
             "display_name": result.get("display_name", ""), "mail": result.get("mail", ""),
             "groups": result.get("groups", [])}
 

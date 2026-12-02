@@ -168,10 +168,10 @@ class LdapLoginTests(unittest.TestCase):
     def test_try_endpoint_checks_connection_and_user_without_logging_in(self):
         hid = self.hospital()
         form = {k: v for k, v in LDAP.items() if k.startswith("ldap_")}
-        with patch.object(ldap_auth, "baglanti_testi", return_value="TLS tamam"):
+        with patch.object(ldap_auth, "kesif", return_value={"message": "TLS tamam", "base_dn": "DC=poc,DC=local"}):
             ok = self.admin.post("/admin/api/yonetim/ldap-test", headers=H, json=form)
-        self.assertEqual(ok.json(), {"ok": True, "message": "TLS tamam"})
-        with patch.object(ldap_auth, "baglanti_testi", side_effect=ldap_auth.DizinHatasi("zaman aşımı")):
+        self.assertEqual(ok.json(), {"ok": True, "message": "TLS tamam", "base_dn": "DC=poc,DC=local"})
+        with patch.object(ldap_auth, "kesif", side_effect=ldap_auth.DizinHatasi("zaman aşımı")):
             down = self.admin.post("/admin/api/yonetim/ldap-test", headers=H, json=form)
         self.assertEqual(down.json(), {"ok": False, "message": "zaman aşımı"})
         user = self.admin.post("/admin/api/yonetim/ldap-test", headers=H,
@@ -193,6 +193,24 @@ class LdapLoginTests(unittest.TestCase):
             self.assertEqual(client.post("/admin/api/yonetim/ldap-test", headers=H, json=form).status_code, 401)
         self.assertEqual(self.admin.post("/admin/api/yonetim/ldap-test", headers=H,
                                          json={**form, "ldap_url": "http://x"}).status_code, 400)
+
+    def test_user_format_and_base_dn_are_found_automatically(self):
+        """Biçim ve arama kökü boş: kök dizinden okunur, biçimler sırayla denenir."""
+        def ad(settings, email, password):
+            ok = settings["user_format"] == "POC\{user}" and password == "Dizin-Sifresi-1"
+            return {"ok": True, "display_name": "Enes Aydın", "mail": email, "groups": []} if ok                 else {"ok": False, "reason": "credentials"}
+        form = {"ldap_url": "ldaps://dc01.poc.local:636"}
+        with patch.object(ldap_auth, "kesif", return_value={"message": "", "base_dn": "DC=poc,DC=local"}),                 patch.object(ldap_auth, "dogrula", side_effect=ad) as calls:
+            body = self.admin.post("/admin/api/yonetim/ldap-test", headers=H,
+                                   json={**form, "email": ENES, "password": "Dizin-Sifresi-1"}).json()
+            self.assertTrue(body["ok"], body)
+            self.assertEqual((body["user_format"], body["base_dn"]), ("POC\{user}", "DC=poc,DC=local"))
+            tried = [c.args[0]["user_format"] for c in calls.call_args_list]
+            self.assertEqual(tried, ["{email}", "{user}@poc.local", "POC\{user}"])
+            wrong = self.admin.post("/admin/api/yonetim/ldap-test", headers=H,
+                                    json={**form, "email": ENES, "password": "yanlis"}).json()
+        self.assertFalse(wrong["ok"])
+        self.assertIn("hiçbiri tutmadı", wrong["message"])
 
     # ------------------------------------------------------------ hesap açma
     def test_doctors_are_added_by_email_in_the_hospital_domain(self):
