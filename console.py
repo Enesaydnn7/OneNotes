@@ -694,7 +694,8 @@ async def console_ldap_try(body: LdapTestIn, request: Request, session: dict = D
             "Dizin bu e-posta / şifreyi kabul etmedi" + ("" if body.ldap_user_format else
                                                          " (denenen biçimlerin hiçbiri tutmadı)"))
         found = result.get("reason") in {"group", "unreadable"}
-        return {"ok": False, "message": reason, "bind": bind,
+        # Biçim otomatikken ve hiçbiri tutmadıysa son denenen ad yanıltıcı: gösterilmez.
+        return {"ok": False, "message": reason, **({"bind": bind} if found or body.ldap_user_format else {}),
                 **({"user_format": user_format, "base_dn": base_dn} if found else {})}
     auth.giris_basarili(f"ldap:{email}")
     return {"ok": True, "bind": bind, "message": "Dizin kullanıcıyı doğruladı",
