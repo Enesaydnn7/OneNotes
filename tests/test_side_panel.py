@@ -183,3 +183,14 @@ class SidePanelScriptTests(unittest.TestCase):
     def test_empty_recordings_are_not_sent(self):
         self.assertIn("peak < SIGNAL_THRESHOLD", self.js)
         self.assertIn("blob.size < 1000", self.js)
+
+    def test_shows_the_whole_report_like_the_doctor_panel(self):
+        # 3 Aralık: yan panel yalnız epikrizi gösteriyordu; doktor panelindekilerin
+        # hepsi alt alta (iletişim önerileri dahil). Yönetici raporu ve maliyet yok.
+        self.assertIn("api(`/api/v1/mobile/records/${encodeURIComponent(id)}`)", self.js)
+        for part in ("AI epikriz", "Güçlü yönler", "İletişim önerileri", "Hasta özeti", "COMED taslağı", "Görüşme metni"):
+            with self.subTest(part=part):
+                self.assertIn(f'"{part}"', self.js)
+        self.assertNotIn("yonetim", self.js)
+        self.assertNotIn("cost_usd", self.js)
+

@@ -12,6 +12,10 @@
 - Gölge fare hızı (Ayarlar → Yavaş / Normal / Hızlı) artık imlecin kayma hızını da
   değiştiriyor; önceden yalnız durak bekleyişi değişiyordu, "Hızlı"da imleç hedefe
   varmadan geçiyordu. Normal eskisiyle aynı; tam tur Yavaş ~44 sn, Normal ~25 sn, Hızlı ~14 sn.
+- Yan panelde "Raporu göster": doktor panelindeki raporun tamamı alt alta (AI epikriz,
+  güçlü yönler, iletişim önerileri, hasta özeti, COMED taslağı, görüşme metni), üstte
+  bölümlere atlama düğmeleri. Görüşme bitince açık gelir; eski kayıtlarda da "Rapor".
+  Yönetici raporu ve maliyet yan panelde yok.
 - Sunucu değişikliği yok; 4.4.2 ile aynı sunucuyla çalışır.
 
 ## v4.4.2 — 2 Aralık 2026 · Eklenti: başka doktorun COMED oturumunda kart açılmaz

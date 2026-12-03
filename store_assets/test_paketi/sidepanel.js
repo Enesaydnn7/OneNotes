@@ -593,7 +593,7 @@ function renderLatest(r) {
     ${action}
     ${renderReview(t)}
     <div class="sp-latest-links">
-      <button class="sp-link" type="button" data-epikriz="${r.id}">${open ? "Epikrizi gizle ▴" : "AI epikrizi göster ▾"}</button>
+      <button class="sp-link" type="button" data-epikriz="${r.id}">${open ? "Raporu gizle ▴" : "Raporu göster ▾"}</button>
       <button class="sp-link muted" type="button" data-open-panel="${r.id}">Panelde aç</button>
     </div>
     <div class="sp-epikriz${open ? "" : " hidden"}" id="epikriz-${r.id}">${open ? epikrizHTML(r.id) : ""}</div>
@@ -609,7 +609,9 @@ function renderRecord(r) {
     <div class="sp-record-actions">
       ${info.running ? "" : `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
         ${t && t.status !== "removed" ? "Yeniden aktar" : "COMED'e aktar"}</button>`}
+      <button class="sp-btn small" type="button" data-epikriz="${r.id}">${epikrizOpen.has(r.id) ? "Raporu gizle" : "Rapor"}</button>
       <button class="sp-btn small" type="button" data-open-panel="${r.id}">Panelde aç</button></div>
+    <div class="sp-epikriz${epikrizOpen.has(r.id) ? "" : " hidden"}">${epikrizOpen.has(r.id) ? epikrizHTML(r.id) : ""}</div>
   </div>`;
 }
 
@@ -621,23 +623,100 @@ function missing(value) {
   return !text || ["belirtilmedi", "yok", "-", "—", "null"].includes(text);
 }
 
-function epikrizHTML(id) {
-  const entry = epikrizCache.get(id);
-  if (!entry) return '<div class="sp-empty small">Epikriz yükleniyor…</div>';
-  if (entry.error) return `<p class="sp-error">${esc(entry.error)}</p>`;
-  const e = entry.epikriz || {};
+const REPORT_PARTS = [["epikriz", "Epikriz"], ["iletisim", "İletişim"], ["hasta", "Hasta özeti"],
+  ["comed", "COMED"], ["metin", "Metin"]];
+
+function repSection(id, key, title, body) {
+  return `<section class="sp-rep-sec" id="rep-${id}-${key}"><h4>${title}</h4>${body}</section>`;
+}
+
+function repRows(rows) {
+  const shown = rows.filter(([, value]) => !missing(value));
+  return shown.length
+    ? shown.map(([label, value]) => `<div class="sp-ep-row"><span>${label}</span><p>${esc(value)}</p></div>`).join("")
+    : '<div class="sp-empty small">Belirtilmedi.</div>';
+}
+
+function repList(items, empty = "Belirtilmedi.") {
+  const list = (items || []).filter((x) => !missing(x));
+  return list.length ? `<ul class="sp-rep-list">${list.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+    : `<div class="sp-empty small">${empty}</div>`;
+}
+
+function joined(items) {
+  return (items || []).filter((x) => !missing(x)).join("; ");
+}
+
+function epikrizSection(id, k) {
+  const e = (k.doktor || {}).epikriz || {};
   const icd = (e.icd || []).map((c) => c && c.kod).filter(Boolean).join(", ");
-  const list = (items) => (items || []).filter((x) => !missing(x));
   const kontrol = e.kontrol || {};
-  const rows = [
-    ["Şikayet", e.sikayet], ["Başlangıç", e.baslangic], ["Öykü", e.oyku], ["Fizik muayene", e.fizikMuayene],
+  const oz = e.ozgecmis || {};
+  return repSection(id, "epikriz", "AI epikriz", repRows([
+    ["Görüşme tarihi", e.gorusmeTarihi], ["Başlangıç", e.baslangic], ["Ağrı skoru", e.agriSkoru],
+    ["Şikayet", e.sikayet], ["Öykü", e.oyku], ["Fizik muayene", e.fizikMuayene],
+    ["Kronik hastalıklar", joined(oz.kronik)], ["Ameliyatlar", joined(oz.ameliyatlar)],
+    ["Kullandığı ilaçlar", joined(oz.ilaclar)], ["Alerjiler", joined(oz.alerji)],
+    ["Alışkanlıklar", joined(oz.aliskanlik)], ["Soygeçmiş", joined(e.soygecmis)],
+    ["Laboratuvar / tetkik", joined(e.lab)],
     ["Ön tanı", missing(e.onTani) ? "" : `${e.onTani}${icd && missing(e.kesinTani) ? ` (ICD-10: ${icd})` : ""}`],
     ["Kesin tanı", missing(e.kesinTani) ? "" : `${e.kesinTani}${icd ? ` (ICD-10: ${icd})` : ""}`],
-    ["Tetkik", list(e.lab).join("; ")], ["Tedavi", list(e.tedavi).join("; ")], ["Plan", e.plan],
-    ["Kontrol", [kontrol.zaman, kontrol.not].filter((x) => !missing(x)).join(" · ")],
-  ].filter(([, value]) => !missing(value));
-  if (!rows.length) return '<div class="sp-empty small">Bu görüşmede epikriz bilgisi çıkmadı.</div>';
-  return rows.map(([label, value]) => `<div class="sp-ep-row"><span>${label}</span><p>${esc(value)}</p></div>`).join("");
+    ["Tedavi", joined(e.tedavi)], ["İzlem ve plan", e.plan],
+    ["Kontrol", [kontrol.onerildi === true ? "Önerildi" : kontrol.onerildi === false ? "Önerilmedi" : "",
+      kontrol.zaman, kontrol.not].filter((x) => !missing(x)).join(" · ")],
+  ]));
+}
+
+function iletisimSection(id, k) {
+  const coach = (k.doktor || {}).koclugu || {};
+  const tips = (coach.oneriler || []).filter((o) => o && (o.an || o.oneri)).map((o, index) => `
+    <div class="sp-coach"><b>${index + 1}</b><div>
+      ${o.an ? `<span>Görüşme anı</span><p>${esc(o.an)}</p>` : ""}
+      ${o.oneri ? `<span>Öneri</span><p class="sp-coach-tip">${esc(o.oneri)}</p>` : ""}</div></div>`).join("");
+  return repSection(id, "iletisim", "Güçlü yönler", repList(coach.guclu, "—"))
+    + repSection(id, "iletisim-oneri", "İletişim önerileri",
+      tips || '<div class="sp-empty small">Öneri yok.</div>');
+}
+
+function hastaSection(id, k) {
+  const h = k.hasta || {};
+  return repSection(id, "hasta", "Hasta özeti", repRows([["Özet", h.ozet], ["Değerlendirme", h.tani]])
+    + `<div class="sp-ep-row"><span>Yapması gerekenler</span>${repList(h.yapilacaklar)}</div>`
+    + `<div class="sp-ep-row"><span>İlaçlar</span>${repList(h.ilaclar, "İlaç önerisi belirtilmedi.")}</div>`
+    + repRows([["Kontrol", h.kontrol], ["Kapanış", h.kapanis]]));
+}
+
+const COMED_OK = ["yazıldı", "zaten vardı"];
+const COMED_BAD = ["yazılamadı", "doktor girmeli"];
+
+function comedSection(id, k) {
+  const rows = (k.comed_rows || []).filter((r) => r && (r.deger || r.kaynak === "eksik"));
+  const body = rows.length ? rows.map((r) => {
+    const tone = COMED_OK.includes(r.durum) ? "ok" : COMED_BAD.includes(r.durum) ? "bad" : "";
+    const source = r.kaynak && r.kaynak !== "görüşme" ? ` · ${esc(r.kaynak)}` : "";
+    return `<div class="sp-comed-row"><span>${esc(r.alan)}${r.zorunlu ? " · zorunlu" : ""}</span>
+      <p>${r.deger ? esc(r.deger) : "—"}</p><small class="${tone}">${esc(r.durum || "")}${source}</small></div>`;
+  }).join("") : '<div class="sp-empty small">COMED taslağı bulunmuyor.</div>';
+  return repSection(id, "comed", "COMED taslağı", body);
+}
+
+function metinSection(id, k) {
+  const text = String(k.transkript || "").trim();
+  return repSection(id, "metin", "Görüşme metni", text
+    ? `<details class="sp-transcript"><summary>Metni göster</summary><div>${esc(text)}</div></details>`
+    : '<div class="sp-empty small">Metin yok.</div>');
+}
+
+function epikrizHTML(id) {
+  const entry = epikrizCache.get(id);
+  if (!entry) return '<div class="sp-empty small">Rapor yükleniyor…</div>';
+  if (entry.error) return `<p class="sp-error">${esc(entry.error)}</p>`;
+  const full = Boolean(entry.doktor);
+  const k = full ? entry : {doktor: {epikriz: entry.epikriz || {}}};
+  const nav = full ? `<nav class="sp-rep-nav">${REPORT_PARTS.map(([key, label]) =>
+    `<button type="button" class="sp-chip" data-rep-jump="rep-${id}-${key}">${label}</button>`).join("")}</nav>` : "";
+  return nav + epikrizSection(id, k)
+    + (full ? iletisimSection(id, k) + hastaSection(id, k) + comedSection(id, k) + metinSection(id, k) : "");
 }
 
 async function toggleEpikriz(id) {
@@ -649,7 +728,8 @@ async function toggleEpikriz(id) {
   render();
   if (!epikrizCache.has(id) || epikrizCache.get(id).error) {
     try {
-      epikrizCache.set(id, await api(`/api/v1/mobile/comed/records/${encodeURIComponent(id)}/epikriz`));
+      epikrizCache.set(id, await api(`/api/v1/mobile/records/${encodeURIComponent(id)}`)
+        .catch(() => api(`/api/v1/mobile/comed/records/${encodeURIComponent(id)}/epikriz`)));
     } catch (error) {
       epikrizCache.set(id, {error: error.message});
     }
@@ -1047,6 +1127,7 @@ document.addEventListener("click", async (event) => {
   }
   if (target.dataset.transfer) return transfer(target.dataset.transfer, target);
   if (target.dataset.epikriz) return toggleEpikriz(Number(target.dataset.epikriz));
+  if (target.dataset.repJump) return $(target.dataset.repJump)?.scrollIntoView({behavior: "smooth", block: "start"});
   if (target.id === "reload-comed") {
     if (page.comedTabId) chrome.tabs.reload(page.comedTabId).catch(() => {});
     return;
