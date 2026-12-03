@@ -192,7 +192,7 @@
   ];
   const ORDER_ROWS_MAX = 8;
   const SAVE_LABEL = "Kaydet ve İmzala";
-  const GHOST_SPEED = {slow: 1.5, normal: 1, fast: 0.55};
+  const GHOST_SPEED = {slow: 1.8, normal: 1, fast: 0.5};
   const foldTr = (text) => String(text || "").toLocaleLowerCase("tr-TR").replace(/ı/g, "i").replace(/\s+/g, " ").trim();
   const shownText = (el) => (el?.innerText || "").replace(/\s+/g, " ").trim();
 
@@ -266,9 +266,9 @@
     layer.innerHTML = `<style>
       #onenotes-ghost{position:fixed;inset:0;z-index:2147483646;pointer-events:none}
       #onenotes-ghost *{pointer-events:none;box-sizing:border-box}
-      #onenotes-ghost [data-g-halo]{position:fixed;border-radius:12px;border:2px solid #c2f26f;background:rgba(194,242,111,.14);box-shadow:0 0 0 6px rgba(194,242,111,.22);opacity:0;transition:all .45s cubic-bezier(.22,1,.36,1)}
-      #onenotes-ghost [data-g-cursor]{position:fixed;left:0;top:0;width:30px;height:30px;transition:transform .75s cubic-bezier(.22,1,.36,1),opacity .3s;opacity:0;filter:drop-shadow(0 6px 10px rgba(13,13,13,.35))}
-      #onenotes-ghost [data-g-tip]{position:fixed;left:0;top:0;max-width:300px;padding:7px 11px;border-radius:10px;background:#0d0d0d;color:#fff;font:600 12.5px system-ui;white-space:nowrap;opacity:0;transition:transform .75s cubic-bezier(.22,1,.36,1),opacity .25s}
+      #onenotes-ghost [data-g-halo]{position:fixed;border-radius:12px;border:2px solid #c2f26f;background:rgba(194,242,111,.14);box-shadow:0 0 0 6px rgba(194,242,111,.22);opacity:0;transition:all var(--g-halo,.45s) cubic-bezier(.22,1,.36,1)}
+      #onenotes-ghost [data-g-cursor]{position:fixed;left:0;top:0;width:30px;height:30px;transition:transform var(--g-move,.75s) cubic-bezier(.22,1,.36,1),opacity .3s;opacity:0;filter:drop-shadow(0 6px 10px rgba(13,13,13,.35))}
+      #onenotes-ghost [data-g-tip]{position:fixed;left:0;top:0;max-width:300px;padding:7px 11px;border-radius:10px;background:#0d0d0d;color:#fff;font:600 12.5px system-ui;white-space:nowrap;opacity:0;transition:transform var(--g-move,.75s) cubic-bezier(.22,1,.36,1),opacity .25s}
       #onenotes-ghost [data-g-tip] b{color:#c2f26f;font-weight:700}
       #onenotes-ghost[data-final="1"] [data-g-halo]{border-color:#0d0d0d;background:rgba(194,242,111,.25);animation:onenotes-ghost-pulse 1.6s ease-out infinite}
       @keyframes onenotes-ghost-pulse{0%{box-shadow:0 0 0 0 rgba(194,242,111,.75)}100%{box-shadow:0 0 0 14px rgba(194,242,111,0)}}
@@ -286,12 +286,14 @@
     if (settings.ghostCursor === false || !current()) return;
     const factor = GHOST_SPEED[settings.ghostSpeed] || 1;
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms * factor));
-    for (let i = 0; i < 24 && !findSaveButton(); i += 1) await sleep(500);
+    for (let i = 0; i < 24 && !findSaveButton(); i += 1) await new Promise((resolve) => setTimeout(resolve, 500));
     const labels = [...new Set(sections.flatMap((section) => GHOST_TARGETS[section] || []))];
     for (let i = 0; i < 24 && labels.length && !labels.some((label) => findLabel(label)); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     const layer = ghostLayer();
+    layer.style.setProperty("--g-move", `${0.75 * factor}s`);
+    layer.style.setProperty("--g-halo", `${0.45 * factor}s`);
     const cursor = layer.querySelector("[data-g-cursor]");
     const halo = layer.querySelector("[data-g-halo]");
     const tip = layer.querySelector("[data-g-tip]");

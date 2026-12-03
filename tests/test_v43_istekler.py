@@ -498,6 +498,18 @@ class FrontendSourceTests(unittest.TestCase):
         # content.js kurye kalır; "Kaydet ve İmzala"yı yalnız gölge fare (konum için) arar.
         self.assertNotIn('textOf(button) === "Kaydet ve İmzala"', self.read("comed_bridge_extension", "content.js"))
 
+    def test_ghost_speed_scales_waits_and_glide(self):
+        # 3 Aralık: hız ayarı yalnız bekleyişi değiştiriyordu, imleç her hızda
+        # 0,75 sn'de kaydığı için "Hızlı"da hedefe varmadan geçiyordu.
+        ui = self.read("comed_bridge_extension", "content_ui.js")
+        self.assertIn("const GHOST_SPEED = {slow: 1.8, normal: 1, fast: 0.5};", ui)
+        self.assertIn('layer.style.setProperty("--g-move", `${0.75 * factor}s`);', ui)
+        self.assertIn("transition:transform var(--g-move,.75s)", ui)
+        self.assertIn("transition:all var(--g-halo,.45s)", ui)
+        # En kısa durak (900 ms) her hızda imlecin kayma süresinden (750 ms) uzun.
+        waits = [int(n) for n in re.findall(r"await sleep\((\d+)\)", ui) if int(n) > 100]
+        self.assertGreater(min(waits), 750)
+
     def test_pause_and_settings_in_side_panel(self):
         js = self.read("comed_bridge_extension", "sidepanel.js")
         self.assertIn("rec.media.pause()", js)
