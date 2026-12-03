@@ -487,7 +487,13 @@ class FrontendSourceTests(unittest.TestCase):
     def test_ghost_cursor_never_clicks(self):
         ui = self.read("comed_bridge_extension", "content_ui.js")
         self.assertIn("pointer-events:none", ui)
-        self.assertNotRegex(ui, r"\.click\(")
+        # Tek tıklama navClick içinde: yalnız istem ekranını açan/kapatan üç düğme
+        # (istem çubuğu oku, menüdeki istem adı, "Geri"). Kaydet/İmzala asla.
+        self.assertEqual(len(re.findall(r"\.click\(", ui)), 1)
+        self.assertIn("    if (allowed) el.click();", ui)
+        self.assertEqual(ui.count("navClick("), 5)
+        guard = ui[ui.index("function navClick"):ui.index("if (allowed) el.click();")]
+        self.assertNotIn("Kaydet", guard)
         self.assertNotIn("dispatchEvent", ui)
         # content.js kurye kalır; "Kaydet ve İmzala"yı yalnız gölge fare (konum için) arar.
         self.assertNotIn('textOf(button) === "Kaydet ve İmzala"', self.read("comed_bridge_extension", "content.js"))

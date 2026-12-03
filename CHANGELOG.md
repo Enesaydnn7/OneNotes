@@ -1,3 +1,16 @@
+## v4.5.0 — 3 Aralık 2026 · Eklenti: gölge fare istem ekranlarını da gösterir (PoC sonrası yayın)
+
+- Aktarımdan sonra gölge fare formdaki bölümleri gösterdikten sonra, istem
+  eklendiyse Tetkik İstem, Hizmet İstem ve İlaç İstem ekranlarını sırayla açar,
+  eklenen istemleri satır satır gösterir, "Geri" ile kapatır ve en sonda yine
+  "Kaydet ve İmzala"nın üstünde bekler.
+- Gölge fare yalnız ekran açıp kapatan üç düğmeye basar (istem çubuğu oku,
+  menüdeki istem adı, "Geri"); kaydetme, imzalama, istem ekleme/silme doktorda.
+  Doktor fareye/klavyeye dokununca tur durur, açık ekran ona bırakılır.
+- "Fizik Muayene Bulguları" başlığı artık turda gösteriliyor (önceden
+  "Fizik Muayene" aranıyor, bulunamıyordu).
+- Sunucu değişikliği yok; 4.4.2 ile aynı sunucuyla çalışır.
+
 ## v4.4.2 — 2 Aralık 2026 · Eklenti: başka doktorun COMED oturumunda kart açılmaz
 
 - Yan panel OneNotes sekmesindeyken de COMED'deki doktoru denetler: eşleşmezse

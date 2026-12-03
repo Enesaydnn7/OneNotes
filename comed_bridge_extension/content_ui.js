@@ -7,10 +7,12 @@
 
    2) Gölge fare: aktarım COMED'e API ile yazar ve kart yenilenir; doktor neyin
       değiştiğini aramasın diye yarı saydam bir fare yazılan bölümleri sırayla
-      gösterir ve sonunda "Kaydet ve İmzala" düğmesinin ÜSTÜNDE BEKLER.
-      Gölge fare HİÇBİR ŞEYE TIKLAMAZ: katman pointer-events:none, kodda tıklama
-      yok. Kaydetmek ve imzalamak her zaman doktordadır. Doktor fareyi ya da
-      klavyeyi kullanınca tur durur. Ayarlardan kapatılabilir. */
+      gösterir, istem eklendiyse Tetkik/Hizmet/İlaç İstem ekranlarını sırayla açıp
+      eklenen satırları gösterir ve sonunda "Kaydet ve İmzala" düğmesinin ÜSTÜNDE
+      BEKLER. Katman pointer-events:none. Gölge fare YALNIZ ekran açıp kapatan üç
+      düğmeye basar (istem çubuğu oku, menüdeki istem adı, "Geri"; navClick
+      denetler); kaydetmek, imzalamak, istem eklemek/silmek her zaman doktordadır.
+      Doktor fareyi ya da klavyeyi kullanınca tur durur. Ayarlardan kapatılabilir. */
 (() => {
   // Eklenti yenilenince eski kopya sahipsiz kalır; yalnız son kopya çalışır. Jeton
   // sayfaya yazılır: yenilenen eklentinin kopyası ayrı bir JS dünyasında çalışır,
@@ -205,16 +207,24 @@
 
   // ------------------------------------------------------------ gölge fare
   const GHOST_TARGETS = {
-    "Muayene": ["Yakınması", "Öykü", "Fizik Muayene", "İzlem ve Plan"],
+    "Muayene": ["Yakınması", "Öykü", "Fizik Muayene", "Fizik Muayene Bulguları", "İzlem ve Plan"],
     "Tanı": ["Tanılar"],
     "Özgeçmiş": ["Özgeçmiş"],
     "Soygeçmiş": ["Soygeçmiş"],
   };
   const GHOST_CAPTION = {
-    "Yakınması": "Şikâyet ve başlangıç yazıldı", "Öykü": "Öykü yazıldı", "Fizik Muayene": "Fizik muayene yazıldı",
+    "Yakınması": "Şikâyet ve başlangıç yazıldı", "Öykü": "Öykü yazıldı", "Fizik Muayene": "Fizik muayene yazıldı", "Fizik Muayene Bulguları": "Fizik muayene yazıldı",
     "İzlem ve Plan": "Tedavi ve plan yazıldı", "Tanılar": "Tanılar eklendi", "Özgeçmiş": "Özgeçmiş işlendi",
     "Soygeçmiş": "Soygeçmiş işlendi",
   };
+  // Form turundan sonra eklenen istemlerin ekranları sırayla açılıp gösterilir.
+  // `types`: alttaki istem tablosunun "İstem Tipi" sütunu (İlaç ekranında sütun yok).
+  const ORDER_SCREENS = [
+    {menu: "Tetkik İstem", sections: ["Laboratuvar", "Radyoloji"], types: ["Laboratuvar", "Radyoloji"]},
+    {menu: "Hizmet İstem", sections: ["Hizmet"], types: ["Hizmet"]},
+    {menu: "İlaç İstem", sections: ["İlaç"], types: null},
+  ];
+  const ORDER_ROWS_MAX = 8;
   const SAVE_LABEL = "Kaydet ve İmzala";
   const GHOST_SPEED = {slow: 1.5, normal: 1, fast: 0.55};
   const foldTr = (text) => String(text || "").toLocaleLowerCase("tr-TR").replace(/ı/g, "i").replace(/\s+/g, " ").trim();
@@ -243,6 +253,52 @@
     return [...document.querySelectorAll("button")].find((button) => shownText(button) === SAVE_LABEL
       && !button.closest(".co-modal,.co-document-popup,[role=dialog],.document-fill__footer")
       && visibleRect(button)) || null;
+  }
+
+  /* İstem ekranları. COMED'de ekranlar alt "istem" çubuğundan açılır (adres
+     ?app-action=action-order-study/-procedure/-drug olur) ve "Geri" ile
+     kapanır; form kaybolmaz. Gölge fare yalnız bu açma/kapama düğmelerine
+     basar, istem ekranında hiçbir şeye dokunmaz. */
+  const orderModal = () => [...document.querySelectorAll(".co-modal")].find((modal) => visibleRect(modal)) || null;
+  const backButton = () => [...document.querySelectorAll('.co-modal [data-test="co-button-Geri"]')]
+    .find((button) => visibleRect(button)) || null;
+  const menuOpener = () => document.querySelector('[data-test="co-button-icon-action-button-up"]');
+  const menuItem = (name) => [...document.querySelectorAll(".co-app-action-bar-settings__group .setting")]
+    .find((item) => shownText(item) === name && visibleRect(item)) || null;
+
+  /** Gölge farenin tek tıklaması: yalnız istem ekranını açan/kapatan düğmeler. */
+  function navClick(el) {
+    const allowed = Boolean(el) && (el.matches('[data-test="co-button-icon-action-button-up"]')
+      || el.matches('.co-modal [data-test="co-button-Geri"]')
+      || (el.matches(".co-app-action-bar-settings__group .setting")
+        && ORDER_SCREENS.some((screen) => screen.menu === shownText(el))));
+    if (allowed) el.click();
+    return allowed;
+  }
+
+  /** Açık istem ekranının alttaki istem tablosu (üstteki katalog tablosu değil). */
+  function orderTable() {
+    return [...document.querySelectorAll(".order table.co-table")]
+      .filter((table) => /İstem Bilgisi/.test(table.querySelector("thead")?.innerText || table.rows[0]?.innerText || ""))
+      .pop() || null;
+  }
+
+  function orderRows(types) {
+    const table = orderTable();
+    if (!table) return [];
+    return [...table.querySelectorAll("tbody tr.co-table__row")].filter((row) => {
+      const cells = [...row.cells].map((cell) => shownText(cell));
+      return cells.some(Boolean) && (!types || cells.some((text) => types.includes(text)));
+    });
+  }
+
+  /** Satırdaki istemin adı: tip ve sayı hücrelerinden sonraki ilk hücrenin ilk satırı. */
+  function orderName(row, types) {
+    for (const cell of row.cells) {
+      const first = (cell.innerText || "").split("\n").map((line) => line.trim()).find(Boolean) || "";
+      if (first && !(types || []).includes(first) && !/^\d+$/.test(first)) return first.slice(0, 70);
+    }
+    return "";
   }
 
   function ghostLayer() {
@@ -335,6 +391,57 @@
       [target, mark, caption] = [el, "✓ ", GHOST_CAPTION[label] || label];
       await sleep(1250);
     }
+    // Sonra eklenen istemlerin ekranları: aç, satırları göster, "Geri" ile kapat.
+    const waitFor = async (check, ms) => {
+      for (let waited = 0; waited < ms && !stopped; waited += 250) {
+        const value = check();
+        if (value) return value;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      return stopped ? null : check();
+    };
+    const showOrderScreen = async ({menu, types}) => {
+      if (!document.querySelector(".co-app-action-bar-settings.open")) {
+        const opener = menuOpener();
+        if (!opener) return false;
+        [target, mark, caption] = [opener, "", "İstemler"];
+        await sleep(1000);
+        if (stopped) return false;
+        navClick(opener);
+      }
+      const item = await waitFor(() => menuItem(menu), 3000);
+      if (!item) return false;
+      [target, mark, caption] = [item, "", menu];
+      await sleep(1000);
+      if (stopped) return false;
+      navClick(item);
+      if (!await waitFor(backButton, 6000)) return false;
+      const rows = await waitFor(() => (orderRows(types).length ? orderRows(types) : null), 8000) || [];
+      const table = orderTable();
+      if (table && !stopped) {
+        table.scrollIntoView({behavior: "smooth", block: "center"});
+        [target, mark, caption] = [table, "✓ ", `${menu}: ${rows.length} istem`];
+        await sleep(1100);
+      }
+      for (const row of rows.slice(0, ORDER_ROWS_MAX)) {
+        if (stopped) break;
+        row.scrollIntoView({behavior: "smooth", block: "center"});
+        [target, mark, caption] = [row, "✓ ", orderName(row, types)];
+        await sleep(900);
+      }
+      // Doktor ekranda bir şeye bastıysa ekran açık kalır, ona bırakılır.
+      const back = backButton();
+      if (stopped || !back) return false;
+      [target, mark, caption] = [back, "", "Geri · ekranı kapatıyorum"];
+      await sleep(1100);
+      if (stopped) return false;
+      navClick(back);
+      return Boolean(await waitFor(() => !backButton(), 4000));
+    };
+    for (const screen of ORDER_SCREENS.filter((s) => s.sections.some((name) => sections.includes(name)))) {
+      if (stopped || !await showOrderScreen(screen)) break;
+    }
+    if (!stopped) navClick(backButton());
     const save = findSaveButton();
     if (!save) {
       layer.remove();

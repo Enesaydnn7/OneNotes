@@ -175,16 +175,22 @@
   }
 
   const GHOST_TARGETS = {
-    "Muayene": ["Yakınması", "Öykü", "Fizik Muayene", "İzlem ve Plan"],
+    "Muayene": ["Yakınması", "Öykü", "Fizik Muayene", "Fizik Muayene Bulguları", "İzlem ve Plan"],
     "Tanı": ["Tanılar"],
     "Özgeçmiş": ["Özgeçmiş"],
     "Soygeçmiş": ["Soygeçmiş"],
   };
   const GHOST_CAPTION = {
-    "Yakınması": "Şikâyet ve başlangıç yazıldı", "Öykü": "Öykü yazıldı", "Fizik Muayene": "Fizik muayene yazıldı",
+    "Yakınması": "Şikâyet ve başlangıç yazıldı", "Öykü": "Öykü yazıldı", "Fizik Muayene": "Fizik muayene yazıldı", "Fizik Muayene Bulguları": "Fizik muayene yazıldı",
     "İzlem ve Plan": "Tedavi ve plan yazıldı", "Tanılar": "Tanılar eklendi", "Özgeçmiş": "Özgeçmiş işlendi",
     "Soygeçmiş": "Soygeçmiş işlendi",
   };
+  const ORDER_SCREENS = [
+    {menu: "Tetkik İstem", sections: ["Laboratuvar", "Radyoloji"], types: ["Laboratuvar", "Radyoloji"]},
+    {menu: "Hizmet İstem", sections: ["Hizmet"], types: ["Hizmet"]},
+    {menu: "İlaç İstem", sections: ["İlaç"], types: null},
+  ];
+  const ORDER_ROWS_MAX = 8;
   const SAVE_LABEL = "Kaydet ve İmzala";
   const GHOST_SPEED = {slow: 1.5, normal: 1, fast: 0.55};
   const foldTr = (text) => String(text || "").toLocaleLowerCase("tr-TR").replace(/ı/g, "i").replace(/\s+/g, " ").trim();
@@ -211,6 +217,45 @@
     return [...document.querySelectorAll("button")].find((button) => shownText(button) === SAVE_LABEL
       && !button.closest(".co-modal,.co-document-popup,[role=dialog],.document-fill__footer")
       && visibleRect(button)) || null;
+  }
+
+  const orderModal = () => [...document.querySelectorAll(".co-modal")].find((modal) => visibleRect(modal)) || null;
+  const backButton = () => [...document.querySelectorAll('.co-modal [data-test="co-button-Geri"]')]
+    .find((button) => visibleRect(button)) || null;
+  const menuOpener = () => document.querySelector('[data-test="co-button-icon-action-button-up"]');
+  const menuItem = (name) => [...document.querySelectorAll(".co-app-action-bar-settings__group .setting")]
+    .find((item) => shownText(item) === name && visibleRect(item)) || null;
+
+  function navClick(el) {
+    const allowed = Boolean(el) && (el.matches('[data-test="co-button-icon-action-button-up"]')
+      || el.matches('.co-modal [data-test="co-button-Geri"]')
+      || (el.matches(".co-app-action-bar-settings__group .setting")
+        && ORDER_SCREENS.some((screen) => screen.menu === shownText(el))));
+    if (allowed) el.click();
+    return allowed;
+  }
+
+  function orderTable() {
+    return [...document.querySelectorAll(".order table.co-table")]
+      .filter((table) => /İstem Bilgisi/.test(table.querySelector("thead")?.innerText || table.rows[0]?.innerText || ""))
+      .pop() || null;
+  }
+
+  function orderRows(types) {
+    const table = orderTable();
+    if (!table) return [];
+    return [...table.querySelectorAll("tbody tr.co-table__row")].filter((row) => {
+      const cells = [...row.cells].map((cell) => shownText(cell));
+      return cells.some(Boolean) && (!types || cells.some((text) => types.includes(text)));
+    });
+  }
+
+  function orderName(row, types) {
+    for (const cell of row.cells) {
+      const first = (cell.innerText || "").split("\n").map((line) => line.trim()).find(Boolean) || "";
+      if (first && !(types || []).includes(first) && !/^\d+$/.test(first)) return first.slice(0, 70);
+    }
+    return "";
   }
 
   function ghostLayer() {
@@ -293,6 +338,55 @@
       [target, mark, caption] = [el, "✓ ", GHOST_CAPTION[label] || label];
       await sleep(1250);
     }
+    const waitFor = async (check, ms) => {
+      for (let waited = 0; waited < ms && !stopped; waited += 250) {
+        const value = check();
+        if (value) return value;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      return stopped ? null : check();
+    };
+    const showOrderScreen = async ({menu, types}) => {
+      if (!document.querySelector(".co-app-action-bar-settings.open")) {
+        const opener = menuOpener();
+        if (!opener) return false;
+        [target, mark, caption] = [opener, "", "İstemler"];
+        await sleep(1000);
+        if (stopped) return false;
+        navClick(opener);
+      }
+      const item = await waitFor(() => menuItem(menu), 3000);
+      if (!item) return false;
+      [target, mark, caption] = [item, "", menu];
+      await sleep(1000);
+      if (stopped) return false;
+      navClick(item);
+      if (!await waitFor(backButton, 6000)) return false;
+      const rows = await waitFor(() => (orderRows(types).length ? orderRows(types) : null), 8000) || [];
+      const table = orderTable();
+      if (table && !stopped) {
+        table.scrollIntoView({behavior: "smooth", block: "center"});
+        [target, mark, caption] = [table, "✓ ", `${menu}: ${rows.length} istem`];
+        await sleep(1100);
+      }
+      for (const row of rows.slice(0, ORDER_ROWS_MAX)) {
+        if (stopped) break;
+        row.scrollIntoView({behavior: "smooth", block: "center"});
+        [target, mark, caption] = [row, "✓ ", orderName(row, types)];
+        await sleep(900);
+      }
+      const back = backButton();
+      if (stopped || !back) return false;
+      [target, mark, caption] = [back, "", "Geri · ekranı kapatıyorum"];
+      await sleep(1100);
+      if (stopped) return false;
+      navClick(back);
+      return Boolean(await waitFor(() => !backButton(), 4000));
+    };
+    for (const screen of ORDER_SCREENS.filter((s) => s.sections.some((name) => sections.includes(name)))) {
+      if (stopped || !await showOrderScreen(screen)) break;
+    }
+    if (!stopped) navClick(backButton());
     const save = findSaveButton();
     if (!save) {
       layer.remove();
