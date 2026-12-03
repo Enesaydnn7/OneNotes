@@ -1,0 +1,581 @@
+{
+ "ozet": [
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Diğer Hizmet",
+   6349
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Ameliyat Hizmeti",
+   5696
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Laboratuar Hizmeti",
+   1446
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Radyoloji Hizmeti",
+   1039
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Diş",
+   559
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Fizik Tedavi Hizmeti",
+   402
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Patoloji Hizmeti",
+   324
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Müdahale Hizmeti",
+   225
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Muayene Hizmeti",
+   186
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Yatış Hizmeti",
+   40
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Konsültasyon Hizmeti",
+   15
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Yoğun Bakım Hizmeti",
+   12
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Ameliyathane",
+   8
+  ],
+  [
+   "Hizmet İstem",
+   "TÜM HİZMETLER",
+   "Kontrol Muayenesi",
+   7
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Allerji",
+   65
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Biyokimya",
+   112
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Dış Laboratuvar",
+   468
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Doku Kök Hücre",
+   0
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Flow Sitometri",
+   0
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Genetik",
+   661
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Hematoloji",
+   22
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Hormon",
+   44
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "İlaç Düzeyleri",
+   6
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "İmmünoloji",
+   11
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Kan İstasyonu",
+   10
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Kangazi",
+   3
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Merkez Liste",
+   15
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Mikrobiyoloji",
+   119
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Moleküler Genetik",
+   4
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Moleküler Sitogenetik",
+   0
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Patoloji",
+   0
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Seroloji",
+   2
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Sitogenetik",
+   3
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Spermiyogram",
+   2
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Tüp Bebek",
+   0
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "Viral Genetik",
+   0
+  ],
+  [
+   "Tetkik İstem",
+   "Laboratuvar",
+   "(ağaçta yok)",
+   4
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Röntgen",
+   227
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "MR",
+   223
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "USG - Ultrason",
+   56
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Nükleer Tıp",
+   138
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "BT - Bilgisayarlı Tomografi",
+   218
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Mamografi",
+   5
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Renkli Doppler",
+   45
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Kemik Dansitometri",
+   13
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Girişimsel Radyoloji",
+   248
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Endoskopi",
+   49
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Anjio",
+   177
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Skopi",
+   32
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Diş",
+   13
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Ekokardiyografi",
+   13
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "SFT",
+   3
+  ],
+  [
+   "Tetkik İstem",
+   "Radyoloji",
+   "Diğer",
+   152
+  ],
+  [
+   "İlaç İstem",
+   "Temel ilaç",
+   "",
+   9148
+  ],
+  [
+   "İlaç İstem",
+   "Diğer ürünler (Tümü'de)",
+   "",
+   13528
+  ]
+ ],
+ "agac": [
+  [
+   "Hizmet İstem"
+  ],
+  [
+   "  TÜM HİZMETLER",
+   16308
+  ],
+  [
+   "    Muayene Hizmeti",
+   186
+  ],
+  [
+   "    Laboratuar Hizmeti",
+   1446
+  ],
+  [
+   "    Radyoloji Hizmeti",
+   1039
+  ],
+  [
+   "    Müdahale Hizmeti",
+   225
+  ],
+  [
+   "    Ameliyat Hizmeti",
+   5696
+  ],
+  [
+   "    Yatış Hizmeti",
+   40
+  ],
+  [
+   "    Konsültasyon Hizmeti",
+   15
+  ],
+  [
+   "    Yoğun Bakım Hizmeti",
+   12
+  ],
+  [
+   "    Fizik Tedavi Hizmeti",
+   402
+  ],
+  [
+   "    Diş",
+   559
+  ],
+  [
+   "    Ameliyathane",
+   8
+  ],
+  [
+   "    Diğer Hizmet",
+   6349
+  ],
+  [
+   "    CheckUp",
+   0
+  ],
+  [
+   "    Kontrol Muayenesi",
+   7
+  ],
+  [
+   "    Patoloji Hizmeti",
+   324
+  ],
+  [
+   "Tetkik İstem"
+  ],
+  [
+   "  Laboratuvar",
+   1551
+  ],
+  [
+   "    Allerji",
+   65
+  ],
+  [
+   "    Biyokimya",
+   112
+  ],
+  [
+   "    Dış Laboratuvar",
+   468
+  ],
+  [
+   "    Doku Kök Hücre",
+   0
+  ],
+  [
+   "    Flow Sitometri",
+   0
+  ],
+  [
+   "    Genetik",
+   661
+  ],
+  [
+   "    Hematoloji",
+   22
+  ],
+  [
+   "    Hormon",
+   44
+  ],
+  [
+   "    İlaç Düzeyleri",
+   6
+  ],
+  [
+   "    İmmünoloji",
+   11
+  ],
+  [
+   "    Kan İstasyonu",
+   10
+  ],
+  [
+   "    Kangazi",
+   3
+  ],
+  [
+   "    Merkez Liste",
+   15
+  ],
+  [
+   "    Mikrobiyoloji",
+   119
+  ],
+  [
+   "    Moleküler Genetik",
+   4
+  ],
+  [
+   "    Moleküler Sitogenetik",
+   0
+  ],
+  [
+   "    Patoloji",
+   0
+  ],
+  [
+   "    Seroloji",
+   2
+  ],
+  [
+   "    Sitogenetik",
+   3
+  ],
+  [
+   "    Spermiyogram",
+   2
+  ],
+  [
+   "    Tüp Bebek",
+   0
+  ],
+  [
+   "    Viral Genetik",
+   0
+  ],
+  [
+   "    (ağaçta yok)",
+   4
+  ],
+  [
+   "  Radyoloji",
+   1612
+  ],
+  [
+   "    Röntgen",
+   227
+  ],
+  [
+   "    MR",
+   223
+  ],
+  [
+   "    USG - Ultrason",
+   56
+  ],
+  [
+   "    Nükleer Tıp",
+   138
+  ],
+  [
+   "    BT - Bilgisayarlı Tomografi",
+   218
+  ],
+  [
+   "    Mamografi",
+   5
+  ],
+  [
+   "    Renkli Doppler",
+   45
+  ],
+  [
+   "    Kemik Dansitometri",
+   13
+  ],
+  [
+   "    Girişimsel Radyoloji",
+   248
+  ],
+  [
+   "    Endoskopi",
+   49
+  ],
+  [
+   "    Anjio",
+   177
+  ],
+  [
+   "    Skopi",
+   32
+  ],
+  [
+   "    Diş",
+   13
+  ],
+  [
+   "    Ekokardiyografi",
+   13
+  ],
+  [
+   "    SFT",
+   3
+  ],
+  [
+   "    Diğer",
+   152
+  ],
+  [
+   "İlaç İstem"
+  ],
+  [
+   "  Temel ilaç",
+   9148
+  ],
+  [
+   "  Tümü (temel + diğer)",
+   22676
+  ]
+ ]
+}
