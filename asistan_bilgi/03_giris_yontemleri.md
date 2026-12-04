@@ -164,3 +164,8 @@ Genelde deneme için bir test kullanıcısı da istenir. Arama kökü ve kullan�
 - **Kim ne zaman girmeye çalıştı?** Yönetim Merkezi → **Giriş denemeleri** (90 gün). Mesajların tam listesi: 04, Bölüm 7.2.
 - **Ayrılan doktor:** Doktorlar listesinde **Pasifleştir**; bütün oturumları anında düşer.
 - **Sunumda farklı kişilerle giriş:** Admin ayrı çerez kullandığı için doktor oturumunu bozmaz; ama iki farklı doktor aynı tarayıcıda aynı anda açık olamaz. Ayrı Chrome profili ya da gizli pencere kullanın.
+
+## Ek ayrıntı (4 Aralık 2026)
+
+### Microsoft girişinde doğrulama kimde?
+Microsoft (Entra) hastanesinde doktorun **şifre ve MFA adımı OneNotes'ta değil, Microsoft'un kendi sayfasındadır.** Bu yüzden OneNotes'un robot doğrulaması (Turnstile) yalnız e-posta adımında çıkar. Turnstile kutusu asıl olarak **admin girişinde** ve **LDAP hastanesinin "Hastane şifreniz" adımında** görünür. Bilgi işlem "girişte iki kat doğrulama var mı?" derse: Microsoft yolunda MFA Microsoft tarafında; OneNotes ayrıca robot doğrulaması yapar.

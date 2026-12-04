@@ -107,3 +107,16 @@ Söylenmemeli: "sınırsız ölçekleniyor"; "100 doktor aynı anda test edildi"
 
 **"Fiyatınız ne?"**
 > Fiyatlandırma hastane bazında yapılıyor; size özel teklif için ürün sahibimiz dönüş yapacak. (Enes'e sorulmalı.)
+
+## Ek: Zaman aşımı, yeniden deneme ve sınırlar (4 Aralık 2026)
+
+### Tek bir işlemin zaman aşımı ve yeniden denemesi
+- **Ses → yazı (OpenAI):** her istek için üst sınır **15 dakika (900 sn)**; servis hatasında istemci **2 kez** otomatik yeniden dener. Ana model boş dönerse bir kez yedek modele düşülür.
+- **Analiz/raporlar (Gemini):** her çağrı **45 saniye** zaman aşımlı; geçici hatada (429, 5xx, zaman aşımı, bozuk yanıt) **3 denemeye** kadar artan beklemeyle yinelenir.
+- Kalıcı hatada doktora iç ayrıntı gösterilmez; sade mesaj döner (ör. "Yapay zekâ servisinin kullanım kotası geçici olarak doldu. Birkaç dakika sonra tekrar deneyin.").
+
+### Ses dosyası büyüklük sınırı
+48 MB'ı aşan ses: **"Ses dosyası çok büyük (48 MB üstü). Lütfen kaydı bölerek yeniden yükleyin."** (48 MB, 64 kbps'de ~100 dakikalık sestir; normal muayene kayıtları bunun çok altındadır.)
+
+### Tanıtım sitesi demo formu
+IP başına **saatte en çok 5 istek**; fazlası sessizce reddedilir. Ad, hastane ve iletişim alanları boşsa gönderilmez.

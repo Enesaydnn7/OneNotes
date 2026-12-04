@@ -195,3 +195,9 @@ Yüz yüze görüşmede telefon masanın ortasında. Yönetim ekranı yok; gör�
 | Hesabını kim açar/kapatır? | Hastane yöneticisi ya da OneNotes |
 | Şifresini unuttu? | OneNotes şifresi yok; hastane bilgi işlemine (Microsoft/Windows şifresi) |
 | Yönetici ne görür? | Kendi hastanesinin doktorlarını, raporlarını, skorlarını; izin varsa sesleri. Maliyet ve başka hastaneler yok. |
+
+## Ek: PDF raporlar (4 Aralık 2026)
+
+Üç rapor PDF olarak indirilebilir; başlıkları: **"AI EPİKRİZ"**, **"HASTA BİLGİLENDİRME ÖZETİ"**, **"YÖNETİM DEĞERLENDİRME RAPORU"**. A4, Türkçe karakter gömülü, başlık altında "OneNotes · otomatik oluşturulmuş rapor". Boş alanlar "belirtilmedi" yazar. Her PDF'in altında yasal uyarı vardır: *"Bu belge OneNotes tarafından yapay zeka desteğiyle otomatik oluşturulmuştur ve hekim onayı olmadan resmi belge yerine geçmez."* ve oluşturma tarih-saati. (4 Aralık'ta marka "OneNotes" olarak düzeltildi; eskiden "Klinik Görüşme Analiz Paneli" yazıyordu.)
+
+**Yönetim raporu PDF'indeki skor tablosu:** Genel, Empati, Netlik, Dinleme, Verimlilik (0–100); ayrıca güvenlik/üslup durumu (TEMİZ / DİKKAT / SORUN), tespitler, verimlilik notu, genel değerlendirme ve risk bayrağı. Bu PDF doktora değil, yalnız yönetici ve admin tarafına açıktır.

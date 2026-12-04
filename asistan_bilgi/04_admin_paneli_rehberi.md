@@ -356,3 +356,16 @@ Oturumlar: Microsoft/LDAP girişli oturum en geç 7 günde yeniden doğrulanır;
 | "E-posta ya da hastane şifresi hatalı…" | LDAP'ta yanlış şifre ya da hesap yok (bilerek aynı mesaj) |
 | "Hastanenizin kullanıcı dizinine (LDAP) şu an ulaşılamıyor…" | AD'ye erişilemiyor; bilgi işleme haber verin |
 | "Hastanenizin bu ayki OneNotes görüşme hakkı doldu. Yöneticinizle görüşün." | Hakkı artırın ya da "Sınırsız" |
+
+## Ek: Asistan'ın bildikleri ve sınırları (4 Aralık 2026)
+
+### Asistan her soruda CANLI sistem özeti alır
+Bilgi bankası belgelerine ek olarak her soruda Asistan'a sistemin o anki durumu otomatik eklenir: bugünün tarihi, panelin ortamı (TEST/CANLI), sunucu sürümü; **tüm hastanelerin listesi** ve her biri için açık/kapalı durumu, giriş yöntemi ve kurum alan adı, lisans başlangıç–bitiş, aktif/toplam doktor ve koltuk sayısı, aylık görüşme hakkı, bu ayki görüşme ve COMED aktarımı sayısı, hastane yöneticisi sayısı; eklentinin çalıştığı COMED adresleri. Yani Asistan'a "Şu an kaç hastanemiz var?", "X hastanesi hangi giriş yöntemini kullanıyor?", "Bu ay kaç görüşme oldu?" diye sorulabilir. (Maliyet önbelleği bozulmasın diye özete saat yazılmaz; dakika hassasiyetli rakam için panele bakın.)
+
+### Asistan'ın küçük sınırları
+- Modele sohbetin **son 40 mesajı** gider; daha eskisi bağlamdan düşer.
+- Bir soru en çok **12.000 karakter** olabilir.
+- Cevap çok uzarsa (~16.000 token) **"yarıda kesildi"** notuyla biter; soruyu bölerek tekrar sorun.
+- Cevap yazılırken **"Durdur"** ile kesilebilir; o ana kadar yazılan kısım saklanır.
+- Panelden girilen Claude (Anthropic) API anahtarı, Claude Console'dan alınan anahtardır; kaydedilmeden önce modele erişip erişmediği denenir. Ekranda yalnız son 4 hanesi görünür; tarayıcıya geri gönderilmez.
+- Model yazma kutusunun altından seçilir: **Opus 5.5** (en iyi) ya da **Sonnet 5.5** (daha hızlı, ~yarı fiyat).

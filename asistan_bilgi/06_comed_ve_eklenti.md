@@ -324,3 +324,26 @@ Genel kural: "tetkik/ilaç eklenmemiş" şikâyetinde önce **tanı var mı**, *
 - **"Başka doktorun COMED'ine yazar mı?"** Hayır. Eklenti COMED'de açık doktorla eklentideki hesabın aynı kişi olduğunu denetler; farklıysa kayıt ve aktarımı durdurur.
 - **"Doktor neyin yazıldığını nasıl bilecek?"** Balon günlüğü satır satır, gölge fare bölüm bölüm gösterir; yan panel "Sizin tamamlamanız gerekenler" ve "AI doldurdu, kontrol edin" listelerini verir; "COMED taslağı" her alanın durumunu gösterir.
 - **"Panelde gördüğümle COMED'e giden aynı mı?"** Evet, 24 Kasım'dan beri tek kaynak. Doktor COMED'de elle değiştirirse panel bunu görmez.
+
+## Ek: Yapay zekânın istem/doz kararları (4 Aralık 2026)
+
+### Bir cümle ne zaman "istem" sayılır?
+- **Tetkik/hizmet istemi sayılan kalıplar:** "çekelim / yapalım / isteyelim / bakalım / alalım / planlayalım / takalım / ekleyelim" (ör. "EKG çekelim", "kan alalım", "MR isteyelim", "ultrason bakalım", "holter takalım").
+- **İstem sayılmayanlar:** "faydalı olurdu", "gerekirse bakarız", "ileride düşünebiliriz" gibi olasılık cümleleri; hastanın geçmişte yaptırdığı ya da sonucu okunan tetkikler.
+- **İlaç istemi sayılan kalıplar:** "… yazıyorum", "… başlayalım", "… vereyim", "reçeteye ekleyelim".
+- **İlaçta istem sayılmayanlar:** hastanın zaten kullandığı ilaçlar (öyküye gider), "devam edin", "gerekirse kullanın", doktorun "vermiyorum/yazmıyorum" dedikleri.
+
+### Grup istekleri tek tek açılır
+"Kardiyak enzimler" → **Troponin I** + **CK-MB**; "karaciğer fonksiyonları" → **ALT** + **AST**. Ama doktor neyi kastettiğini açıkça söylemediyse ve tahmin gerekiyorsa o grup hiç yazılmaz (uydurma tetkik istemektense eksik bırakılır).
+
+### İlaç günlük sıklığı
+"8 saatte bir" → günde **3**, "12 saatte bir"/"sabah akşam" → **2**, "6 saatte bir" → **4**, "günde bir"/"sabahları" → **1**. Haftalık/aylık ya da "gerektiğinde" ise sıklık **boş**. Doz ya da sıklık hiç söylenmediyse tahmin edilmez; boş kalan için COMED'in o ilaca ait varsayılanı kullanılır, doktor tamamlar.
+
+### ICD: epikrizde her zaman kod, gerekirse semptom kodu
+Doktor epikrizinde **her zaman 1–3 ICD-10 kodu** üretilir (en olası ilk sırada). Tanı net değilse semptom kodu verilir (baş ağrısı → R51, göğüs ağrısı → R07.4, karın ağrısı → R10.4). Bu epikriz raporundaki koddur; COMED kartına yazarken yine yalnız hastanenin ICD kataloğunda **bulunan** kod eklenir, bulunmazsa doktora bırakılır.
+
+### COMED'in kapalı listeleri (yapay zekâ bunlardan seçer, serbest metin yazmaz)
+- **Ağrı niteliği:** Keskin, Bastırıcı, Kolik, Ezici, Dolgunluk, Saplanıcı, Künt, Yanıcı, Stabilize. ("Baskı/basınç şeklinde" → Bastırıcı.)
+- **Ağrı ritmi:** Sürekli veya Aralıklı.
+- **Tedavi planı:** Ayaktan takip ve tedavi, Yatarak takip ve tedavi, Ayaktan/Yatarak cerrahi girişim, Rehabilitasyon, Palyatif tedavi, Günübirlik Tedavi, Kemik İliği Nakli. Konuşulmadıysa genellikle "Ayaktan takip ve tedavi".
+- **Soygeçmiş** yalnız sabit akraba (Babası, Annesi, Erkek/Kız Kardeşi, Diğer) ve hastalık (Diyabet, Guatr, Hipertansiyon, Kan Hastalığı, KAH, Malignite, Diğer) seçeneklerine eşlenir.

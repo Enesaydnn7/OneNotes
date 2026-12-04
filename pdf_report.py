@@ -103,7 +103,7 @@ def _bullets(items, empty):
 
 def _header(story, title, tarih=None):
     story.append(Paragraph(title, S_TITLE))
-    story.append(Paragraph("Klinik Görüşme Analiz Paneli · otomatik oluşturulmuş rapor", S_SUB))
+    story.append(Paragraph("OneNotes · otomatik oluşturulmuş rapor", S_SUB))
     story.append(HRFlowable(width="100%", thickness=1.1, color=INK, spaceAfter=8))
     if tarih:
         story.append(Paragraph(f"Rapor tarihi: {escape(str(tarih), quote=False)}", ParagraphStyle(
@@ -114,7 +114,7 @@ def _footer(story):
     story.append(Spacer(1, 14))
     story.append(HRFlowable(width="100%", thickness=0.6, color=LINE, spaceBefore=6, spaceAfter=5))
     story.append(Paragraph(
-        f"Bu belge Klinik Görüşme Analiz Paneli tarafından yapay zeka desteğiyle "
+        f"Bu belge OneNotes tarafından yapay zeka desteğiyle "
         f"otomatik oluşturulmuştur ve hekim onayı olmadan resmi belge yerine geçmez. "
         f"Oluşturma: {datetime.now().strftime('%d.%m.%Y %H:%M')}", S_FOOT))
 

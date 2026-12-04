@@ -134,3 +134,14 @@ Tam liste 00'da. Ürünle ilgili başlıcaları:
 - COMED istem katalog eşleştirmesinin iyileştirilmesi (ölçüm ve plan: 00 ve 06).
 - Sunucu tarafında oturum iptali (bkz. 02).
 - İngilizce sürüm, iPhone uygulaması ve iPhone'da Microsoft girişi.
+
+## Ek ayrıntılar (4 Aralık 2026)
+
+### Hangi ses biçimleri yüklenebilir?
+Sunucu şu biçimleri kabul eder: **WebM, MP3, WAV, M4A, OGG, FLAC** (MP4/MPEG/MPGA dahil). Tarayıcı kaydı genelde WebM, mobil kayıt M4A'dır; ikisi de desteklenir. Tanınmayan biçimde "Desteklenmeyen ses biçimi. Lütfen WebM, MP3, WAV, M4A, OGG veya FLAC kullanın." denir. Ses dönüştürülmeden, geldiği gibi yapay zekâ ses servisine iletilir.
+
+### Analiz: tek görüşmeden beş paralel yapay zekâ çağrısı
+Rol tespiti bittikten sonra aynı görüşme metninden **beş yapay zekâ çağrısı aynı anda (paralel)** yapılır: (1) hasta özeti, (2) doktor epikrizi + iletişim koçluğu, (3) yönetici raporu, (4) COMED taslağı, (5) veri seviyesi (gizlilik sınıfı). Hepsi "sıcaklık 0" ile çalışır; biri hata verse bile diğerleri tamamlanır, analiz bütünüyle çökmez.
+
+### Tanıtım sitesi (onenotes.ai) — güncel hâli
+Koyu, kısa videolu, rakiplerden (Tandem/Abridge tarzı) esinlenen bir açılış; "Giriş yap" → /giris. Sloganı yaklaşık **"Ekrana değil, hastanıza bakın."** ve üç kart: **dinler / notu hazırlar / COMED'e aktarır.** Metinde uydurma müşteri adı, istatistik, referans ya da sertifika **yoktur** — bilerek, her şey ürünün kendi gerçeğine dayanır. Dil dosyalarından pratikte yalnız Türkçe ve İngilizce doludur. (Site yenilenmesi sürüyor; ayrıntılar doğrulanmalı.)
