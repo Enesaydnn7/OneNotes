@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>OneNotes · Asistan</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/static/style.css" rel="stylesheet">
+  <link href="/static/admin.css?v={{ asset_v }}" rel="stylesheet">
+  <link href="/static/brand.css?v={{ asset_v }}" rel="stylesheet">
+  <link href="/static/asistan.css?v={{ asset_v }}" rel="stylesheet">
+</head>
+<body class="as-page">
+{% include "_ortam.html" %}
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark brand-new"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0d0d0d"/><path d="M10 13v6M14 10v12M18 12.5v7M22 14.5v3" stroke="#c2f26f" stroke-width="2.4" stroke-linecap="round"/></svg></span>
+        <div>
+          <div class="brand-name">OneNotes · Asistan</div>
+          <div class="brand-sub">sistem, panel ve müşteri soruları için ekip asistanı</div>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <a class="pill pill-link" href="/admin/yonetim"><i class="bi bi-hospital"></i> Yönetim Merkezi</a>
+        <a class="pill pill-link" href="/admin"><i class="bi bi-mic"></i> Ses kayıtları</a>
+        <a class="pill pill-link" href="/admin/eklenti"><i class="bi bi-puzzle"></i> Eklenti ayarları</a>
+        <a class="pill pill-link current" href="/admin/asistan"><i class="bi bi-stars"></i> Asistan</a>
+        <a class="pill pill-out" href="/admin/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="as-shell" id="as-shell">
+    <aside class="as-side" id="as-side" aria-label="Sohbetler">
+      <button class="as-new" id="as-new" type="button"><i class="bi bi-plus-lg"></i> Yeni sohbet</button>
+      <label class="as-search"><i class="bi bi-search"></i><input id="as-q" type="search" placeholder="Sohbetlerde ara" autocomplete="off"></label>
+      <div class="as-list" id="as-list" role="list"></div>
+
+      <section class="as-cost" aria-label="Asistan maliyeti">
+        <div class="as-cost-head"><span>Asistan maliyeti</span><i class="bi bi-info-circle" title="Claude API'ye ödenen tutar (USD). Her cevabın tutarı cevabın altında yazar."></i></div>
+        <div class="as-cost-grid">
+          <div><span>Bugün</span><b id="c-today">–</b></div>
+          <div><span>Bu ay</span><b id="c-month">–</b></div>
+          <div><span>Toplam</span><b id="c-total">–</b></div>
+        </div>
+        <div class="as-cost-sub" id="c-sub">&nbsp;</div>
+      </section>
+      <button class="as-settings-btn" id="as-settings" type="button"><i class="bi bi-gear"></i> Ayarlar <span class="as-key-dot" id="as-key-dot" title=""></span></button>
+    </aside>
+
+    <section class="as-main">
+      <div class="as-tabbar">
+        <button class="as-icon-btn as-side-toggle" id="as-side-toggle" type="button" title="Sohbetler" aria-label="Sohbetleri göster"><i class="bi bi-layout-sidebar"></i></button>
+        <div class="as-tabs" id="as-tabs" role="tablist" aria-label="Açık sohbetler"></div>
+        <button class="as-icon-btn" id="as-tab-new" type="button" title="Yeni sekme" aria-label="Yeni sohbet sekmesi"><i class="bi bi-plus-lg"></i></button>
+      </div>
+
+      <div class="as-banner hidden" id="as-banner" role="alert"></div>
+
+      <div class="as-chat" id="as-chat" aria-live="polite"></div>
+
+      <form class="as-composer" id="as-form" autocomplete="off">
+        <div class="as-box">
+          <textarea id="as-input" rows="1" maxlength="12000" placeholder="Sorunuzu yazın…"></textarea>
+          <button class="as-send" id="as-send" type="submit" title="Gönder (Enter)" aria-label="Gönder"><i class="bi bi-arrow-up"></i></button>
+          <button class="as-send as-stop hidden" id="as-stop" type="button" title="Durdur" aria-label="Cevabı durdur"><i class="bi bi-stop-fill"></i></button>
+        </div>
+        <div class="as-hint"><span>Enter gönderir · Shift+Enter yeni satır</span><span>Asistan yalnız anlatır, panelde işlem yapmaz. Yanılabilir; müşteriye kesin söz vermeden önce teyit edin.</span></div>
+      </form>
+    </section>
+  </main>
+
+  <dialog class="as-dialog" id="as-dialog" aria-labelledby="as-dialog-title">
+    <form method="dialog" class="as-dialog-inner" id="as-key-form">
+      <div class="as-dialog-head">
+        <h2 id="as-dialog-title"><i class="bi bi-gear"></i> Asistan ayarları</h2>
+        <button class="as-icon-btn" value="cancel" type="submit" aria-label="Kapat"><i class="bi bi-x-lg"></i></button>
+      </div>
+
+      <section class="as-set">
+        <h3>Claude API anahtarı</h3>
+        <p class="as-set-state" id="k-state">–</p>
+        <div class="as-key-row" id="k-edit">
+          <input id="k-input" type="password" placeholder="sk-ant-… anahtarını buraya yapıştırın" autocomplete="off" spellcheck="false">
+          <button class="mini-btn primary" id="k-save" type="button">Kaydet ve dene</button>
+        </div>
+        <p class="as-set-note" id="k-note">Anahtar sunucuda saklanır; tarayıcıya geri gönderilmez, burada yalnız son 4 hanesi görünür. Kaydederken Claude'a ücretsiz bir deneme isteği gider.</p>
+        <p class="as-set-msg" id="k-msg" role="status"></p>
+        <button class="mini-btn as-danger hidden" id="k-delete" type="button"><i class="bi bi-trash3"></i> Anahtarı kaldır</button>
+      </section>
+
+      <section class="as-set">
+        <h3>Model</h3>
+        <p id="m-model">–</p>
+      </section>
+
+      <section class="as-set">
+        <h3>Asistanın bildikleri</h3>
+        <p class="as-set-note">Asistan aşağıdaki belgelerden ve sistemin o anki özetinden (sürüm, hastaneler, giriş yöntemleri, sayılar) cevap verir. Kod, şifre ve anahtarlar bu belgelerde yoktur.</p>
+        <ul class="as-docs" id="m-docs"></ul>
+      </section>
+    </form>
+  </dialog>
+
+  <template id="tpl-empty">
+    <div class="as-empty">
+      <div class="as-empty-mark"><i class="bi bi-stars"></i></div>
+      <h1>Ne sormak istersiniz?</h1>
+      <p>OneNotes'un nasıl çalıştığını, paneldeki işlerin adımlarını ve müşterinin sorularına verilecek cevapları sorabilirsiniz.</p>
+      <div class="as-suggest" id="as-suggest"></div>
+    </div>
+  </template>
+
+  <script src="/static/asistan.js?v={{ asset_v }}"></script>
+</body>
+</html>

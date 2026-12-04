@@ -1788,6 +1788,47 @@ def _init_tenancy(c):
             record_id BIGINT
         )
     """)
+    # Admin paneli Asistanı (4 Aralık): sohbetler, mesajlar ve her cevabın
+    # token/maliyeti. Sohbetler adminlerin ortak defteri; silinen sohbet gizlenir,
+    # maliyeti toplamda kalır.
+    real = "DOUBLE PRECISION" if DATABASE_URL else "REAL"
+    c.execute(f"""
+        CREATE TABLE IF NOT EXISTS asistan_sohbetler (
+            id {pk},
+            baslik TEXT NOT NULL DEFAULT '',
+            admin_user TEXT NOT NULL DEFAULT '',
+            silindi INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    """)
+    c.execute(f"""
+        CREATE TABLE IF NOT EXISTS asistan_mesajlar (
+            id {pk},
+            sohbet_id BIGINT NOT NULL,
+            rol TEXT NOT NULL,
+            metin TEXT NOT NULL DEFAULT '',
+            durum TEXT NOT NULL DEFAULT 'ok',
+            model TEXT NOT NULL DEFAULT '',
+            input_tokens INTEGER NOT NULL DEFAULT 0,
+            output_tokens INTEGER NOT NULL DEFAULT 0,
+            cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+            cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+            cost_usd {real} NOT NULL DEFAULT 0,
+            sure_ms INTEGER NOT NULL DEFAULT 0,
+            geri_bildirim INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS ix_asistan_mesajlar_sohbet ON asistan_mesajlar(sohbet_id, id)")
+    # Panelden değiştirilen ayarlar (ör. Asistan'ın API anahtarı).
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS app_settings (
+            name TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        )
+    """)
     c.execute("CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY, at TEXT NOT NULL)")
     if _migration_once(c, "owner_role_v1"):
         # Hasta uygulamasından gelen eski kayıtlar: metadata'da api_role=patient ya da
@@ -2566,3 +2607,110 @@ def live_for_hospital(hospital_id: int) -> list[dict]:
         rows = [dict(row) for row in c.execute(
             "SELECT * FROM live_sessions WHERE hospital_id=?", (hospital_id,)).fetchall()]
     return [row for row in rows if _live_fresh(row)]
+
+
+# ---- Ayarlar (panelden değiştirilen) ----
+def setting_get(name: str) -> str:
+    with _lock, _conn() as c:
+        row = c.execute("SELECT value FROM app_settings WHERE name=?", (name,)).fetchone()
+    return row["value"] if row else ""
+
+
+def setting_set(name: str, value: str) -> None:
+    with _lock, _conn() as c:
+        if value:
+            if c.execute("SELECT 1 FROM app_settings WHERE name=?", (name,)).fetchone():
+                c.execute("UPDATE app_settings SET value=?, updated_at=? WHERE name=?", (value, _now(), name))
+            else:
+                c.execute("INSERT INTO app_settings (name, value, updated_at) VALUES (?, ?, ?)",
+                          (name, value, _now()))
+        else:
+            c.execute("DELETE FROM app_settings WHERE name=?", (name,))
+
+
+# ---- Admin paneli Asistanı ----
+_ASISTAN_COST_SQL = """SELECT s.id, s.baslik, s.created_at, s.updated_at,
+                              COALESCE(SUM(m.cost_usd), 0) AS cost_usd,
+                              COUNT(m.id) AS mesaj_sayisi
+                       FROM asistan_sohbetler s LEFT JOIN asistan_mesajlar m ON m.sohbet_id=s.id"""
+
+
+def asistan_sohbet_olustur(admin_user: str, baslik: str = "") -> dict:
+    now = _now()
+    with _lock, _conn() as c:
+        sid = _insert_id(c, """INSERT INTO asistan_sohbetler (baslik, admin_user, silindi, created_at, updated_at)
+                               VALUES (?, ?, 0, ?, ?)""", (baslik, admin_user, now, now))
+    return asistan_sohbet(sid)
+
+
+def asistan_sohbet(sohbet_id: int) -> dict | None:
+    with _lock, _conn() as c:
+        row = c.execute(_ASISTAN_COST_SQL + " WHERE s.id=? AND s.silindi=0 GROUP BY s.id, s.baslik, "
+                        "s.created_at, s.updated_at", (sohbet_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def asistan_sohbetler(limit: int = 200) -> list[dict]:
+    with _lock, _conn() as c:
+        rows = c.execute(_ASISTAN_COST_SQL + " WHERE s.silindi=0 GROUP BY s.id, s.baslik, s.created_at, "
+                         "s.updated_at ORDER BY s.updated_at DESC, s.id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(row) for row in rows]
+
+
+def asistan_sohbet_guncelle(sohbet_id: int, baslik: str | None = None, silindi: bool | None = None) -> bool:
+    sets, params = ["updated_at=?"], [_now()]
+    if baslik is not None:
+        sets.append("baslik=?")
+        params.append(baslik)
+    if silindi is not None:
+        sets.append("silindi=?")
+        params.append(int(silindi))
+    with _lock, _conn() as c:
+        cur = c.execute(f"UPDATE asistan_sohbetler SET {', '.join(sets)} WHERE id=? AND silindi=0",
+                        (*params, sohbet_id))
+        return cur.rowcount > 0
+
+
+def asistan_mesajlar(sohbet_id: int) -> list[dict]:
+    with _lock, _conn() as c:
+        rows = c.execute("SELECT * FROM asistan_mesajlar WHERE sohbet_id=? ORDER BY id",
+                         (sohbet_id,)).fetchall()
+    return [dict(row) for row in rows]
+
+
+def asistan_mesaj_ekle(sohbet_id: int, rol: str, metin: str, **usage) -> dict:
+    fields = ("durum", "model", "input_tokens", "output_tokens", "cache_read_tokens",
+              "cache_write_tokens", "cost_usd", "sure_ms")
+    values = {name: usage[name] for name in fields if name in usage}
+    now = _now()
+    with _lock, _conn() as c:
+        cols = ["sohbet_id", "rol", "metin", "created_at", *values]
+        mid = _insert_id(c, f"INSERT INTO asistan_mesajlar ({', '.join(cols)}) VALUES "
+                            f"({', '.join('?' * len(cols))})",
+                         (sohbet_id, rol, metin, now, *values.values()))
+        c.execute("UPDATE asistan_sohbetler SET updated_at=? WHERE id=?", (now, sohbet_id))
+        row = c.execute("SELECT * FROM asistan_mesajlar WHERE id=?", (mid,)).fetchone()
+    return dict(row)
+
+
+def asistan_geri_bildirim(mesaj_id: int, deger: int) -> bool:
+    with _lock, _conn() as c:
+        cur = c.execute("UPDATE asistan_mesajlar SET geri_bildirim=? WHERE id=? AND rol='assistant'",
+                        (deger, mesaj_id))
+        return cur.rowcount > 0
+
+
+def asistan_maliyet() -> dict:
+    """Asistan'ın harcaması (silinen sohbetler dahil): bugün, bu ay, toplam."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    with _lock, _conn() as c:
+        def total(where: str = "", params=()) -> dict:
+            row = c.execute("SELECT COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS cevap, "
+                            "COALESCE(SUM(input_tokens + cache_read_tokens + cache_write_tokens), 0) AS giris, "
+                            "COALESCE(SUM(output_tokens), 0) AS cikis "
+                            "FROM asistan_mesajlar WHERE rol='assistant'" + where, params).fetchone()
+            return {"usd": float(row["usd"] or 0), "cevap": int(row["cevap"] or 0),
+                    "giris_token": int(row["giris"] or 0), "cikis_token": int(row["cikis"] or 0)}
+        return {"bugun": total(" AND created_at >= ?", (today,)),
+                "bu_ay": total(" AND created_at >= ?", (_month_start(),)),
+                "toplam": total()}

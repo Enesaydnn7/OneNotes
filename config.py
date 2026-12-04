@@ -101,6 +101,14 @@ CAPTCHA_PROVIDER = os.getenv("CAPTCHA_PROVIDER", "").strip().lower()
 CAPTCHA_SITE_KEY = os.getenv("CAPTCHA_SITE_KEY", "").strip()
 CAPTCHA_SECRET_KEY = os.getenv("CAPTCHA_SECRET_KEY", "").strip()
 
+# Admin paneli Asistanı (Claude). Anahtar .env'de yoksa admin panelinden girilir
+# (Asistan > Ayarlar) ve veritabanında durur; .env'deki her zaman önce gelir.
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
+ASISTAN_MODEL = os.getenv("ASISTAN_MODEL", "claude-opus-5-5").strip()
+# low | medium | high | xhigh | max — cevabın ne kadar düşünülerek verileceği.
+ASISTAN_EFFORT = os.getenv("ASISTAN_EFFORT", "high").strip().lower()
+ASISTAN_MAX_TOKENS = int(os.getenv("ASISTAN_MAX_TOKENS", "16000"))
+
 
 def label() -> str:
     return f"Gemini · {GEMINI_MODEL}"

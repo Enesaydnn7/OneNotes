@@ -45,6 +45,7 @@ import pdf_report
 import db
 import auth
 import comed_api
+import asistan
 import console
 import roller
 import comed_integration
@@ -160,6 +161,8 @@ auth.hesaplari_hazirla()
 
 console.templates = templates
 app.include_router(console.router)
+asistan.templates = templates
+app.include_router(asistan.router)
 
 print(
     f"[klinik-analiz] surum={config.APP_VERSION} analiz={config.GEMINI_MODEL} "

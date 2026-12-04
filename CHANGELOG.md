@@ -1,3 +1,17 @@
+## Admin paneli Asistanı — 4 Aralık 2026 · önce test ortamında (sürüm numarası PoC sonrası)
+
+- Admin üst menüsünde yeni **Asistan** sayfası (`/admin/asistan`): kodu görmeyen ekip
+  üyesinin sistemi, panel işlerini ve müşteri sorularını sorabildiği sohbet (Claude Opus 5.5).
+  Yalnız anlatır, panelde işlem yapmaz.
+- Bilgi bankası `asistan_bilgi/*.md` (ürün, güvenlik/KVKK, giriş yöntemleri, admin rehberi,
+  doktor/yönetici kullanımı, COMED ve eklenti, maliyet, SSS ve kararlar) + her soruda
+  sistemin özeti (sürüm, hastaneler, giriş yöntemleri, sayılar). Şifre, anahtar, kod yok.
+- Solda sohbet geçmişi ve arama, üstte sekmeler; cevap akarak gelir, "Durdur" yazılanı saklar;
+  kopyala, 👍/👎, yeniden adlandır, sil.
+- Maliyet yalnız burada: her cevabın token ve $ tutarı, solda Bugün / Bu ay / Toplam.
+  Bilgi bankası 1 saat önbellekte (aynı saatteki sorular ucuz).
+- API anahtarı `.env`'de (`ANTHROPIC_API_KEY`) ya da Asistan › Ayarlar'dan; kaydederken
+  denenir, ekranda yalnız son 4 hanesi görünür.
 ## v4.5.0 — 3 Aralık 2026 · Eklenti: gölge fare istem ekranlarını da gösterir (PoC sonrası yayın)
 
 - Aktarımdan sonra gölge fare formdaki bölümleri gösterdikten sonra, istem
