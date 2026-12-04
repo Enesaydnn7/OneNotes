@@ -85,6 +85,7 @@ _CSP = "; ".join((
     "object-src 'none'",
     "form-action 'self' https://login.microsoftonline.com",
 ))
+_CSP_EMBED = _CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -119,6 +120,10 @@ async def same_origin_writes(request: Request, call_next):
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
+    if request.url.path == "/admin/asistan" and request.query_params.get("gomulu") == "1":
+        # Asistan baloncuğu: admin sayfası bu sayfayı kendi içinde (yalnız aynı site) açar.
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["Content-Security-Policy"] = _CSP_EMBED
     for key, value in _SECURITY_HEADERS.items():
         response.headers.setdefault(key, value)
     if config.COOKIE_SECURE:

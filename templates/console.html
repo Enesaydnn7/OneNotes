@@ -423,5 +423,6 @@
   <div class="c-toast hidden" id="toast" role="status"></div>
   {% if not admin %}<script src="/static/report_view.js?v={{ asset_v }}"></script>{% endif %}
   <script src="/static/console.js?v={{ asset_v }}"></script>
+  {% if admin %}<link href="/static/asistan_balon.css?v={{ asset_v }}" rel="stylesheet"><script src="/static/asistan_balon.js?v={{ asset_v }}" defer></script>{% endif %}
 </body>
 </html>

@@ -1,0 +1,24 @@
+/* Admin sayfalarının sağ altındaki Asistan baloncuğu ve penceresi. */
+.asb-btn{position:fixed;right:24px;bottom:24px;z-index:900;width:58px;height:58px;border-radius:50%;border:0;background:#0d0d0d;color:#c2f26f;font-size:23px;display:grid;place-items:center;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.22);transition:transform .15s,box-shadow .15s}
+.asb-btn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.28)}
+.asb-btn:focus-visible{outline:3px solid rgba(194,242,111,.8);outline-offset:3px}
+.asb-btn .asb-close{display:none;color:#fff;font-size:18px}
+.asb-btn.open>.bi{display:none}
+.asb-btn.open .asb-close{display:block}
+
+.asb-panel{position:fixed;right:24px;bottom:96px;z-index:899;width:min(440px,calc(100vw - 32px));height:min(700px,calc(100vh - 128px));display:flex;flex-direction:column;background:#fff;border:1px solid #e6e6e2;border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.24);animation:asb-in .18s ease-out}
+.asb-panel[hidden]{display:none}
+.asb-head{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-bottom:1px solid #e6e6e2;background:#fbfbfa}
+.asb-mark{width:30px;height:30px;border-radius:9px;background:#0d0d0d;color:#c2f26f;display:grid;place-items:center;font-size:14px;flex:0 0 auto}
+.asb-title{display:flex;flex-direction:column;line-height:1.2;flex:1;min-width:0}
+.asb-title b{font-size:14.5px;font-weight:600;color:#0d0d0d}
+.asb-title small{font-size:11.5px;color:#62625e}
+.asb-icon{width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:#62625e;display:grid;place-items:center;cursor:pointer;text-decoration:none;font-size:14px}
+.asb-icon:hover{background:#ececea;color:#0d0d0d}
+.asb-body{flex:1;min-height:0}
+.asb-body iframe{width:100%;height:100%;border:0;display:block}
+@keyframes asb-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (max-width:600px){
+  .asb-btn{right:14px;bottom:14px}
+  .asb-panel{right:8px;left:8px;bottom:84px;width:auto;height:calc(100vh - 104px)}
+}

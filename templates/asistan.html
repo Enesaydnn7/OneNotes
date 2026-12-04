@@ -12,8 +12,8 @@
   <link href="/static/brand.css?v={{ asset_v }}" rel="stylesheet">
   <link href="/static/asistan.css?v={{ asset_v }}" rel="stylesheet">
 </head>
-<body class="as-page">
-{% include "_ortam.html" %}
+<body class="as-page{% if gomulu %} as-embed{% endif %}">
+{% if not gomulu %}{% include "_ortam.html" %}
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -31,7 +31,7 @@
         <a class="pill pill-out" href="/admin/logout"><i class="bi bi-box-arrow-right"></i> Çıkış</a>
       </div>
     </div>
-  </header>
+  </header>{% endif %}
 
   <main class="as-shell" id="as-shell">
     <aside class="as-side" id="as-side" aria-label="Sohbetler">

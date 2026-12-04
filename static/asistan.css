@@ -151,3 +151,20 @@
   .as-hint span:last-child{display:none}
   .topbar-meta{flex-wrap:wrap}
 }
+
+/* Gömülü kip (?gomulu=1): admin sayfalarındaki baloncuğun penceresi. Dar alan:
+   sol liste telefondaki gibi üstten açılır, öneriler tek sütun. */
+.as-embed .as-shell{grid-template-columns:1fr}
+.as-embed .as-side{position:fixed;z-index:50;top:0;bottom:0;left:0;width:280px;transform:translateX(-100%);transition:transform .2s;box-shadow:0 0 40px rgba(0,0,0,.2)}
+.as-embed .as-shell.side-open .as-side{transform:none}
+.as-embed .as-side-toggle{display:grid}
+.as-embed .as-tabbar{padding:8px 10px 0}
+.as-embed .as-banner{margin:10px 12px 0}
+.as-embed .as-thread{padding:18px 14px 28px}
+.as-embed .as-composer{padding:0 12px 10px}
+.as-embed .as-hint span:last-child{display:none}
+.as-embed .as-empty{padding:28px 16px 20px}
+.as-embed .as-empty h1{font-size:19px}
+.as-embed .as-empty p{font-size:13.5px;margin-bottom:18px}
+.as-embed .as-suggest{grid-template-columns:1fr}
+.as-embed .as-sug:nth-child(n+5){display:none}

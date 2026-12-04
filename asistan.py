@@ -262,8 +262,11 @@ class KeyIn(BaseModel):
 async def asistan_page(request: Request):
     if not _admin_session(request):
         return RedirectResponse("/admin/login", status_code=303)
-    return templates.TemplateResponse(request, "asistan.html", {"version": config.APP_VERSION,
-                                                                "user": auth.ADMIN_USER})
+    # ?gomulu=1: admin sayfalarının sağ altındaki baloncuğun penceresi (aynı sayfa,
+    # üst bar ve sol liste gizli). Yalnız kendi sitemizin çerçevesinde açılır (main.py).
+    return templates.TemplateResponse(request, "asistan.html", {
+        "version": config.APP_VERSION, "user": auth.ADMIN_USER,
+        "gomulu": request.query_params.get("gomulu") == "1"})
 
 
 @router.get("/admin/api/asistan/durum")

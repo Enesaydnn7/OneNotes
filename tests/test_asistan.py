@@ -133,6 +133,28 @@ class AsistanTests(unittest.TestCase):
         self.assertEqual(doctor.get("/admin/asistan", follow_redirects=False).status_code, 303)
         doctor.close()
 
+    def test_bubble_on_admin_pages_only_and_embed_frames_same_site(self):
+        for path in ("/admin", "/admin/yonetim", "/admin/eklenti"):
+            self.assertIn("/static/asistan_balon.js", self.admin.get(path).text, path)
+        hid = self.admin.post("/admin/api/yonetim/hospitals", headers=H, json={"name": "Balon"}).json()["id"]
+        self.admin.post(f"/admin/api/yonetim/hospitals/{hid}/managers", headers=H,
+                        json={"display_name": "Yönetici", "username": "balon.yonetici", "password": "Gecici-Sifre-123"})
+        manager = TestClient(main.app)
+        manager.cookies.set(auth.MANAGER_COOKIE, auth.token_uret("balon.yonetici", "manager"))
+        page = manager.get("/hastane")
+        manager.close()
+        if page.status_code == 200 and "<html" in page.text:
+            self.assertNotIn("asistan_balon", page.text)
+        full = self.admin.get("/admin/asistan")
+        self.assertEqual(full.headers["x-frame-options"], "DENY")
+        self.assertIn("frame-ancestors 'none'", full.headers["content-security-policy"])
+        embed = self.admin.get("/admin/asistan?gomulu=1")
+        self.assertEqual(embed.headers["x-frame-options"], "SAMEORIGIN")
+        self.assertIn("frame-ancestors 'self'", embed.headers["content-security-policy"])
+        self.assertIn("as-embed", embed.text)
+        self.assertNotIn('class="topbar"', embed.text)
+        self.assertEqual(self.anon.get("/admin/asistan?gomulu=1", follow_redirects=False).status_code, 303)
+
     def test_writes_need_console_header(self):
         self.assertEqual(self.admin.post(f"{API}/sohbetler").status_code, 403)
 
