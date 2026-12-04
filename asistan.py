@@ -40,7 +40,12 @@ BILGI_DIR = Path(__file__).resolve().parent / "asistan_bilgi"
 KEY_SETTING = "anthropic_api_key"
 HISTORY_LIMIT = 40          # modele giden son mesaj sayısı
 MAX_QUESTION_CHARS = 12000
-MODEL_LABELS = {"claude-opus-5-5": "Claude Opus 5.5"}
+MODEL_LABELS = {"claude-opus-5-5": "Claude Opus 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5"}
+# Sohbet kutusundaki seçici: en iyi cevap ya da aynı bilgiyle yarı fiyat.
+MODELS = [
+    {"id": "claude-opus-5-5", "ad": "Opus 5.5", "aciklama": "En iyi cevap"},
+    {"id": "claude-sonnet-5-5", "ad": "Sonnet 5.5", "aciklama": "Hızlı, yaklaşık yarı fiyat"},
+]
 _STOPPED: set[int] = set()  # "Durdur"a basılan sohbetler (tek süreç: uvicorn tek işçi)
 
 PERSONA = """Sen "OneNotes Asistan"sın: OneNotes ekibinin iç asistanı. Seni kullanan kişi
@@ -244,6 +249,7 @@ def _message_view(row: dict) -> dict:
 # ---------------------------------------------------------------- sayfalar
 class QuestionIn(BaseModel):
     metin: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    model: str | None = None
 
 
 class TitleIn(BaseModel):
@@ -274,7 +280,8 @@ async def asistan_status(session: dict = Depends(console_admin)):
     _, belgeler = bilgi_bankasi()
     return {"anahtar": _key_view(), "model": model_label(config.ASISTAN_MODEL),
             "effort": config.ASISTAN_EFFORT, "belgeler": belgeler, "maliyet": db.asistan_maliyet(),
-            "fiyat": pricing.CLAUDE_PRICES.get(config.ASISTAN_MODEL)}
+            "fiyat": pricing.CLAUDE_PRICES.get(config.ASISTAN_MODEL), "varsayilan_model": config.ASISTAN_MODEL,
+            "modeller": [{**m, "fiyat": pricing.CLAUDE_PRICES.get(m["id"])} for m in MODELS]}
 
 
 @router.put("/admin/api/asistan/anahtar")
@@ -364,7 +371,7 @@ async def asistan_ask(sohbet_id: int, body: QuestionIn, session: dict = Depends(
     if not sohbet.get("baslik"):
         db.asistan_sohbet_guncelle(sohbet_id, baslik=_title_from(question))
     messages = api_messages(db.asistan_mesajlar(sohbet_id))
-    model = config.ASISTAN_MODEL
+    model = body.model if body.model in {m["id"] for m in MODELS} else config.ASISTAN_MODEL
 
     async def events():
         started = time.monotonic()

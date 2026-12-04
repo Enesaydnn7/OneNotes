@@ -1,4 +1,4 @@
-## Admin paneli Asistanı — 4 Aralık 2026 · önce test ortamında (sürüm numarası PoC sonrası)
+## v4.5.0 (sunucu) — 4 Aralık 2026 · Admin paneli Asistanı
 
 - Admin üst menüsünde yeni **Asistan** sayfası (`/admin/asistan`): kodu görmeyen ekip
   üyesinin sistemi, panel işlerini ve müşteri sorularını sorabildiği sohbet (Claude Opus 5.5).
@@ -12,6 +12,9 @@
   Bilgi bankası 1 saat önbellekte (aynı saatteki sorular ucuz).
 - API anahtarı `.env`'de (`ANTHROPIC_API_KEY`) ya da Asistan › Ayarlar'dan; kaydederken
   denenir, ekranda yalnız son 4 hanesi görünür.
+- Admin sayfalarının sağ altında Asistan baloncuğu (küçük pencere); model seçici:
+  Opus 5.5 (en iyi) / Sonnet 5.5 (yaklaşık yarı fiyat).
+- Bilgi bankası: PoC bitti, 4.5.0 mağaza incelemesinde, canlı v4.5.0.
 ## v4.5.0 — 3 Aralık 2026 · Eklenti: gölge fare istem ekranlarını da gösterir (PoC sonrası yayın)
 
 - Aktarımdan sonra gölge fare formdaki bölümleri gösterdikten sonra, istem

@@ -221,7 +221,7 @@ C: Hayır, yalnız anlatır. Plan aşamalı: (1) kişiye özel admin hesapları,
 | 2 Ara | Asistan geliştiricinin hafızasına bağlanmaz; ayrı, temiz bilgi bankası | İç notlarda sunucu bilgisi var |
 | 3 Ara | Mağazada 4.4.2 yayında | Eşleşme ve kart açma kilidi bu sürümde |
 | 3 Ara | **LDAP beklemeye alındı, öncelik Entra** | 636 izni ayrı iş; MLP Entra kullanıyor |
-| 3–4 Ara | **PoC bitene kadar canlıda ve mağazada değişiklik yok;** 4.5.0 PoC sonrası, "otomatik yayınla" kapalı | Süren PoC'yi riske atmamak |
+| 3–4 Ara | PoC süresince canlıda ve mağazada değişiklik yapılmadı; PoC bitince (4 Ara) 4.5.0 mağazaya gönderildi, Asistan canlıya alındı | Süren PoC'yi riske atmamak |
 
 ## C) Sürüm zaman çizelgesi (kısa)
 

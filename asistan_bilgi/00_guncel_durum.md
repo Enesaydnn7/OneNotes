@@ -6,15 +6,16 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
 
 ## Sürümler ve ortamlar
 
-- **Canlı** (comed.onenotes.ai): sunucu **v4.4.2**. Hastaneler ve doktorlar bunu kullanır.
-- **Chrome Web Store'daki eklenti: 4.4.2** (3 Aralık'ta yayında). Doktorların kullandığı budur.
+- **Canlı** (comed.onenotes.ai): sunucu **v4.5.0** (4 Aralık; admin paneli Asistanı bu sürümle geldi). Hastaneler ve doktorlar bunu kullanır.
+- **Chrome Web Store'daki eklenti: 4.4.2** (3 Aralık'ta yayında). 4.5.0 onaylanıp yayınlanana kadar doktorların kullandığı budur.
 - **Test ortamı** (comed-test.onenotes.ai): her sayfada turuncu "TEST ORTAMI" etiketi vardır.
   Yeni işler önce burada denenir, sonra canlıya alınır. Test ortamının verisi canlının bir
   kopyasıdır (bugün hepsi test verisi: dev COMED, test doktorları, ekibin kendi kayıtları).
 - **Test eklentisi** ayrı bir pakettir ("OneNotes TEST", test ortamına bağlanır). Mağaza
   eklentisiyle aynı anda aynı COMED'de çalıştırılmaz; denerken biri kapatılır.
-- **Eklenti 4.5.0 hazır, henüz yayında değil.** PoC bitince mağazaya incelemeye gönderilecek
-  ("otomatik yayınla" kapalı; onaylanınca elle yayınlanacak). Sunucu değişikliği yok. Getirdikleri:
+- **Eklenti 4.5.0 Chrome Web Store incelemesinde** (4 Aralık'ta gönderildi). Onay gelince
+  yayınlanır; o zamana kadar doktorlar 4.4.2'yi kullanır. Mağaza incelemesi genelde birkaç gün
+  sürer, kesin tarih verilmez. Sunucu tarafında ek bir şey gerekmez. Getirdikleri:
   - **Gölge fare** önce formu gösterir (eskisi gibi), sonra doldurulan istem ekranlarını tek
     tek açıp satır satır gösterir (**Tetkik İstem**, **Hizmet İstem**, **İlaç İstem**), ekranı
     "Geri" ile kapatır, en sonda **"Kaydet ve İmzala"** düğmesini gösterir. Gölge fare
@@ -25,11 +26,11 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
     önerileri, hasta özeti, COMED taslağı (yazıldı / yazılamadı durumlarıyla) ve görüşme metni
     alt alta görünür; üstteki kısayollarla bölümler arasında atlanır.
 
-## PoC dönemi kuralı
+## PoC durumu
 
-- Bir hastanede PoC (deneme kullanımı) sürüyor. **PoC bitene kadar canlı sistemde ve
-  mağazadaki eklentide değişiklik yapılmaz.** Yenilikler test ortamında bekler.
-- Müşteriye "bu özellik hazır, PoC sonrası canlıya alınacak" denebilir; kesin tarih verilmez.
+- İlk hastane PoC'si tamamlandı (4 Aralık itibarıyla). PoC süresince uygulanan "canlıya
+  dokunma" kuralı kalktı; yenilikler yine **önce test ortamında denenir, sonra canlıya alınır.**
+- Müşteriye hazır olmayan bir özellik için kesin tarih verilmez.
 
 ## Netleşmiş kararlar
 
@@ -94,7 +95,7 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
 ## Açık işler (4 Aralık)
 
 **Geliştirme ekibi**
-- Eklenti 4.5.0'ı PoC sonrası yayına hazırlamak.
+- Eklenti 4.5.0'ın mağaza onayını takip etmek; onay gelince yayınlamak.
 - İstem katalog eşleştirmesinin iyileştirilmesi (yukarıda).
 - Sesten yazıda tıbbi terim hataları (ör. "Hipertansiyon" → "Fertilasyon", "Amlodipin" →
   "Ampliopedin") ve COMED'de kontrol tarihinin boş kalması.
@@ -107,7 +108,7 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
   girişi, İngilizce sürüm.
 
 **Enes (ürün sahibi)**
-- PoC bitince 4.5.0'ı mağazaya göndermek.
+- 4.5.0 mağazaya gönderildi (4 Aralık); onay gelince yayınlamak.
 - MLPCare Medikal alan adının tam hâli; eklentinin mağazadaki yeni adı ("MLPCARE" geçmeyecek).
 - Gölge fare tanıtım videosu.
 
@@ -130,3 +131,7 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
 - Claude API anahtarı **Asistan › Ayarlar**'dan girilir (ya da sunucu ayarlarında tanımlıdır);
   ekranda yalnız son 4 hanesi görünür.
 - Cevabın altındaki 👍 / 👎 ekibe hangi cevapların iyileştirilmesi gerektiğini gösterir.
+- Yazma kutusunun altında **model seçici** var: **Opus 5.5** (en iyi cevap, varsayılan) ya da
+  **Sonnet 5.5** (daha hızlı, yaklaşık yarı fiyat; saatin ilk sorusu ~0,4 $). Kritik müşteri
+  sorularında Opus önerilir.
+- Admin sayfalarının sağ altındaki yuvarlak düğme (baloncuk) Asistan'ı küçük bir pencerede açar.

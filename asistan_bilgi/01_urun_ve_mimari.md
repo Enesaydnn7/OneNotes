@@ -1,7 +1,7 @@
 # OneNotes — Ürün ve Mimari
 _Güncellik: 4 Aralık 2026_
 
-Canlı sunucu v4.4.2, mağazadaki eklenti 4.4.2. Eklenti 4.5.0 hazır, PoC bitince mağazaya gönderilecek (bkz. 00_guncel_durum.md).
+Canlı sunucu v4.5.0, mağazadaki eklenti 4.4.2. Eklenti 4.5.0 mağaza incelemesinde (bkz. 00_guncel_durum.md).
 
 ## 1. OneNotes tek cümlede
 
@@ -118,12 +118,12 @@ Servis adları, token ve maliyet **doktora ve hastane yöneticisine gösterilmez
 
 **Sunucu ile eklenti ayrı güncellenir.** Web paneli sunucuyla hemen yenilenir; eklentinin yenisi ancak mağazadan ulaşır. Bu yüzden bazı yenilikler mağaza sürümü çıkana kadar doktorlarda görünmez.
 
-**PoC dönemi kuralı:** PoC bitene kadar canlıda ve mağazada değişiklik yapılmaz; yenilikler test ortamında bekler (00).
+**Yayın kuralı:** yenilikler önce test ortamında denenir, sonra canlıya alınır. (İlk PoC süresince canlıya hiç dokunulmadı; PoC bitti.)
 
 ## 9. Sürümleme
 
 - Biçim `vX.Y.Z`; sunucu, eklenti ve mobil aynı numarayla çıkar. Yalnız sunucuyu ilgilendiren küçük düzeltmeler numara değiştirmeden "sunucu düzeltmesi" olarak yayınlanabilir.
-- Güncel: canlı sunucu **v4.4.2**, mağazadaki eklenti **4.4.2**, eklenti **4.5.0** hazır (PoC sonrası), son APK **4.4.0**.
+- Güncel: canlı sunucu **v4.5.0**, mağazadaki eklenti **4.4.2**, eklenti **4.5.0** mağaza incelemesinde, son APK **4.4.0**.
 - Sürüm geçmişinin kısa özeti: 08_sss_ve_kararlar.md, "Sürüm zaman çizelgesi".
 
 ## 10. Bilinen açık işler (ürün)

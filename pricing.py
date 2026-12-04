@@ -12,6 +12,7 @@ ELEVENLABS_KEYTERMS_PER_HOUR = 0.05
 # okuma; önbelleğe yazma 5 dk için girişin 1,25 katı, 1 saat için 2 katı.
 CLAUDE_PRICES = {
     "claude-opus-5-5": {"in": 4.00, "out": 20.00, "cache_read": 0.20},
+    "claude-sonnet-5-5": {"in": 2.00, "out": 10.00, "cache_read": 0.20},
 }
 CLAUDE_DEFAULT = "claude-opus-5-5"
 

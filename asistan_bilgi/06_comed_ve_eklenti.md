@@ -135,7 +135,7 @@ AI epikriz de COMED'e giden veriyle eşittir (24 Kasım'dan beri); yazılamayan 
   - 4.4.2: yan panel OneNotes sekmesindeyken de COMED'deki doktoru denetler; hasta kartı yalnız eklentideki hesabın COMED oturumunda açılır.
   - 4.4.1: COMED'deki doktor COMED'in oturum kaydından da okunur; eşleşmezse "COMED'deki doktor eşleşmiyor"; okunamazsa "COMED sayfasını yenile".
   - 4.4.0: LDAP hastanelerinde şifre kutusu "Hastane şifreniz".
-- **4.5.0 hazır, PoC bitince gönderilecek** (sunucu değişikliği yok):
+- **4.5.0 mağaza incelemesinde** (4 Aralık'ta gönderildi; sunucu tarafında ek bir şey gerekmez):
   - Gölge fare formu gösterdikten sonra istem eklendiyse **Tetkik İstem, Hizmet İstem, İlaç İstem** ekranlarını sırayla açar, satır satır gösterir, "Geri" ile kapatır, sonda "Kaydet ve İmzala"da bekler. Yalnız ekran açıp kapatan üç gezinme düğmesine basar; kaydetme, imzalama, istem ekleme/silme doktorda.
   - "Fizik Muayene Bulguları" başlığı turda gösteriliyor.
   - Hız ayarı artık imlecin kayma hızını da değiştiriyor: tam tur Yavaş ~44 sn, Normal ~25 sn, Hızlı ~14 sn (4.4.2'de ayar yalnız durak bekleyişini değiştiriyor).

@@ -198,6 +198,20 @@ class AsistanTests(unittest.TestCase):
         self.assertIn("<sistem_durumu>", call["system"][1]["text"])
         self.assertEqual(call["messages"], [{"role": "user", "content": "Müşteri LDAP olur mu diyor?"}])
 
+    def test_model_can_be_chosen_from_the_allowed_list_only(self):
+        db.setting_set(asistan.KEY_SETTING, KEY)
+        models = [m["id"] for m in self.admin.get(f"{API}/durum").json()["modeller"]]
+        self.assertEqual(models, ["claude-opus-5-5", "claude-sonnet-5-5"])
+        sid = self.new_chat()
+        response = self.admin.post(f"{API}/sohbetler/{sid}/mesaj", headers=H,
+                                   json={"metin": "soru", "model": "claude-sonnet-5-5"})
+        final = [json.loads(x) for x in response.text.splitlines()][-1]["mesaj"]
+        self.assertEqual(FakeClient.calls[-1]["model"], "claude-sonnet-5-5")
+        self.assertEqual(final["model"], "Claude Sonnet 5.5")
+        self.assertAlmostEqual(final["cost_usd"], (120 * 2 + 80 * 10 + 30000 * 0.20) / 1_000_000, places=6)
+        self.admin.post(f"{API}/sohbetler/{sid}/mesaj", headers=H, json={"metin": "x", "model": "gpt-9"})
+        self.assertEqual(FakeClient.calls[-1]["model"], config.ASISTAN_MODEL)
+
     def test_follow_up_sends_history(self):
         db.setting_set(asistan.KEY_SETTING, KEY)
         sid = self.new_chat()

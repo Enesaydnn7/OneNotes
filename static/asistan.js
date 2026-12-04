@@ -8,6 +8,7 @@
   const $ = (id) => document.getElementById(id);
   const WRITE = {"X-OneNotes-Console": "1", "Content-Type": "application/json"};
   const TABS_KEY = "onenotes.asistan.sekmeler";
+  const MODEL_KEY = "onenotes.asistan.model";
   const DRAFT = "yeni";
   const SUGGESTIONS = [
     ["Müşteri sorusu", "Müşteri \"LDAP ile giriş olur mu?\" diye soruyor. Ne diyeyim?"],
@@ -453,7 +454,7 @@
     try {
       const response = await fetch(`/admin/api/asistan/sohbetler/${id}/mesaj`, {
         method: "POST", credentials: "same-origin", headers: WRITE,
-        body: JSON.stringify({metin: text}), signal: controller.signal,
+        body: JSON.stringify({metin: text, model: $("as-model").value || null}), signal: controller.signal,
       });
       if (response.status === 401) {
         location.href = "/admin/login";
@@ -674,8 +675,22 @@
       showBanner("");
     }
     renderCost(status.maliyet);
+    renderModels(status);
     syncComposer();
     renderSettings();
+  }
+
+  function renderModels(status) {
+    const select = $("as-model");
+    const models = status.modeller || [];
+    if (!models.length || select.options.length) return;
+    let saved = "";
+    try {
+      saved = localStorage.getItem(MODEL_KEY) || "";
+    } catch (_) { /* yok say */ }
+    select.innerHTML = models.map((m) =>
+      `<option value="${esc(m.id)}">${esc(m.ad)} · ${esc(m.aciklama)}</option>`).join("");
+    select.value = models.some((m) => m.id === saved) ? saved : status.varsayilan_model;
   }
 
   async function refreshStatus() {
@@ -694,8 +709,12 @@
     $("k-delete").classList.toggle("hidden", !(key.var && key.kaynak === "panel"));
     const price = status.fiyat;
     const effort = {low: "düşük", medium: "orta", high: "yüksek", xhigh: "çok yüksek", max: "en yüksek"}[status.effort] || status.effort;
-    $("m-model").innerHTML = `<b>${esc(status.model)}</b> · düşünme düzeyi ${esc(effort)}`
-      + (price ? `<br><span class="as-set-note">Fiyat (1M token): giriş $${price.in}, çıkış $${price.out}, önbellekten okuma $${price.cache_read}. Bilgi bankası 1 saat önbellekte tutulur; aynı saat içindeki sorular çok daha ucuzdur.</span>` : "");
+    const rows = (status.modeller || []).map((m) => `<li>${esc(m.ad)} — ${esc(m.aciklama)}`
+      + `<span>${m.fiyat ? `giriş $${m.fiyat.in} · çıkış $${m.fiyat.out} / 1M` : ""}</span></li>`).join("");
+    $("m-model").innerHTML = `Varsayılan <b>${esc(status.model)}</b> · düşünme düzeyi ${esc(effort)}. `
+      + "Model, yazma kutusunun altından değiştirilir (tarayıcı son seçimi hatırlar)."
+      + (rows ? `<ul class="as-docs" style="margin-top:8px">${rows}</ul>` : "")
+      + (price ? '<span class="as-set-note">Bilgi bankası her saat ilk soruda önbelleğe yazılır (o soru pahalıdır); aynı saat içindeki sorular çok daha ucuzdur. Model değiştirmek önbelleği yeniden yazdırır.</span>' : "");
     $("m-docs").innerHTML = status.belgeler.length
       ? status.belgeler.map((b) => `<li>${esc(b.baslik)}<span>${num(b.kelime)} kelime</span></li>`).join("")
       : '<li>Belge yok</li>';
@@ -793,6 +812,11 @@
     send($("as-input").value);
   });
   $("as-input").addEventListener("input", autosize);
+  $("as-model").addEventListener("change", () => {
+    try {
+      localStorage.setItem(MODEL_KEY, $("as-model").value);
+    } catch (_) { /* yok say */ }
+  });
   $("as-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
