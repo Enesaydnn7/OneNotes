@@ -317,6 +317,28 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   if (area === "local" && (changes.ghostSpeed || changes.ghostCursor)) renderSpeed();
 });
 renderSpeed();
+
+// Güncellemeden sonra: paneli açmak rozeti kaldırır, yenilikler bir kez kartta görünür.
+async function showWhatsNew() {
+  let pending = null;
+  try { ({whatsNewPending: pending} = await chrome.storage.local.get("whatsNewPending")); } catch (_) { return; }
+  const version = chrome.runtime.getManifest().version;
+  if (!pending || pending !== version) return;
+  try {
+    await chrome.storage.local.set({whatsNewPending: null});
+    await chrome.action?.setBadgeText({text: ""});
+    await chrome.action?.setTitle({title: "OneNotes"});
+  } catch (_) { /* rozet kaldırılamazsa kart yine gösterilir */ }
+  const notes = (typeof ONENOTES_YENILIKLER === "object" && ONENOTES_YENILIKLER[version]) || [];
+  if (!notes.length) return;
+  const box = $("whats-new");
+  box.innerHTML = `<div class="sp-whats-head"><span class="sp-whats-tag">YENİ</span><b>${esc(version)} sürümünde neler var?</b>
+      <button class="sp-whats-x" type="button" id="whats-new-close" aria-label="Kapat">×</button></div>
+    <ul>${notes.map((note) => `<li>${esc(note)}</li>`).join("")}</ul>`;
+  box.classList.remove("hidden");
+  $("whats-new-close").addEventListener("click", () => box.classList.add("hidden"));
+}
+showWhatsNew();
 $("connect").addEventListener("click", login);
 $("password").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
 $("user").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });

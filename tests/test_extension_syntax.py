@@ -73,8 +73,9 @@ class ExtensionSyntaxTests(unittest.TestCase):
             referenced.update(re.findall(r'<script src="([^"]+)"', html))
         # config.js arka planda importScripts ile, yan panelde <script> ile yuklenir.
         background = (EXTENSION / "background.js").read_text(encoding="utf-8")
-        if 'importScripts("config.js")' not in background:
-            referenced.discard("config.js")
+        # importScripts("config.js", "yenilikler.js"): arka planın yüklediği her dosya.
+        for args in re.findall(r"importScripts\(([^)]*)\)", background):
+            referenced.update(re.findall(r'"([^"]+)"', args))
         # COMED betikleri manifestte değil: arka plan onları Eklenti ayarları'ndaki
         # sitelere çalışma anında kaydeder (registerContentScripts / executeScript).
         referenced.update(re.findall(r'js: \["([\w.]+)"\]', background))
@@ -173,7 +174,8 @@ class ExtensionConstantTests(unittest.TestCase):
         return n
 
     def test_every_constant_is_declared(self):
-        config = (EXTENSION / "config.js").read_text(encoding="utf-8")
+        # Ortak sabitler: config.js ve yenilikler.js (arka plan ve yan panel ikisini de yükler).
+        config = "".join((EXTENSION / name).read_text(encoding="utf-8") for name in ("config.js", "yenilikler.js"))
         shared = set(re.findall(r"\bconst\s+([A-Z][A-Z0-9_]+)\s*=", config))
         for name in ("content.js", "content_ui.js", "background.js", "page_trace.js", "sidepanel.js",
                      "mic.js", "settings.js", "doctor_bridge.js"):

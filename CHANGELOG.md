@@ -8,6 +8,9 @@
   3 Tanılar, 4 Özgeçmiş, 5 Soygeçmiş, 6 Sistem sorgulama, 7 Ağrı, 8 Düşme riski, 9 Tedavi,
   10 Kontrol, 11 İstemler (Laboratuvar / Radyoloji / Hizmet / İlaç). Her alanın yanında durumu:
   "Yazıldı", "Kartta vardı", "AI" (kontrol edin), "Doktor girmeli", "Yazılamadı".
+- **Güncelleme rozeti:** eklenti güncellenince simgede yeşil **NEW** rozeti çıkar; fare üstüne
+  gelince sürümün yenilikleri yazar. Doktor yan paneli açınca rozet kalkar ve panelin üstünde bir
+  kez "Yenilikler" kartı görünür (maddeler `yenilikler.js`'te; her sürümde güncellenir, test zorunlu kılar).
 - Üst çubukta **gölge fare hız düğmesi**: kaplumbağa = normal, tıklayınca tavşan = hızlı;
   üstüne gelince açıklama. Sürüm numarası panelin en altına taşındı.
 

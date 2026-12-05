@@ -1,6 +1,7 @@
 """Eklentinin yan paneli: iş listesi, açık karttaki hastanın görüşmeleri, aktarım."""
 import re
 import tempfile
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -226,3 +227,27 @@ class SidePanelDesign46Tests(unittest.TestCase):
         head = self.html.split("</header>")[0]
         self.assertNotIn("ext-version", head)
         self.assertIn('id="ext-version"', self.html)
+
+
+class UpdateBadgeTests(unittest.TestCase):
+    """5 Aralık: güncellemeden sonra simgede "NEW" rozeti + yenilikler; panel açılınca kalkar."""
+
+    def setUp(self):
+        ext = ROOT / "comed_bridge_extension"
+        self.bg = (ext / "background.js").read_text(encoding="utf-8")
+        self.js = (ext / "sidepanel.js").read_text(encoding="utf-8")
+        self.html = (ext / "sidepanel.html").read_text(encoding="utf-8")
+        self.notes = (ext / "yenilikler.js").read_text(encoding="utf-8")
+        self.version = json.loads((ext / "manifest.json").read_text(encoding="utf-8"))["version"]
+
+    def test_every_release_has_whats_new_notes(self):
+        # Yeni sürüm çıkarken yenilikler.js'e o sürümün maddeleri yazılmalı.
+        self.assertIn(f'"{self.version}": [', self.notes)
+
+    def test_badge_shown_on_update_and_cleared_when_panel_opens(self):
+        self.assertIn('importScripts("yenilikler.js")', self.bg)
+        self.assertIn('setBadgeText({text: "NEW"})', self.bg)
+        self.assertIn('details?.reason === "update"', self.bg)
+        self.assertIn('setBadgeText({text: ""})', self.js)
+        self.assertIn('<script src="yenilikler.js"></script>', self.html)
+        self.assertLess(self.html.index("yenilikler.js"), self.html.index("sidepanel.js\""))

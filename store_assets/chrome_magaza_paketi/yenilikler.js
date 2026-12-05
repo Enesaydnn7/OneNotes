@@ -1,0 +1,7 @@
+const ONENOTES_YENILIKLER = {
+  "4.6.0": [
+    "\"COMED'e aktar\" düğmesinin adı artık \"Formu doldur\".",
+    "Rapor COMED muayene formunun düzeninde; her alanın durumu yanında yazar.",
+    "Üst çubukta gölge fare hız düğmesi: kaplumbağa = normal, tavşan = hızlı.",
+  ],
+};

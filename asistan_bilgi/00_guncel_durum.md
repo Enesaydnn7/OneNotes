@@ -154,4 +154,6 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
   yedeğine ya da yeni telefona gitmez (kayıt telefonda durur, "Tekrar dene" ile gönderilir).
 - **Bu Asistan:** son yayın kayıtlarını (CHANGELOG) kendiliğinden okur; bilgi bankası tarihi
   Asistan › Ayarlar'daki "Kontrol noktası"nda görünür.
-
+- **Eklenti güncelleme rozeti (4.6.0 ile):** eklenti güncellenince Chrome'daki OneNotes simgesinde yeşil
+  "NEW" rozeti çıkar; fare üstüne gelince yenilikler yazar. Doktor paneli açınca rozet kalkar, panelin
+  üstünde bir kez "Yenilikler" kartı görünür.

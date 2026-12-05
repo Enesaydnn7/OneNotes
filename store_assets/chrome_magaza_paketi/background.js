@@ -1,4 +1,5 @@
 importScripts("config.js");
+importScripts("yenilikler.js");
 
 const DEFAULT_API = ONENOTES_API;
 const COMED_SITES_KEY = "comedSites";
@@ -20,7 +21,29 @@ if (chrome.sidePanel?.setPanelBehavior) {
   chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true}).catch(() => {});
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+async function showUpdateBadge(version) {
+  const notes = (typeof ONENOTES_YENILIKLER === "object" && ONENOTES_YENILIKLER[version]) || [];
+  const title = [`OneNotes ${version} güncellendi`, ...notes.map((note) => `• ${note}`),
+    "Yenilikleri görmek için tıklayın."].join("\n");
+  try {
+    await chrome.action.setBadgeText({text: "NEW"});
+    await chrome.action.setBadgeBackgroundColor({color: "#4b7f17"});
+    await chrome.action.setBadgeTextColor?.({color: "#ffffff"});
+    await chrome.action.setTitle({title});
+  } catch (_) {
+  }
+}
+
+chrome.storage.local.get("whatsNewPending").then(({whatsNewPending}) => {
+  if (whatsNewPending === chrome.runtime.getManifest().version) showUpdateBadge(whatsNewPending);
+}).catch(() => {});
+
+chrome.runtime.onInstalled.addListener(async (details) => {
+  const version = chrome.runtime.getManifest().version;
+  if (details?.reason === "update" && details.previousVersion !== version) {
+    await chrome.storage.local.set({whatsNewPending: version});
+    showUpdateBadge(version);
+  }
   try {
     const tabs = await chrome.tabs.query({url: BRIDGE_PANEL_PAGES});
     for (const tab of tabs) {
