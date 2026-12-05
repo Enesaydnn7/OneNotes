@@ -34,8 +34,8 @@ Doktor ve hastane yöneticisinin tek adresi `https://comed.onenotes.ai/giris`. E
 
 - **Neden önce e-posta?** Kişi yöntem seçmek zorunda kalmaz; giriş ekranı Microsoft 365 kullanan her kurum alan adına aynı yanıtı verir, böylece hangi kurumların müşterimiz olduğu anlaşılmaz.
 - **Aynı alan adı, iki hastane, iki yöntem** (2 Aralık'tan beri): ör. @mlpcare.com bir hastanede Entra, ötekinde LDAP olabilir. Şartlar: aynı e-posta iki hastanede hesap olamaz; LDAP tarafındaki doktorlar önceden e-postayla eklenmeli (hesabı olmayan kişi Microsoft'a gittiği için "onay bekleyen hesap" orada çalışmaz). Bir hastanede Microsoft + LDAP karışık kullanım henüz yok.
-- **Çıkış:** `/cikis` doktor ve yönetici oturumlarını birlikte kapatır; aynı bilgisayardaki eklenti de çıkar.
-- **Eklenti:** Ayrı şifre yok. Doktor OneNotes'a girdiyse ya da COMED'e girdiğinde eklenti kendiliğinden bağlanır; COMED'den çıkınca çıkar (kayıt sürüyorsa kayıt bitince). Ayrıntı: 06.
+- **Çıkış:** `/cikis` doktor ve yönetici oturumlarını birlikte kapatır; aynı bilgisayardaki eklenti de çıkar. 5 Aralık'tan beri çıkış sunucuda da geçerli: o doktorun bütün oturumları (panel, eklenti, mobil) düşer. Eklentiden çıkış da doktor panelini kapatır.
+- **Eklenti:** Ayrı şifre yok. Doktor OneNotes'a girdiyse ya da COMED'e girdiğinde eklenti kendiliğinden bağlanır; COMED'den çıkınca, COMED sekmesi kapanınca ya da COMED oturumu düşünce (boş sayfa) yaklaşık 1,5 dakikada çıkar; COMED'de başka doktor açılırsa hemen çıkar. Bu çıkışlar doktor panelini de kapatır (kayıt sürüyorsa kayıt bitince). Ayrıntı: 06.
 - **Mobil (Android):** Microsoft sayfası telefonda açılır, giriş bitince uygulamaya kendiliğinden dönülür; Azure'da ek ayar gerekmez. iPhone'da Microsoft girişi yok (yapılacaklarda).
 - **Doktorun adı:** Elle yazılmaz. Önce e-postadan geçici ad türetilir, ilk girişte Microsoft/LDAP dizinindeki ad gelir, doktor COMED'i kullanmaya başlayınca COMED'deki unvanlı adı yazılır.
 
@@ -43,7 +43,7 @@ Doktor ve hastane yöneticisinin tek adresi `https://comed.onenotes.ai/giris`. E
 
 - Kurum hesabıyla web, eklenti, mobil oturumu **en çok 7 gün**; sonra Microsoft'ta/AD'de yeniden doğrulanır. Hastane bazında ayarlanamıyor (açık iş).
 - Kurumdan ayrılan çalışan: Microsoft/AD'de kapatılınca yeni giriş yapamaz; açık oturumu en geç 7 gün sürer; OneNotes'ta **"Pasifleştir"** denirse anında düşer.
-- Kullanıcının kendi "Çıkış"ında kart sunucuda iptal edilmiyor (açık madde, 02).
+- Kullanıcının kendi "Çıkış"ında kart artık sunucuda da iptal ediliyor (5 Aralık; 02).
 
 ## 4. Microsoft (Entra ID) girişi
 

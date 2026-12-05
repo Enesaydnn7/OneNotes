@@ -311,7 +311,7 @@ $("logout").addEventListener("click", async () => {
   if (recBusy() && !confirm("Kayıt sürüyor. Çıkış yapılırsa kayıt kaybolur. Devam edilsin mi?")) return;
   recDiscard();
   await sendMessage({type: "onenotes-logout", reason: "doktor çıkış düğmesi", force: true});
-  loginStatus("Çıkış yapıldı. COMED'e yeniden girdiğinizde ya da aşağıdaki düğmeyle bağlanabilirsiniz.", "ok");
+  loginStatus("Çıkış yapıldı; doktor panelindeki OneNotes oturumunuz da kapandı. Yeniden bağlanmak için aşağıdaki düğmeyi kullanın.", "ok");
 });
 
 function syncRecordingFlag() {
@@ -440,6 +440,7 @@ async function checkLock() {
             ? config.comed_user_message || "Bu COMED oturumu eklentideki hesaba ait değil." : "",
       checkedAt: Date.now(),
     };
+    if (mismatch) sendMessage({type: "onenotes-comed-watch", reason: "yan panel: COMED'de başka doktor"});
   } catch (_) {
     lock = {host: host, comedUser, comedName, allowed: true, message: "", checkedAt: Date.now()};
   }
@@ -541,8 +542,8 @@ function renderGate() {
        <b>COMED'deki doktor eşleşmiyor</b>
        <p>COMED'de <b class="sp-inline">${esc(comedWho)}</b> açık, eklentide <b class="sp-inline">${esc(saved.displayName || "başka hesap")}</b> bağlı.
        Hastalar ve COMED aktarımı bu yüzden durduruldu.</p>
-       <p>COMED'deki doktor sizseniz eklentiden çıkın, ardından kendi OneNotes hesabınızla girin.
-       Eklentideki hesap sizinse COMED'den çıkıp kendi kullanıcınızla girin.</p>
+       <p>Güvenlik için eklentideki hesaptan birkaç saniye içinde kendiliğinden çıkılır (kayıt sürüyorsa kayıt bitince);
+       ardından COMED'deki doktor kendi OneNotes hesabıyla girer.</p>
        <button class="sp-btn primary" id="gate-logout" type="button">Eklentiden çıkış yap</button>`;
     return;
   }

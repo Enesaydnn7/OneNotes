@@ -2277,9 +2277,39 @@ async def logout_everywhere(request: Request):
     # Başka bir sitenin bağlantısı oturumu kapatamaz (tarayıcı Sec-Fetch-Site bildirir).
     if request.headers.get("sec-fetch-site") == "cross-site":
         return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
+    for rol, oturum in roller.oturumlar(request).items():
+        _oturumlari_oldur(oturum["user"], rol, "web")
     response = RedirectResponse("/doctor/login?cikis=1", status_code=303)
     roller.hepsini_sil(response)
     return response
+
+
+def _oturumlari_oldur(username: str, rol: str, client: str) -> None:
+    """Çıkış sunucuda da geçerli olsun (5 Aralık): o ana kadar verilmiş bütün
+    token'lar (web çerezi, eklenti, mobil) düşer. Yalnız çerez silmek yetmez;
+    eklentide kalan token panele geri girebilirdi. +1: çıkışla aynı saniyede
+    verilmiş token da düşsün (token zamanı saniye çözünürlüğünde)."""
+    now = int(time.time()) + 1
+    try:
+        if rol == "doctor":
+            db.doctor_account_update(username, tokens_valid_after=now)
+            account = auth.doktor_hesabi(username) or {}
+            db.activity_add(username, "logout", detail={"client": client[:20]},
+                            hospital_id=account.get("hospital_id"))
+        elif rol == "manager":
+            db.manager_update(username, tokens_valid_after=now)
+    except Exception:  # noqa: BLE001
+        logger.exception("Çıkışta oturumlar kapatılamadı: %s", username)
+
+
+@app.post("/api/v1/mobile/auth/logout")
+async def mobile_logout(request: Request, user: dict = Depends(mobile_auth)):
+    """Eklentiden/mobilden çıkış: doktorun bütün oturumları sunucuda kapanır,
+    doktor paneli de düşer. İstemci kendi token'ını ayrıca siler."""
+    if user["role"] == "doctor":
+        client = request.headers.get("x-onenotes-client") or "eklenti"
+        _oturumlari_oldur(user["user"], "doctor", client)
+    return {"ok": True}
 
 
 @app.get("/doctor", response_class=HTMLResponse)

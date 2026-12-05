@@ -14,6 +14,10 @@
 - Üst çubukta **gölge fare hız düğmesi**: kaplumbağa = normal, tıklayınca tavşan = hızlı;
   üstüne gelince açıklama. Hız **tur sürerken de** değişir: kalan duraklar ve imlecin kayma süresi
   hemen yeni hıza uyar. Sürüm numarası panelin en altına taşındı.
+- **COMED oturumu takibi:** COMED'den çıkış, COMED sekmesinin kapanması ya da COMED oturumunun
+  düşmesi (boş sayfa) ~1,5 dakikada eklentiyi kapatır; COMED'de başka doktor açılırsa eski doktorun
+  oturumu hemen kapanır. Eklentiden her çıkış doktor panelini de kapatır. Kayıt sürerken beklenir;
+  COMED bu girişte hiç açılmadıysa dokunulmaz.
 
 **Admin paneli (canlı):**
 - Yeni hastanede lisans bitişi varsayılan **1 ay** (önceden süresiz).
@@ -26,6 +30,9 @@
 - Yapay zekâ servis adı (provider) doktorun tarayıcısına giden analiz yanıtından çıkarıldı;
   doktora giden her hata mesajı servis adlarından süzülür; ses hatası "Ses metne dökülemedi".
 - Mobil: Android yedeklemesi kapalı (bekleyen görüşme sesleri Google yedeğine gitmez).
+- **Çıkış sunucuda da geçerli (canlı):** `/cikis` ve yeni `POST /api/v1/mobile/auth/logout` doktorun
+  o ana kadarki bütün token'larını düşürür (panel, eklenti, mobil); yönetici oturumu da kapanır.
+  Etkinlik kaydında "Çıkış" görünür. (Denetçinin açık maddesiydi.)
 
 ## v4.5.0 (sunucu) — 4 Aralık 2026 · Admin paneli Asistanı
 

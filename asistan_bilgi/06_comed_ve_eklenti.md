@@ -155,7 +155,7 @@ AI epikriz de COMED'e giden veriyle eşittir (24 Kasım'dan beri); yazılamayan 
 ### 3.3 Giriş
 - Ayrı şifre yok; doktor OneNotes'a girdiği kurum e-postasıyla bağlanır (Microsoft ya da LDAP). 1 Aralık'tan beri şifreli giriş yok.
 - **Kendiliğinden bağlanma:** doktor OneNotes'a girmişse ya da COMED'e girdiğinde eklenti bağlanır. Bağlı değilse "OneNotes'a bağlanın" ve "OneNotes'a giriş yap" (yeni sekmede giriş; "Açılan sekmede giriş yapın; bu panel kendiliğinden bağlanır.").
-- **Tek çıkış:** OneNotes'tan çıkınca eklenti de çıkar. "COMED'den çıkınca OneNotes'tan da çık" varsayılan açık (ortak bilgisayar için); kayıt sürüyorsa çıkış kayıt bitince.
+- **Tek çıkış:** OneNotes'tan çıkınca eklenti de çıkar; eklentiden çıkınca doktor paneli de kapanır (oturumlar sunucuda kapatılır). "COMED'den çıkınca OneNotes'tan da çık" varsayılan açık (ortak bilgisayar için): COMED'den çıkış, COMED sekmesinin kapanması ya da COMED oturumunun düşmesi (boş sayfa) yaklaşık 1,5 dakika sonra eklentiyi ve doktor panelini kapatır. COMED bu girişte hiç açılmadıysa (doktor yalnız paneli kullanıyorsa) dokunulmaz. Kayıt sürüyorsa çıkış kayıt bitince. (Eklenti 4.6.0 ile; sunucu tarafı canlıda.)
 - Kurum hesabı oturumu en çok 7 gün. Düşerse: "OneNotes oturumu sona erdi. Eklentiden tekrar bağlanın."
 
 ### 3.4 Yan panel
@@ -167,7 +167,7 @@ AI epikriz de COMED'e giden veriyle eşittir (24 Kasım'dan beri); yazılamayan 
 | Giriş yapılmamış | "COMED'e giriş yapın" + "COMED sekmesine geç" |
 | Doktor henüz okunamadı | "COMED oturumunuz okunuyor" + "COMED sayfasını yenile" |
 | İlk kez görülen COMED doktoru | Uyarı şeridi + **"COMED'deki doktor benim"** |
-| COMED'de başka doktor açık | "COMED'deki doktor eşleşmiyor" + "Eklentiden çıkış yap" |
+| COMED'de başka doktor açık | "COMED'deki doktor eşleşmiyor"; birkaç saniyede eklentideki hesaptan kendiliğinden çıkılır (4.6.0) |
 | Hazır | İş listesi ya da hasta kartı |
 
 **İş listesi:** doktorun COMED iş listesindeki hastalar (birkaç saniyede bir eşitlenir; COMED'de aralığı "3 Ay" yapar). "Hasta, protokol ya da hasta no ara". Hastaya tıklayınca eklenti COMED'de "Göreve Git"e basar, kart açılır. Boşsa: "İş listeniz boş. COMED'de İş Listesi'ni açın; hastalarınız birkaç saniyede buraya gelir."
@@ -238,7 +238,7 @@ Amaç: bir OneNotes hesabının kaydının **başka bir doktorun COMED oturumuna
 **a) Hesap ↔ COMED doktoru bağı**
 - Eklenti COMED'de oturum açmış doktoru (personel numarası) COMED'in kendi kayıtlarından okur ve her istekte sunucuya bildirir.
 - Her OneNotes doktor hesabı **bir kez** bir COMED doktoruna bağlanır. Bağ kendiliğinden kurulmaz (26 Kasım'dan beri): ilk kez görülen COMED doktoru için yan panelde uyarı ve **"COMED'deki doktor benim"** düğmesi çıkar; doktor bir kez onaylar ("COMED hesabınız OneNotes'a bağlandı."). Düğme mağazadaki 4.4.2'de de vardır.
-- Bağlı hesapta COMED'de **başka doktor** açıksa (ya da COMED'deki doktor başka bir OneNotes hesabına bağlıysa) yan panel, hangi sekmede olursa olsun **"COMED'deki doktor eşleşmiyor"** gösterir: iki ad, ne yapılacağı, **"Eklentiden çıkış yap"**. Hasta listesi gizlenir, kayıt ve aktarım kapanır, sunucu da bu oturumdan gelen istekleri reddeder.
+- Bağlı hesapta COMED'de **başka doktor** açıksa (ya da COMED'deki doktor başka bir OneNotes hesabına bağlıysa) yan panel, hangi sekmede olursa olsun **"COMED'deki doktor eşleşmiyor"** gösterir: iki ad, ne yapılacağı, **"Eklentiden çıkış yap"**. Hasta listesi gizlenir, kayıt ve aktarım kapanır, sunucu da bu oturumdan gelen istekleri reddeder. 4.6.0'dan itibaren eklenti eski doktorun oturumunu birkaç saniyede kendiliğinden kapatır (doktor paneli dahil); COMED'deki doktor kendi hesabıyla girer.
 - **Hasta kartı yalnız bağlı doktorun COMED oturumunda açılır** (4.4.2'den beri; yan panelden ya da doktor panelinden).
 - Ne yapılır: COMED'deki doktor sizseniz eklentiden çıkın, kendi OneNotes hesabınızla girin; eklentideki hesap sizinse COMED'den çıkıp kendi COMED kullanıcınızla girin.
 - Doktor henüz okunamadıysa: "COMED'de oturum açan doktor henüz okunamadı; COMED iş listesini açın. Sürerse eklentiyi güncelleyin."

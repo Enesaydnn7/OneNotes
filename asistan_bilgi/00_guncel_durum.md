@@ -158,3 +158,8 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
 - **Eklenti güncelleme rozeti (4.6.0 ile):** eklenti güncellenince Chrome'daki OneNotes simgesinde yeşil
   "NEW" rozeti çıkar; fare üstüne gelince yenilikler yazar. Doktor paneli açınca rozet kalkar, panelin
   üstünde bir kez "Yenilikler" kartı görünür.
+- **Çıkış her yerde (sunucu canlıda, eklenti tarafı 4.6.0 ile):** doktor web panelinden ya da eklentiden
+  çıkınca bütün oturumları sunucuda kapanır (panel + eklenti + mobil). Eklenti COMED oturumunu sürekli
+  yoklar: COMED'den çıkış, COMED sekmesinin kapanması ya da oturumun düşmesi (boş sayfa) ~1,5 dakikada
+  eklentiyi ve doktor panelini kapatır; COMED'de başka doktor açılırsa eski doktorun oturumu hemen kapanır.
+  Kayıt sürerken beklenir. COMED hiç açılmadıysa (yalnız panel) dokunulmaz.

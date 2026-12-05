@@ -564,9 +564,98 @@ async function comedLoggedOut(host) {
     await sessionSet("pendingComedLogout", {host, at: Date.now()});
     return {ok: true, deferred: true};
   }
-  await logoutExtension(`COMED çıkışı (${host})`);
+  await logoutExtension(`COMED çıkışı (${host})`, {everywhere: true});
   return {ok: true};
 }
+
+/* 5 Aralık 2026: COMED oturumu yoksa eklenti açık kalmasın. Bu girişte COMED'de
+   oturum görüldükten sonra hiçbir sekmede oturum kalmadıysa (sekme/tarayıcı
+   kapandı, COMED boş sayfada kaldı ya da oturumu düştü) COMED_GONE_MS sonra
+   eklenti çıkar ve doktorun OneNotes oturumları sunucuda da kapanır (doktor
+   paneli dahil). COMED'de başka doktor açıksa (sunucu "mismatch" der) eski
+   doktorun oturumu hemen kapanır. Kayıt sürerken beklenir. Sekmeye
+   ulaşılamıyorsa (donmuş sekme, izin yok) oturum var sayılır: şüphede
+   çıkarılmaz. COMED hiç açılmadıysa (yalnız doktor paneli) dokunulmaz. */
+const COMED_GONE_MS = 90 * 1000;
+const MISMATCH_RECHECK_MS = 2 * 60 * 1000;
+let comedWatchRunning = null;
+const mismatchCheckedAt = {};
+
+async function comedTabSessions() {
+  await sitesReady;
+  const found = {any: false, unknown: false, users: []};
+  let tabs = [];
+  try { tabs = (await chrome.tabs.query({})).filter((tab) => isComedUrl(tab.url)); } catch (_) { tabs = []; }
+  for (const tab of tabs) {
+    const url = parsedUrl(tab.url);
+    if (/\/(auth|login)\/?$/i.test(url.pathname)) continue;
+    try {
+      const [probe] = await withTimeout(chrome.scripting.executeScript({
+        target: {tabId: tab.id},
+        // COMED oturumdaki personeli kendi sessionStorage'ında tutar (bkz. content.js).
+        func: () => {
+          try {
+            const v = JSON.parse(sessionStorage.getItem("auth-personnel") || "null");
+            return String(v?.id ?? "").replace(/\D/g, "").slice(0, 20);
+          } catch (_) { return ""; }
+        },
+      }), 1500, "COMED oturumu");
+      const id = String(probe?.result || "");
+      if (id) {
+        found.any = true;
+        found.users.push({host: url.hostname, id});
+      }
+    } catch (_) {
+      found.unknown = true;
+    }
+  }
+  return found;
+}
+
+async function comedWatch(reason = "", {fresh = false} = {}) {
+  if (comedWatchRunning) return comedWatchRunning;
+  comedWatchRunning = (async () => {
+    const {token, logoutWithComed, comedSeenAt} = await chrome.storage.local.get(["token", "logoutWithComed", "comedSeenAt"]);
+    if (!token) return {ok: true, skipped: "no-token"};
+    const sessions = await comedTabSessions();
+    if (sessions.any || sessions.unknown) {
+      await sessionRemove("comedGoneSince");
+      if (sessions.any && !comedSeenAt) await chrome.storage.local.set({comedSeenAt: Date.now()});
+      for (const user of sessions.users) {
+        // Aynı COMED doktoru için sunucuya en sık 2 dakikada bir sorulur; doktor değişince hemen.
+        const key = `${token.slice(-12)}|${user.host}|${user.id}`;
+        if (!fresh && Date.now() - (mismatchCheckedAt[key] || 0) < MISMATCH_RECHECK_MS) continue;
+        mismatchCheckedAt[key] = Date.now();
+        let check = {};
+        try {
+          check = await onenotesFetch("/api/v1/mobile/comed/bridge/config", {headers: {
+            "X-OneNotes-Comed-Host": user.host, "X-OneNotes-Comed-User": user.id, "X-OneNotes-Comed-Check": "1"}});
+        } catch (_) {
+          continue;
+        }
+        if (check.comed_user_state !== "mismatch") continue;
+        if (await recordingNow()) {
+          delete mismatchCheckedAt[key];
+          return {ok: true, deferred: true};
+        }
+        await logoutExtension(`COMED'de başka doktor (${user.host})`, {everywhere: true});
+        return {ok: true, loggedOut: "mismatch"};
+      }
+      return {ok: true};
+    }
+    // COMED bu girişte hiç görülmediyse (doktor paneliyle bağlandı) bekle.
+    if (!comedSeenAt || logoutWithComed === false) return {ok: true, skipped: "not-seen"};
+    const since = (await sessionGet("comedGoneSince")) || Date.now();
+    await sessionSet("comedGoneSince", since);
+    if (Date.now() - since < COMED_GONE_MS || await recordingNow()) return {ok: true, waiting: true};
+    await logoutExtension(`COMED oturumu yok (${reason || "yoklama"})`, {everywhere: true});
+    return {ok: true, loggedOut: "gone"};
+  })().catch((error) => ({ok: false, error: String(error?.message || error)}))
+    .finally(() => { comedWatchRunning = null; });
+  return comedWatchRunning;
+}
+
+chrome.tabs.onRemoved.addListener(() => comedWatch("sekme kapandı"));
 
 /* Bağlı eklenti, doktor paneli oturumunu yoklar (COMED sekmesinin kalp atışı ve açık
    yan panel tetikler; en sık 15 sn'de bir). Oturum yoksa eklenti de çıkar; panelde
@@ -603,8 +692,26 @@ async function verifyPanelSession(force = false) {
   return {ok: true};
 }
 
-async function logoutExtension(why) {
-  await chrome.storage.local.remove(["token", "displayName", "hospitalName", "comedWebBase"]);
+/* everywhere: doktorun bütün OneNotes oturumları sunucuda da kapanır (doktor
+   paneli, mobil). Sunucuya ulaşılamazsa eklenti yine de çıkar. */
+async function logoutExtension(why, {everywhere = false} = {}) {
+  const {token, apiBase} = await chrome.storage.local.get(["token", "apiBase"]);
+  if (everywhere && token) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 5000);
+    try {
+      await fetch(`${(apiBase || DEFAULT_API).replace(/\/$/, "")}/api/v1/mobile/auth/logout`, {
+        method: "POST", signal: abort.signal,
+        headers: {Accept: "application/json", Authorization: `Bearer ${token}`, "X-OneNotes-Client": "eklenti"},
+      });
+    } catch (_) {
+      // Ağ yoksa token yerelde silinir; sunucudaki oturum süresiyle düşer.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  await chrome.storage.local.remove(["token", "displayName", "hospitalName", "comedWebBase", "comedSeenAt"]);
+  await sessionRemove("comedGoneSince");
   // Hemen ardından sessizce yeniden girilmesin (doktor COMED'e yeniden girince denenir).
   await sessionSet(AUTO_LOGIN_KEY, {until: Date.now() + 15000, code: "logout", error: ""});
   devLog(`eklenti çıkışı: ${why}`);
@@ -790,15 +897,22 @@ chrome.alarms?.onAlarm.addListener((alarm) => {
   if (alarm.name !== "onenotes-dev-tick") return;
   devReloadCheck();
   ensureComedScripts();
+  comedWatch("yoklama");
 });
 // Doktor eklentiyi bağlayınca ya da Chrome yeni siteye izin verince liste
 // ve içerik betikleri hemen güncellenir.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.token?.newValue) refreshSites().then(ensureComedScripts);
+  // Yeni giriş: COMED'in "görüldü" bilgisi o girişe aittir, baştan sayılır.
+  if (area === "local" && changes.token && changes.token.newValue !== changes.token.oldValue) {
+    chrome.storage.local.remove("comedSeenAt");
+    sessionRemove("comedGoneSince");
+  }
   // COMED'de bir doktor oturum açtı (içerik betiği okudu) ve eklenti bağlı değil.
   if (area === "local" && changes.comedSessionUsers?.newValue) {
     chrome.storage.local.get(["token"]).then(({token}) => {
       if (!token) autoLogin({reason: "COMED oturumu"});
+      else comedWatch("COMED doktoru değişti");
     });
   }
 });
@@ -865,6 +979,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }).then(sendResponse);
     return true;
   }
+  if (message?.type === "onenotes-comed-watch") {
+    comedWatch(message.reason || "yan panel", {fresh: true}).then((result) => sendResponse(result));
+    return true;
+  }
   if (message?.type === "onenotes-verify-session") {
     verifyPanelSession(Boolean(message.force)).then((result) => sendResponse(result));
     return true;
@@ -876,7 +994,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         await sessionSet("pendingComedLogout", {reason: message.reason || "doktor", at: Date.now()});
         return {ok: true, deferred: true};
       }
-      await logoutExtension(message.reason || "doktor");
+      // Eklentiden çıkış = doktor panelinden de çıkış (oturumlar sunucuda kapanır).
+      await logoutExtension(message.reason || "doktor", {everywhere: true});
       return {ok: true};
     })().then(sendResponse);
     return true;

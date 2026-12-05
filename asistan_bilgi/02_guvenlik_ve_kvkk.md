@@ -110,7 +110,7 @@ Yukarıdan aşağı; üstteki kapalıysa alttakiler hiç görünmez ve çalışm
 | Eklenti giriş kartının teknik ömrü | 30 gün (kısaltılması açık iş; kurum hesabındaki 7 günlük yeniden doğrulamayla ilişkisi doğrulanmalı) |
 
 - **Anında düşürme:** Pasifleştirme, silme, hastanenin erişimini kapatma ya da lisans bitişi o kişinin web, eklenti ve mobil oturumlarını hemen düşürür; açık sekmeler birkaç saniye içinde giriş ekranına döner.
-- **Açık madde (en öncelikli güvenlik maddesi):** Kullanıcı "Çıkış" yapınca giriş kartı yalnız cihazdan silinir; sunucu onu süresi dolana kadar geçerli sayar. Kartın kopyasını çalan biri (önce cihaza erişmesi gerekir) çıkıştan sonra da kullanabilir. Sunucu tarafında oturum iptali yapılmadı; bilgi işlem denetçisinin açık kabul maddesidir.
+- **Çıkış sunucuda da geçerli (5 Aralık 2026'da kapandı):** Doktor web panelinden ya da eklentiden "Çıkış" yapınca o ana kadar verilmiş bütün giriş kartları sunucuda geçersiz olur (doktor paneli, eklenti, mobil uygulama birlikte kapanır). Kartın kopyasını çalan biri çıkıştan sonra kullanamaz. Hastane yöneticisi oturumu da aynı şekilde kapanır. (Bilgi işlem denetçisinin açık maddesiydi.)
 - **Ayrılan çalışan:** Microsoft'ta ya da AD'de kapatılınca yeni giriş yapamaz; açık oturumu en geç 7 gün sürer; "Pasifleştir" ile anında düşer.
 
 ## 7. Web güvenliği ve dış yüzey
