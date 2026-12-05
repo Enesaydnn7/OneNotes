@@ -1829,6 +1829,17 @@ def _init_tenancy(c):
             updated_at TEXT NOT NULL
         )
     """)
+    # Açık web oturumları (5 Aralık): doktor/yönetici çerezi ancak panel (ya da COMED'deki
+    # eklenti) onu canlı tuttukça geçerli; panel kapanınca birkaç dakikada düşer.
+    c.execute(f"""
+        CREATE TABLE IF NOT EXISTS web_sessions (
+            session_key TEXT PRIMARY KEY,
+            role TEXT NOT NULL,
+            username TEXT NOT NULL,
+            last_seen {"BIGINT" if DATABASE_URL else "INTEGER"} NOT NULL
+        )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS ix_web_sessions_user ON web_sessions(username, role)")
     c.execute("CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY, at TEXT NOT NULL)")
     if _migration_once(c, "owner_role_v1"):
         # Hasta uygulamasından gelen eski kayıtlar: metadata'da api_role=patient ya da
@@ -2626,6 +2637,26 @@ def setting_set(name: str, value: str) -> None:
                           (name, value, _now()))
         else:
             c.execute("DELETE FROM app_settings WHERE name=?", (name,))
+
+
+# ---- Açık web oturumları ----
+def web_session_seen(key: str) -> int | None:
+    with _lock, _conn() as c:
+        row = c.execute("SELECT last_seen FROM web_sessions WHERE session_key=?", (key,)).fetchone()
+    return int(row["last_seen"]) if row else None
+
+
+def web_session_touch(key: str, role: str, username: str, seen: int, expire_before: int) -> None:
+    with _lock, _conn() as c:
+        c.execute("""INSERT INTO web_sessions (session_key, role, username, last_seen) VALUES (?, ?, ?, ?)
+                     ON CONFLICT (session_key) DO UPDATE SET last_seen=excluded.last_seen""",
+                  (key, role, username, seen))
+        c.execute("DELETE FROM web_sessions WHERE last_seen < ?", (expire_before,))
+
+
+def web_session_forget(username: str, role: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM web_sessions WHERE username=? AND role=?", (username, role))
 
 
 # ---- Admin paneli Asistanı ----

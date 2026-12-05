@@ -2300,6 +2300,20 @@ def _oturumlari_oldur(username: str, rol: str, client: str) -> None:
             db.manager_update(username, tokens_valid_after=now)
     except Exception:  # noqa: BLE001
         logger.exception("Çıkışta oturumlar kapatılamadı: %s", username)
+    auth.web_oturum_kapat(username, rol)
+
+
+@app.post("/oturum/canli")
+async def web_session_alive(request: Request, kapandi: int = 0):
+    """Açık panel sekmesi oturumu 15 sn'de bir canlı tutar (static/oturum.js). Sekme
+    kapanırken kapandi=1 gelir: oturum birkaç saniyede düşer, başka açık panel sekmesi
+    hemen yeniden canlandırmazsa. Başka bir site oturumu canlı tutamaz."""
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(status_code=403, detail="Geçersiz istek")
+    roles = roller.tazele(request, closing=bool(kapandi))
+    if not roles:
+        raise HTTPException(status_code=401, detail="Oturum kapandı")
+    return {"roller": roles}
 
 
 @app.post("/api/v1/mobile/auth/logout")
@@ -2317,6 +2331,7 @@ async def doctor_panel(request: Request):
     session = web_session(request)
     if not session or session.get("role") != "doctor":
         return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
+    roller.tazele(request)
     return templates.TemplateResponse(
         request,
         "doctor.html",
@@ -2354,8 +2369,14 @@ async def doctor_overview(request: Request):
 @app.get("/doctor/api/whoami")
 async def doctor_whoami(request: Request):
     """Eklenti, bağlı kaldığı sürece doktor paneli oturumunu buradan yoklar: oturum
-    yoksa (401) eklenti de çıkar; panelde başka doktor açıksa ona geçer."""
-    return {"username": doctor_auth(request)["user"]}
+    yoksa (401) eklenti de çıkar; panelde başka doktor açıksa ona geçer.
+    Mağazadaki 4.5.0 bunu yalnız açık COMED sekmesinden sorar ve oturum düşünce
+    eklentiyi kapatır; COMED'de çalışan doktor paneli kapattı diye atılmasın diye bu
+    yoklama oturumu canlı tutar. 4.6.0 "X-OneNotes-Passive: 1" gönderir: tutmaz."""
+    session = doctor_auth(request)
+    if request.headers.get("x-onenotes-passive") != "1":
+        auth.web_oturum_tazele(request.cookies.get(auth.COOKIE, ""))
+    return {"username": session["user"]}
 
 
 @app.get("/doctor/api/extension-token")

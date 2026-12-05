@@ -33,6 +33,13 @@
 - **Çıkış sunucuda da geçerli (canlı):** `/cikis` ve yeni `POST /api/v1/mobile/auth/logout` doktorun
   o ana kadarki bütün token'larını düşürür (panel, eklenti, mobil); yönetici oturumu da kapanır.
   Etkinlik kaydında "Çıkış" görünür. (Denetçinin açık maddesiydi.)
+- **Panel kapanınca oturum düşer (canlı):** doktor ve hastane yöneticisi oturumu yalnız panel sekmesi
+  açıkken yaşar. Açık sekme 15 sn'de bir oturumu canlı tutar; sekme kapanınca ~5 sn'de, tarayıcı
+  çökerse en geç 45 sn'de sunucuda düşer; çerez tarayıcı kapanınca silinir. Kalan çerezle panele
+  şifresiz girilemez, eklenti de kendiliğinden bağlanamaz. "Beni hatırla" artık süre uzatmaz.
+  `/hastane/logout` da oturumları sunucuda kapatır. Mağazadaki eklenti (4.5.0) COMED açıkken
+  oturumu canlı tutar (COMED'de çalışan doktor atılmasın); 4.6.0 tutmaz, panel kapanınca COMED
+  açık değilse eklenti de çıkar.
 
 ## v4.5.0 (sunucu) — 4 Aralık 2026 · Admin paneli Asistanı
 

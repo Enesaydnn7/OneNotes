@@ -163,3 +163,7 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
   yoklar: COMED'den çıkış, COMED sekmesinin kapanması ya da oturumun düşmesi (boş sayfa) ~1,5 dakikada
   eklentiyi ve doktor panelini kapatır; COMED'de başka doktor açılırsa eski doktorun oturumu hemen kapanır.
   Kayıt sürerken beklenir. COMED hiç açılmadıysa (yalnız panel) dokunulmaz.
+- **Panel kapanınca oturum düşer (5 Aralık akşam, canlı):** doktor/yönetici paneli kapatılınca oturum
+  ~5 sn'de (en geç 45 sn) sunucuda kapanır; paneli yeniden açan tekrar giriş yapar (Microsoft açıksa tek tık).
+  Tarayıcı kapanınca çerez silinir. "Beni hatırla" artık oturumu uzatmaz. Eski eklenti (4.5.0) COMED açıkken
+  oturumu canlı tutar; 4.6.0'da panel kapanıp COMED de açık değilse eklenti çıkar.

@@ -1118,12 +1118,10 @@ async def hospital_login(request: Request, user: str = Form(""), password: str =
     db.manager_update(username, last_login_at=datetime.now().isoformat(timespec="seconds"))
     db.activity_add(username, "login", detail={"client": "hastane paneli"},
                     hospital_id=account["hospital_id"])
-    # "Beni hatırla" açıksa oturum 12 saat yerine 30 gün yaşar.
+    # Oturum yalnız panel açıkken yaşar (5 Aralık); "Beni hatırla" artık süre uzatmaz.
     hatirla = str(remember).strip().lower() in {"1", "true", "on", "yes"}
     response = RedirectResponse("/hastane", status_code=303)
-    response.set_cookie(MANAGER_COOKIE, auth.token_uret(username, "manager", remember=hatirla),
-                        max_age=auth.REMEMBER_MAX_AGE if hatirla else auth.MAX_AGE,
-                        httponly=True, samesite="lax", secure=config.COOKIE_SECURE)
+    roller.cerez_yaz(response, "manager", username, remember=hatirla)
     return response
 
 
@@ -1140,11 +1138,10 @@ async def captcha_ok(request: Request) -> bool:
 async def hospital_logout(request: Request):
     # Tek çıkış: bütün rol oturumları kapanır (doktor oturumu ve eklenti dahil).
     # Başka bir sitenin bağlantısı oturumu kapatamaz.
+    # Çerezi silmek yetmez; /cikis oturumları sunucuda da kapatır (5 Aralık).
     if request.headers.get("sec-fetch-site") == "cross-site":
         return RedirectResponse("/hastane", status_code=303)
-    response = RedirectResponse("/doctor/login?cikis=1", status_code=303)
-    roller.hepsini_sil(response)
-    return response
+    return RedirectResponse("/cikis", status_code=303)
 
 
 @router.get("/hastane", response_class=HTMLResponse)
@@ -1152,6 +1149,7 @@ async def hospital_page(request: Request):
     session = _manager_session(request)
     if not session:
         return RedirectResponse(roller.ilk_panel(request) or LOGIN_PAGE, status_code=303)
+    roller.tazele(request)
     return templates.TemplateResponse(
         request, "console.html",
         {"version": config.APP_VERSION, "user": session["display_name"], "mode": "hospital",

@@ -237,8 +237,9 @@ class RoleLoginTests(_RoleBase):
         cleared = " ".join(r.headers.get_list("set-cookie"))
         for name in (auth.COOKIE, auth.MANAGER_COOKIE):
             self.assertIn(f'{name}=""', cleared)
-        for path in ("/hastane/logout", "/doctor/logout"):
-            self.assertEqual(c.get(path, follow_redirects=False).headers["location"], "/doctor/login?cikis=1")
+        # /hastane/logout da /cikis'ten geçer (oturumlar sunucuda kapanır).
+        self.assertEqual(c.get("/hastane/logout", follow_redirects=False).headers["location"], "/cikis")
+        self.assertEqual(c.get("/doctor/logout", follow_redirects=False).headers["location"], "/doctor/login?cikis=1")
 
     def test_robot_check_is_on_every_step_of_the_single_login(self):
         with patch.object(captcha, "etkin", return_value=True), \

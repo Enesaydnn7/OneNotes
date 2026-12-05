@@ -30,6 +30,11 @@ REMEMBER_MAX_AGE = int(os.getenv("REMEMBER_SESSION_DAYS", "30")) * 86400
 # Kurum hesabıyla (Microsoft/LDAP) girenler bu süre dolunca kurumda yeniden
 # doğrulanır: kurumdan ayrılan doktorun oturumu en geç bu kadar yaşar.
 DIRECTORY_MAX_AGE = int(os.getenv("DIRECTORY_SESSION_DAYS", "7")) * 86400
+# Doktor/yönetici web oturumu yalnız panel sekmesi açıkken yaşar (5 Aralık): açık
+# sekme 15 sn'de bir canlı tutar; bu kadar sessiz kalan oturum sunucuda düşer.
+# Sekme kapanırken gelen bildirimle WEB_CLOSE_GRACE saniyede düşer.
+WEB_IDLE_SECONDS = int(os.getenv("WEB_IDLE_SECONDS", "45"))
+WEB_CLOSE_GRACE = 5
 
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS", "admin")
@@ -856,7 +861,41 @@ def token_uret(user: str, role: str = "admin", remember: bool = False) -> str:
         raise ValueError("Gecersiz kullanici rolu")
     marker = "web3" if remember else "web2"
     msg = f"{marker}|{_b64_encode(user)}|{role}|{int(time.time())}"
-    return f"{base64.urlsafe_b64encode(msg.encode()).decode().rstrip('=')}.{_sign(msg)}"
+    token = f"{base64.urlsafe_b64encode(msg.encode()).decode().rstrip('=')}.{_sign(msg)}"
+    if role in {"doctor", "manager"}:
+        _web_oturum_yaz(token, role, user, int(time.time()))
+    return token
+
+
+def _web_oturum_anahtari(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()[:40]
+
+
+def _web_oturum_yaz(token: str, role: str, user: str, seen: int) -> None:
+    try:
+        db.web_session_touch(_web_oturum_anahtari(token), role, user, seen,
+                             int(time.time()) - 3600)
+    except Exception:  # noqa: BLE001
+        logger.exception("Web oturumu yazılamadı: %s", user)
+
+
+def web_oturum_tazele(token: str, closing: bool = False) -> dict | None:
+    """Açık panel sekmesi oturumu canlı tutar. closing: sekme kapanıyor; oturum
+    WEB_CLOSE_GRACE saniye sonra düşer (başka açık sekme yeniden canlandırmazsa)."""
+    info = token_bilgisi(token)
+    if not info or info["role"] not in {"doctor", "manager"}:
+        return None
+    now = int(time.time())
+    _web_oturum_yaz(token, info["role"], info["user"],
+                    now - WEB_IDLE_SECONDS + WEB_CLOSE_GRACE if closing else now)
+    return info
+
+
+def web_oturum_kapat(user: str, role: str) -> None:
+    try:
+        db.web_session_forget(user, role)
+    except Exception:  # noqa: BLE001
+        logger.exception("Web oturumu silinemedi: %s", user)
 
 
 def token_bilgisi(token: str) -> dict | None:
@@ -889,6 +928,10 @@ def token_bilgisi(token: str) -> dict | None:
             return None
         if role == "manager" and not _yonetici_tokeni_gecerli(user, int(ts)):
             return None
+        if role in {"doctor", "manager"}:
+            seen = db.web_session_seen(_web_oturum_anahtari(token))
+            if seen is None or time.time() - seen > WEB_IDLE_SECONDS:
+                return None
         return {"user": user, "role": role, "display_name": kullanici_adi(user, role)}
     except Exception:
         return None

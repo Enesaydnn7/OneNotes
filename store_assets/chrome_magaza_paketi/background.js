@@ -568,17 +568,19 @@ async function verifyPanelSession(force = false) {
   let response;
   try {
     response = await fetch(`${DEFAULT_API.replace(/\/$/, "")}/doctor/api/whoami`, {
-      credentials: "include", headers: {Accept: "application/json"},
+      credentials: "include", headers: {Accept: "application/json", "X-OneNotes-Passive": "1"},
     });
   } catch (_) {
     return {ok: true, offline: true};
   }
   if (response.status === 401) {
+    const {comedSeenAt} = await chrome.storage.local.get(["comedSeenAt"]);
+    if (comedSeenAt && (await extensionTokenAlive(token))) return {ok: true, panelClosed: true};
     if (await recordingNow()) {
       await sessionSet("pendingComedLogout", {reason: "OneNotes oturumu kapalı", at: Date.now()});
       return {ok: true, deferred: true};
     }
-    await logoutExtension("OneNotes oturumu kapalı");
+    await logoutExtension(comedSeenAt ? "OneNotes oturumu kapalı" : "doktor paneli kapandı, COMED açık değil");
     return {ok: false, loggedOut: true};
   }
   if (!response.ok) return {ok: true};
@@ -588,6 +590,18 @@ async function verifyPanelSession(force = false) {
     await linkFromPanelSession();
   }
   return {ok: true};
+}
+
+async function extensionTokenAlive(token) {
+  const {apiBase} = await chrome.storage.local.get(["apiBase"]);
+  try {
+    const response = await fetch(`${(apiBase || DEFAULT_API).replace(/\/$/, "")}/api/v1/mobile/auth/session`, {
+      headers: {Accept: "application/json", Authorization: `Bearer ${token}`},
+    });
+    return response.status !== 401;
+  } catch (_) {
+    return true;
+  }
 }
 
 async function logoutExtension(why, {everywhere = false} = {}) {

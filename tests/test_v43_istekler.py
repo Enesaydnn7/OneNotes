@@ -468,14 +468,16 @@ class AdminHomeAndCaptchaTests(_Base):
             scripts, frames = captcha.csp_kaynaklari()
             self.assertIn("https://challenges.cloudflare.com", scripts + frames)
 
-    def test_manager_remember_switch_extends_session(self):
+    def test_manager_cookie_dies_with_the_browser_even_with_remember(self):
         mpw = self.client.post(f"/admin/api/yonetim/hospitals/{self.hospital()}/managers", headers=H,
                                json={"display_name": "Yönetici"}).json()
         fresh = TestClient(main.app)
         r = fresh.post("/hastane/login", data={"user": mpw["username"], "password": mpw["password"], "remember": "1"},
                        follow_redirects=False)
         fresh.close()
-        self.assertIn(f"Max-Age={auth.REMEMBER_MAX_AGE}", r.headers["set-cookie"])
+        # 5 Aralık: yönetici oturumu yalnız panel açıkken yaşar; çerez süresiz yazılır.
+        self.assertIn(auth.MANAGER_COOKIE, r.headers["set-cookie"])
+        self.assertNotIn("Max-Age=", r.headers["set-cookie"])
 
 
 class FrontendSourceTests(unittest.TestCase):

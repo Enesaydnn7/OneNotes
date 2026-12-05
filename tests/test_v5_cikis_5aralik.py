@@ -7,6 +7,7 @@ geri bağlanabiliyordu. Artık:
 - Eklenti COMED oturumu yoksa / COMED'de başka doktor açıksa kendiliğinden çıkar.
 """
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -134,3 +135,86 @@ class ExtensionComedWatchTests(unittest.TestCase):
         self.assertIn("await recordingNow()", watch)
         self.assertIn("sessions.any || sessions.unknown", watch)
         self.assertIn('if (!comedSeenAt || logoutWithComed === false) return', watch)
+
+
+class PanelClosedSessionTests(_RoleBase):
+    """Panel kapanınca oturum düşer (5 Aralık): kalan çerezle ne panele girilir ne de
+    eklenti kendiliğinden bağlanır."""
+
+    def _panel(self):
+        c = self.client()
+        c.cookies.set(auth.COOKIE, auth.token_uret(self.doctor, "doctor"))
+        return c
+
+    def _later(self, seconds):
+        return patch.object(auth.time, "time", return_value=time.time() + seconds)
+
+    def test_closed_panel_session_dies_after_the_idle_window(self):
+        c = self._panel()
+        self.assertEqual(c.get("/doctor/api/whoami", headers={"X-OneNotes-Passive": "1"}).status_code, 200)
+        with self._later(auth.WEB_IDLE_SECONDS + 5):
+            self.assertEqual(c.get("/doctor", follow_redirects=False).status_code, 303)
+            self.assertEqual(c.get("/doctor/api/extension-token").status_code, 401)
+
+    def test_open_panel_keeps_the_session_alive(self):
+        c = self._panel()
+        step = auth.WEB_IDLE_SECONDS - 10
+        for n in range(1, 5):
+            with self._later(step * n):
+                self.assertEqual(c.post("/oturum/canli").status_code, 200)
+        with self._later(step * 4 + 5):
+            self.assertEqual(c.get("/doctor", follow_redirects=False).status_code, 200)
+
+    def test_closing_the_tab_ends_the_session_within_seconds(self):
+        c = self._panel()
+        self.assertEqual(c.post("/oturum/canli?kapandi=1").status_code, 200)
+        with self._later(auth.WEB_CLOSE_GRACE + 2):
+            self.assertEqual(c.get("/doctor/api/whoami", headers={"X-OneNotes-Passive": "1"}).status_code, 401)
+
+    def test_another_open_tab_revives_after_a_close(self):
+        c = self._panel()
+        c.post("/oturum/canli?kapandi=1")
+        self.assertEqual(c.post("/oturum/canli").status_code, 200)
+        with self._later(auth.WEB_CLOSE_GRACE + 2):
+            self.assertEqual(c.get("/doctor", follow_redirects=False).status_code, 200)
+
+    def test_new_extension_check_does_not_keep_a_closed_panel_alive(self):
+        c = self._panel()
+        step = auth.WEB_IDLE_SECONDS - 10
+        with self._later(step):
+            c.get("/doctor/api/whoami", headers={"X-OneNotes-Passive": "1"})
+        with self._later(step * 2):
+            self.assertEqual(c.get("/doctor/api/whoami", headers={"X-OneNotes-Passive": "1"}).status_code, 401)
+
+    def test_store_extension_check_from_comed_keeps_it_alive(self):
+        # Mağazadaki 4.5.0 oturum düşünce eklentiyi kapatır; COMED'de çalışan atılmasın.
+        c = self._panel()
+        step = auth.WEB_IDLE_SECONDS - 10
+        for n in range(1, 4):
+            with self._later(step * n):
+                self.assertEqual(c.get("/doctor/api/whoami").status_code, 200)
+
+    def test_other_sites_cannot_keep_the_session_alive(self):
+        c = self._panel()
+        self.assertEqual(c.post("/oturum/canli", headers={"Sec-Fetch-Site": "cross-site"}).status_code, 403)
+        self.assertEqual(self.client().post("/oturum/canli").status_code, 401)
+
+    def test_hospital_logout_kills_sessions_on_the_server(self):
+        cookie, api = auth.token_uret(self.doctor, "doctor"), auth.api_token_uret(self.doctor, "doctor")
+        c = self.client()
+        c.cookies.set(auth.COOKIE, cookie)
+        c.get("/hastane/logout")
+        ext = self.client()
+        self.assertEqual(ext.get("/api/v1/mobile/auth/session",
+                                 headers={"Authorization": f"Bearer {api}"}).status_code, 401)
+
+    def test_panels_load_the_keepalive_script(self):
+        for name in ("doctor.html", "console.html"):
+            html = (ROOT / "templates" / name).read_text(encoding="utf-8")
+            self.assertIn("/static/oturum.js", html)
+        js = (ROOT / "static" / "oturum.js").read_text(encoding="utf-8")
+        self.assertIn('navigator.sendBeacon("/oturum/canli?kapandi=1")', js)
+        self.assertIn("new Worker(", js)
+        bg = (EXT / "background.js").read_text(encoding="utf-8")
+        self.assertIn('"X-OneNotes-Passive": "1"', bg)
+        self.assertIn("extensionTokenAlive(token)", bg)

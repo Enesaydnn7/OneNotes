@@ -84,11 +84,21 @@ def ilk_panel(request: Request) -> str | None:
 
 
 def cerez_yaz(response, rol: str, user: str, remember: bool = False) -> None:
+    # Doktor/yönetici çerezi tarayıcı kapanınca silinir (süre yazılmaz); sunucu da
+    # panel sekmesi kapanınca oturumu düşürür (auth.WEB_IDLE_SECONDS).
     response.set_cookie(
         _COOKIES[rol], auth.token_uret(user, rol, remember=remember),
-        max_age=auth.REMEMBER_MAX_AGE if remember else auth.MAX_AGE,
+        max_age=None if rol in {"doctor", "manager"} else
+        (auth.REMEMBER_MAX_AGE if remember else auth.MAX_AGE),
         httponly=True, samesite="lax", secure=config.COOKIE_SECURE,
     )
+
+
+def tazele(request: Request, closing: bool = False) -> list[str]:
+    """Açık panel sekmesi bu tarayıcıdaki doktor ve yönetici oturumlarını birlikte
+    canlı tutar (rol sekmeleri arasında geçişte öbürü düşmesin)."""
+    return [rol for rol in ("doctor", "manager")
+            if auth.web_oturum_tazele(request.cookies.get(_COOKIES[rol], ""), closing)]
 
 
 def hepsini_sil(response) -> None:

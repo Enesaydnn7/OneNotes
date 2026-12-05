@@ -25,12 +25,13 @@ class RememberTokenTests(unittest.TestCase):
         with patch.object(auth.time, "time", return_value=time.time() + auth.MAX_AGE + 60):
             self.assertIsNone(auth.token_bilgisi(token))
 
-    def test_remember_token_survives_the_normal_window(self):
+    def test_remember_token_does_not_outlive_a_closed_panel(self):
+        """5 Aralık: doktor oturumu yalnız panel açıkken yaşar; "Beni hatırla" bunu
+        aşamaz (panel kapandıysa jeton WEB_IDLE_SECONDS sonra düşer)."""
         token = auth.token_uret("dr", "doctor", remember=True)
-        with patch.object(auth.time, "time", return_value=time.time() + auth.MAX_AGE + 60):
-            bilgi = auth.token_bilgisi(token)
-        self.assertIsNotNone(bilgi, "Beni hatırla jetonu 12 saatte düşmemeli")
-        self.assertEqual(bilgi["role"], "doctor")
+        self.assertIsNotNone(auth.token_bilgisi(token))
+        with patch.object(auth.time, "time", return_value=time.time() + auth.WEB_IDLE_SECONDS + 5):
+            self.assertIsNone(auth.token_bilgisi(token))
 
     def test_remember_token_still_expires_eventually(self):
         token = auth.token_uret("dr", "doctor", remember=True)
@@ -76,19 +77,15 @@ class RememberLoginFlowTests(unittest.TestCase):
             follow_redirects=False,
         )
 
-    def test_checkbox_sets_a_long_lived_cookie(self):
-        response = self._login(remember="1")
-        self.assertIn(response.status_code, (302, 303))
-        cookie = response.headers.get("set-cookie", "")
-        self.assertIn("Max-Age=", cookie)
-        age = int(cookie.split("Max-Age=")[1].split(";")[0])
-        self.assertEqual(age, auth.REMEMBER_MAX_AGE)
-
-    def test_without_the_checkbox_the_old_window_is_used(self):
-        response = self._login()
-        cookie = response.headers.get("set-cookie", "")
-        age = int(cookie.split("Max-Age=")[1].split(";")[0])
-        self.assertEqual(age, auth.MAX_AGE)
+    def test_doctor_cookie_dies_with_the_browser(self):
+        """5 Aralık: doktor çerezi süresiz (tarayıcı oturumu) yazılır, işaretli de olsa."""
+        for extra in ({"remember": "1"}, {}):
+            response = self._login(**extra)
+            self.assertIn(response.status_code, (302, 303))
+            cookie = response.headers.get("set-cookie", "")
+            self.assertIn(auth.COOKIE, cookie)
+            self.assertNotIn("Max-Age=", cookie)
+            self.client.cookies.clear()
 
     def test_cookie_stays_httponly_and_samesite(self):
         """Uzun ömürlü çerez güvenlik bayraklarını kaybetmemeli."""
