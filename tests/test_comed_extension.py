@@ -25,7 +25,8 @@ class ComedExtensionTests(unittest.TestCase):
             with self.subTest(removed=removed):
                 self.assertNotIn(removed, source)
         # 1430: COMED oturum kaydından doktor okuma (2 Aralık 2026).
-        self.assertLess(source.count("\n"), 1430)
+        # 1500: balon günlüğünün doktora özel tutulması (5 Aralık 2026).
+        self.assertLess(source.count("\n"), 1500)
 
     def test_comed_doctor_is_checked_everywhere(self):
         """2 Aralık 2026: COMED'de başka doktor açıkken liste görünmez, kart açılmaz."""

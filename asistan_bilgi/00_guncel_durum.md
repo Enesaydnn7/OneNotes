@@ -170,3 +170,6 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
 - **Kayıt silme (5 Aralık akşam):** doktor yanlış/tekrar alınan görüşmeyi doktor panelinde (canlı) ve yan
   panelde (4.6.0) "Sil" ile siler; onay sorulur, geri alınamaz. Yalnız kendi kaydı; aktarım sürerken olmaz.
   Hak iade edilmez. Hastane yöneticisi ve admin etkinlik listesinde "Kayıt silindi" satırını görür.
+- **Balon günlüğü doktora özel (4.6.0):** COMED'deki OneNotes balonunun işlem günlüğü yalnız o an COMED'de ve
+  eklentide açık doktorun son 12 saatlik işlemlerini gösterir; çıkışta ya da doktor değişince silinir.
+  Başka doktorun hasta adları asla görünmez.

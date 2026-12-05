@@ -44,6 +44,10 @@
   siler; önce "Bu görüşme kaydı silinsin mi?" onayı çıkar. Ses, raporlar ve kayda bağlı aktarım
   satırları gider (COMED'e yazılan COMED'de kalır). Yalnız kendi kaydı; COMED'e aktarım sürerken
   silinmez. Analiz hakkı iade edilmez; etkinlik kaydında "Kayıt silindi" görünür.
+- **COMED balonundaki işlem günlüğü yalnız o doktorun (4.6.0):** günlük hasta adı taşır; COMED
+  sekmesinde sahipsiz duruyor, eklenti silinip kurulsa da kalıyordu. Artık her satır sahibini (COMED
+  doktoru + OneNotes hesabı) taşır, balon yalnız şu anki doktorun son 12 saatini gösterir; COMED ya da
+  OneNotes çıkışında ve COMED'de doktor değişince günlük ve seçili hasta silinir. Eski (sahipsiz) satırlar silinir.
 
 ## v4.5.0 (sunucu) — 4 Aralık 2026 · Admin paneli Asistanı
 

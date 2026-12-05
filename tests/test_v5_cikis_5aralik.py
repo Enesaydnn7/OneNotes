@@ -218,3 +218,27 @@ class PanelClosedSessionTests(_RoleBase):
         bg = (EXT / "background.js").read_text(encoding="utf-8")
         self.assertIn('"X-OneNotes-Passive": "1"', bg)
         self.assertIn("extensionTokenAlive(token)", bg)
+
+
+class BubbleLogPrivacyTests(unittest.TestCase):
+    """COMED balonundaki işlem günlüğü hasta adı taşır (5 Aralık): yalnız şu anki
+    doktorun (COMED + OneNotes hesabı) son 12 saatteki satırları görünür; çıkışta ve
+    doktor değişince silinir. Önceden sekmede sahipsiz duruyor, eklenti silinse de kalıyordu."""
+
+    def setUp(self):
+        self.js = (EXT / "content.js").read_text(encoding="utf-8")
+
+    def test_entries_are_owned_and_filtered(self):
+        self.assertIn("const BRIDGE_LOG_MAX_AGE_MS = 12 * 60 * 60 * 1000;", self.js)
+        self.assertIn("return comed && onenotesUser ? `${comed}|${onenotesUser}` : \"\";", self.js)
+        self.assertIn("entry && entry.owner === owner && Number(entry.at) > since", self.js)
+        # Günlüğe yalnız sahibini yazan yoldan yazılır.
+        self.assertEqual(self.js.count("sessionStorage.setItem(BRIDGE_LOG_KEY"), 1)
+
+    def test_cleared_on_logout_and_doctor_change(self):
+        self.assertIn("if (comedUserId && id !== comedUserId) clearPrivateTabState();", self.js)
+        self.assertIn("if (next !== onenotesUser) clearPrivateTabState();", self.js)
+        auth_screen = self.js[self.js.index("function comedAuthScreen()"):]
+        self.assertLess(auth_screen.index("clearPrivateTabState();"), auth_screen.index("onenotes-comed-logout"))
+        clear = self.js[self.js.index("function clearPrivateTabState()"):]
+        self.assertIn("sessionStorage.removeItem(SELECTED_PATIENT_KEY);", clear[:300])

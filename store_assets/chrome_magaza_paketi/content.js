@@ -79,11 +79,23 @@
     }
   }
 
-  chrome.storage.local.get(["traceEnabled"], (value) => {
+  let onenotesUser = "";
+  chrome.storage.local.get(["traceEnabled", "token", "username"], (value) => {
     traceEnabled = value.traceEnabled === true;
+    onenotesUser = value.token ? String(value.username || "") : "";
+    refreshBridgeLogs();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !changes.traceEnabled) return;
+    if (area !== "local") return;
+    if (changes.token || changes.username) {
+      chrome.storage.local.get(["token", "username"], (value) => {
+        const next = value.token ? String(value.username || "") : "";
+        if (next !== onenotesUser) clearPrivateTabState();
+        onenotesUser = next;
+        refreshBridgeLogs();
+      });
+    }
+    if (!changes.traceEnabled) return;
     traceEnabled = changes.traceEnabled.newValue === true;
     if (traceEnabled && traceQueue.length) scheduleTraceFlush(100);
   });
@@ -152,6 +164,7 @@
   function syncComedPersonnel() {
     const {id, name} = comedPersonnel();
     if (!id || (id === comedUserId && personnelSeen === `${id}|${name}`)) return;
+    if (comedUserId && id !== comedUserId) clearPrivateTabState();
     personnelSeen = `${id}|${name}`;
     storeComedUser(id, "", name);
   }
@@ -181,6 +194,7 @@
     try { seen = sessionStorage.getItem(COMED_SEEN_KEY) || ""; } catch (_) { seen = ""; }
     storeComedUser("", seen);
     if (!seen) return;
+    clearPrivateTabState();
     try { sessionStorage.removeItem(COMED_SEEN_KEY); } catch (_) { /* yoksay */ }
     try {
       chrome.runtime.sendMessage({type: "onenotes-comed-logout"}, () => void chrome.runtime.lastError);
@@ -201,9 +215,49 @@
 
   const BRIDGE_LOG_KEY = "onenotes_comed_bridge_log_v1";
 
+  const BRIDGE_LOG_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+  function bridgeLogOwner() {
+    const comed = comedUserId || comedPersonnel().id;
+    return comed && onenotesUser ? `${comed}|${onenotesUser}` : "";
+  }
+
   function bridgeLogs() {
-    try { return JSON.parse(sessionStorage.getItem(BRIDGE_LOG_KEY) || "[]"); }
-    catch (_) { return []; }
+    const owner = bridgeLogOwner();
+    if (!owner) return [];
+    let all = [];
+    try { all = JSON.parse(sessionStorage.getItem(BRIDGE_LOG_KEY) || "[]"); } catch (_) { all = []; }
+    if (!Array.isArray(all)) all = [];
+    const since = Date.now() - BRIDGE_LOG_MAX_AGE_MS;
+    const mine = all.filter((entry) => entry && entry.owner === owner && Number(entry.at) > since);
+    if (mine.length !== all.length) saveBridgeLogs(mine);
+    return mine;
+  }
+
+  function saveBridgeLogs(logs) {
+    const owner = bridgeLogOwner();
+    if (!owner) return;
+    const now = Date.now();
+    const kept = logs.map((entry) => ({...entry, owner, at: entry.at || now})).slice(-120);
+    try {
+      if (kept.length) sessionStorage.setItem(BRIDGE_LOG_KEY, JSON.stringify(kept));
+      else sessionStorage.removeItem(BRIDGE_LOG_KEY);
+    } catch (_) { /* yoksay */ }
+  }
+
+  function clearPrivateTabState() {
+    try {
+      sessionStorage.removeItem(BRIDGE_LOG_KEY);
+      sessionStorage.removeItem(SELECTED_PATIENT_KEY);
+    } catch (_) { /* yoksay */ }
+    refreshBridgeLogs();
+  }
+
+  function refreshBridgeLogs() {
+    const box = document.getElementById("onenotes-comed-bridge");
+    if (!box) return;
+    const last = bridgeLogs().at(-1);
+    renderBridgeStatus(last ? last.text : "hazır", last ? last.state : "idle");
   }
 
   function bridgeContext() {
@@ -385,7 +439,7 @@
     const logs = bridgeLogs();
     const entry = {text: String(text), state, context: bridgeContext(), time: new Date().toLocaleTimeString("tr-TR", {hour: "2-digit", minute: "2-digit", second: "2-digit"})};
     if (logs.at(-1)?.text !== entry.text || logs.at(-1)?.context !== entry.context) logs.push(entry);
-    sessionStorage.setItem(BRIDGE_LOG_KEY, JSON.stringify(logs.slice(-120)));
+    saveBridgeLogs(logs);
     renderBridgeStatus(text, state);
   }
 
@@ -845,7 +899,7 @@
         state: REPORT_STATES[item.status] || "idle", context, time,
       });
     }
-    sessionStorage.setItem(BRIDGE_LOG_KEY, JSON.stringify(logs.slice(-120)));
+    saveBridgeLogs(logs);
   }
 
   const CARD_REFRESH_NOTE_KEY = "onenotes_card_refresh_note_v1";
