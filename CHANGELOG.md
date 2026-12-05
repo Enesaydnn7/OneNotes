@@ -12,7 +12,8 @@
   gelince sürümün yenilikleri yazar. Doktor yan paneli açınca rozet kalkar ve panelin üstünde bir
   kez "Yenilikler" kartı görünür (maddeler `yenilikler.js`'te; her sürümde güncellenir, test zorunlu kılar).
 - Üst çubukta **gölge fare hız düğmesi**: kaplumbağa = normal, tıklayınca tavşan = hızlı;
-  üstüne gelince açıklama. Sürüm numarası panelin en altına taşındı.
+  üstüne gelince açıklama. Hız **tur sürerken de** değişir: kalan duraklar ve imlecin kayma süresi
+  hemen yeni hıza uyar. Sürüm numarası panelin en altına taşındı.
 
 **Admin paneli (canlı):**
 - Yeni hastanede lisans bitişi varsayılan **1 ay** (önceden süresiz).

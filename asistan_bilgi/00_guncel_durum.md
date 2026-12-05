@@ -144,7 +144,8 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
   gösterilir: Yakınması (Şikayeti, Başlangıç tarihi, Öyküsü), Fizik muayene bulguları, Tanılar,
   Özgeçmiş, Soygeçmiş, Sistem sorgulama, Ağrı, Düşme riski, Tedavi, Kontrol, İstemler. Her alanın
   yanında durum rozeti: Yazıldı / Kartta vardı / AI (kontrol edin) / Doktor girmeli / Yazılamadı.
-  Üst çubukta gölge fare hız düğmesi: kaplumbağa = normal, tıklayınca tavşan = hızlı.
+  Üst çubukta gölge fare hız düğmesi: kaplumbağa = normal, tıklayınca tavşan = hızlı; doldurma
+  sürerken basılırsa da hız hemen değişir.
 - **Admin paneli:** yeni hastanede lisans bitişi varsayılan 1 ay. Kullanım hakları ekranında koltuk ve
   aylık görüşme hakkı ayrı bloklarda.
 - **Gizlilik:** doktor, eklenti ve mobil hiçbir yerde yapay zekâ servisinin adını görmez (analiz

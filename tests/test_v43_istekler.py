@@ -503,7 +503,11 @@ class FrontendSourceTests(unittest.TestCase):
         # 0,75 sn'de kaydığı için "Hızlı"da hedefe varmadan geçiyordu.
         ui = self.read("comed_bridge_extension", "content_ui.js")
         self.assertIn("const GHOST_SPEED = {slow: 1.8, normal: 1, fast: 0.5};", ui)
-        self.assertIn('layer.style.setProperty("--g-move", `${0.75 * factor}s`);', ui)
+        self.assertIn('layer?.style.setProperty("--g-move", `${0.75 * factor}s`);', ui)
+        # 5 Aralık: hız tur sırasında da değişir (yan paneldeki kaplumbağa/tavşan).
+        self.assertIn("chrome.storage.onChanged.addListener(onSpeed)", ui)
+        self.assertIn("chrome.storage.onChanged.removeListener(onSpeed)", ui)
+        self.assertIn("left -= step / factor;", ui)
         self.assertIn("transition:transform var(--g-move,.75s)", ui)
         self.assertIn("transition:all var(--g-halo,.45s)", ui)
         # En kısa durak (900 ms) her hızda imlecin kayma süresinden (750 ms) uzun.

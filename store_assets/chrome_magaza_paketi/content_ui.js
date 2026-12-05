@@ -284,16 +284,33 @@
     let settings = {};
     try { settings = await chrome.storage.local.get(["ghostCursor", "ghostSpeed"]); } catch (_) { return; }
     if (settings.ghostCursor === false || !current()) return;
-    const factor = GHOST_SPEED[settings.ghostSpeed] || 1;
-    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms * factor));
+    let factor = GHOST_SPEED[settings.ghostSpeed] || 1;
+    let layer = null;
+    const applySpeed = () => {
+      layer?.style.setProperty("--g-move", `${0.75 * factor}s`);
+      layer?.style.setProperty("--g-halo", `${0.45 * factor}s`);
+    };
+    const onSpeed = (changes, area) => {
+      if (area !== "local" || !changes.ghostSpeed) return;
+      factor = GHOST_SPEED[changes.ghostSpeed.newValue] || 1;
+      applySpeed();
+    };
+    try { chrome.storage.onChanged.addListener(onSpeed); } catch (_) { /* yine sabit hızla çalışır */ }
+    const sleep = async (ms) => {
+      let left = ms;
+      while (left > 0 && !stopped) {
+        const step = Math.min(50, left * factor);
+        await new Promise((resolve) => setTimeout(resolve, step));
+        left -= step / factor;
+      }
+    };
     for (let i = 0; i < 24 && !findSaveButton(); i += 1) await new Promise((resolve) => setTimeout(resolve, 500));
     const labels = [...new Set(sections.flatMap((section) => GHOST_TARGETS[section] || []))];
     for (let i = 0; i < 24 && labels.length && !labels.some((label) => findLabel(label)); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    const layer = ghostLayer();
-    layer.style.setProperty("--g-move", `${0.75 * factor}s`);
-    layer.style.setProperty("--g-halo", `${0.45 * factor}s`);
+    layer = ghostLayer();
+    applySpeed();
     const cursor = layer.querySelector("[data-g-cursor]");
     const halo = layer.querySelector("[data-g-halo]");
     const tip = layer.querySelector("[data-g-tip]");
@@ -397,7 +414,10 @@
     if (!stopped) save.scrollIntoView({behavior: "smooth", block: "center"});
     layer.dataset.final = "1";
     [target, mark, caption] = [save, SAVE_LABEL, " sizde · kontrol edip basın"];
-    const cleanup = () => layer.remove();
+    const cleanup = () => {
+      layer.remove();
+      try { chrome.storage.onChanged.removeListener(onSpeed); } catch (_) { /* yok say */ }
+    };
     addEventListener("pointerdown", cleanup, {once: true, capture: true});
     setTimeout(cleanup, 180000);
   }
