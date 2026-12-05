@@ -1899,10 +1899,32 @@ async def mobile_record(kid: int, user: dict = Depends(mobile_auth)):
 
 
 @app.delete("/api/v1/mobile/records/{kid}")
-async def mobile_record_delete(kid: int, _user: dict = Depends(mobile_admin)):
-    if not db.sil(kid):
-        raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
+async def mobile_record_delete(kid: int, request: Request, user: dict = Depends(mobile_auth)):
+    if user.get("role") == "admin":
+        if not db.sil_kayit_ve_aktarimlar(kid):
+            raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
+        return {"deleted": True, "id": kid}
+    if user.get("role") != "doctor":
+        raise HTTPException(status_code=403, detail="Bu işlem için yetkiniz yok")
+    _doktor_kaydini_sil(kid, user["user"], request.headers.get("x-onenotes-client") or "eklenti")
     return {"deleted": True, "id": kid}
+
+
+def _doktor_kaydini_sil(kid: int, username: str, client: str) -> None:
+    """Doktor kendi kaydını siler (5 Aralık): aynı hastaya yanlış/tekrar alınan
+    görüşmeler alt alta birikmesin. Yalnız kendi (hastanesindeki) kaydı; aktarım
+    sürerken silinmez. Analiz hakkı iade edilmez; etkinlik kaydında görünür."""
+    record = db.getir_for_doctor(kid, username)
+    if not record:
+        raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
+    if db.comed_transfer_status(kid) in {"queued", "filling"}:
+        raise HTTPException(status_code=409, detail="Bu kayıt şu an COMED'e aktarılıyor. Aktarım bitince ya da bırakılınca silebilirsiniz.")
+    db.sil_kayit_ve_aktarimlar(kid)
+    patient = ((record.get("metadata") or {}).get("comed_patient") or {})
+    account = auth.doktor_hesabi(username) or {}
+    db.activity_add(username, "record_delete", target=str(kid),
+                    detail={"client": client[:20], "visit_id": str(patient.get("visit_id") or "")},
+                    hospital_id=account.get("hospital_id"))
 
 
 # ============================== DOCTOR ==============================
@@ -2445,6 +2467,13 @@ async def doctor_record(kid: int, request: Request):
     record["ses_var"] = _doctor_can_hear(session["user"]) and bool(record.get("ses_var"))
     # Epikriz COMED'e giden veriyle aynı kaynaktan gösterilir (comed_view).
     return _without_vendor(comed_view.align(record))
+
+
+@app.delete("/doctor/api/records/{kid}")
+async def doctor_record_delete(kid: int, request: Request):
+    session = doctor_auth(request)
+    _doktor_kaydini_sil(kid, session["user"], "web")
+    return {"deleted": True, "id": kid}
 
 
 @app.post("/doctor/api/transcriptions")

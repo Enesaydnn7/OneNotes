@@ -40,6 +40,10 @@
   `/hastane/logout` da oturumları sunucuda kapatır. Mağazadaki eklenti (4.5.0) COMED açıkken
   oturumu canlı tutar (COMED'de çalışan doktor atılmasın); 4.6.0 tutmaz, panel kapanınca COMED
   açık değilse eklenti de çıkar.
+- **Kayıt silme (doktor paneli canlı, yan panel 4.6.0):** doktor kendi görüşme kaydını "Sil" ile
+  siler; önce "Bu görüşme kaydı silinsin mi?" onayı çıkar. Ses, raporlar ve kayda bağlı aktarım
+  satırları gider (COMED'e yazılan COMED'de kalır). Yalnız kendi kaydı; COMED'e aktarım sürerken
+  silinmez. Analiz hakkı iade edilmez; etkinlik kaydında "Kayıt silindi" görünür.
 
 ## v4.5.0 (sunucu) — 4 Aralık 2026 · Admin paneli Asistanı
 

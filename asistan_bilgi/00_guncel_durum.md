@@ -167,3 +167,6 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
   ~5 sn'de (en geç 45 sn) sunucuda kapanır; paneli yeniden açan tekrar giriş yapar (Microsoft açıksa tek tık).
   Tarayıcı kapanınca çerez silinir. "Beni hatırla" artık oturumu uzatmaz. Eski eklenti (4.5.0) COMED açıkken
   oturumu canlı tutar; 4.6.0'da panel kapanıp COMED de açık değilse eklenti çıkar.
+- **Kayıt silme (5 Aralık akşam):** doktor yanlış/tekrar alınan görüşmeyi doktor panelinde (canlı) ve yan
+  panelde (4.6.0) "Sil" ile siler; onay sorulur, geri alınamaz. Yalnız kendi kaydı; aktarım sürerken olmaz.
+  Hak iade edilmez. Hastane yöneticisi ve admin etkinlik listesinde "Kayıt silindi" satırını görür.

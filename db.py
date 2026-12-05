@@ -1515,6 +1515,22 @@ def sil(kid: int) -> bool:
         return cur.rowcount > 0
 
 
+def comed_transfer_status(kid: int) -> str | None:
+    with _lock, _conn() as c:
+        row = c.execute("SELECT status FROM comed_transfers WHERE record_id=? ORDER BY id DESC LIMIT 1",
+                        (kid,)).fetchone()
+    return row["status"] if row else None
+
+
+def sil_kayit_ve_aktarimlar(kid: int) -> bool:
+    """Doktorun sildiği kayıt (5 Aralık): ses, raporlar ve kayda bağlı COMED aktarım
+    satırları birlikte gider (COMED'e yazılmış olan COMED'de kalır)."""
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM comed_transfers WHERE record_id=?", (kid,))
+        cur = c.execute("DELETE FROM kayitlar WHERE id=?", (kid,))
+        return cur.rowcount > 0
+
+
 def istatistik(owner_user: str | None = None):
     """Admin üst şeridi: toplam kayıt, toplam token, toplam maliyet."""
     with _lock, _conn() as c:

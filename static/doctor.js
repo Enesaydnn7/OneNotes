@@ -272,6 +272,7 @@ function renderRecords() {
           : '<span class="badge-none">yok</span>'}</span>
         <span class="rec-act">${comed}
           <button class="mini-btn primary" data-act="ac" data-id="${k.id}"><i class="bi bi-file-earmark-text"></i> Raporlar</button>
+          <button class="mini-btn danger" data-act="sil" data-id="${k.id}" title="Kaydı sil"><i class="bi bi-trash3"></i> Sil</button>
         </span>
       </div>
       <div class="rec-detail hidden" id="det-${k.id}"></div>
@@ -291,6 +292,7 @@ function render() {
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-act]");
   if (btn && btn.dataset.act === "ac") { toggleDetail(btn.dataset.id); return; }
+  if (btn && btn.dataset.act === "sil") { kayitSil(btn.dataset.id, btn); return; }
   // Kaydin satirinin tamami tiklanir (yalniz "Raporlar" dugmesi degil).
   const row = e.target.closest(".rec-row");
   if (row && !e.target.closest("button, a, input, select, textarea")) {
@@ -306,6 +308,30 @@ document.addEventListener("click", (e) => {
   const cancel = e.target.closest("[data-comed-cancel]");
   if (cancel) comedVazgec(cancel.dataset.comedCancel, cancel.dataset.rid, cancel);
 });
+
+/* Yanlis ya da tekrar alinan gorusmeyi sil (5 Aralik): once onay sorulur. */
+async function kayitSil(id, btn) {
+  const k = overview.records.find(r => String(r.id) === String(id)) || {};
+  const hasta = ((k.metadata || {}).comed_patient || {}).patient_name;
+  const ne = `#${id}${hasta ? ` (${hasta})` : ""} ${(k.olusturma || "").replace("T", " ")}`;
+  if (!confirm(`Bu görüşme kaydı silinsin mi?
+
+${ne}
+
+Ses kaydı ve bütün raporları kalıcı olarak silinir. Bu geri alınamaz.
+COMED'e yazılmış olanlar COMED'de kalır.`)) return;
+  btn.disabled = true;
+  try {
+    await json(`/doctor/api/records/${id}`, {method: "DELETE"});
+    overview.records = overview.records.filter(r => String(r.id) !== String(id));
+    delete cache[id];
+    render();
+    toast("Kayıt silindi.");
+  } catch (error) {
+    toast(error.message, true);
+    btn.disabled = false;
+  }
+}
 
 /* Takilmis aktarimi birak ki doktor yeniden deneyebilsin. */
 async function comedVazgec(transferId, recordId, btn) {

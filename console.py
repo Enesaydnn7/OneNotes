@@ -45,6 +45,7 @@ LOGIN_PAGE = "/giris"
 ACTIVITY_LABELS = {
     "login": "Giriş",
     "logout": "Çıkış",
+    "record_delete": "Kayıt silindi",
     "analysis": "Görüşme analizi",
     "transfer": "COMED aktarımı",
     "admin": "Yönetim işlemi",

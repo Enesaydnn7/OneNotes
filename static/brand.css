@@ -47,6 +47,9 @@ input,button,select,textarea{font-family:inherit}
 .mini-btn{border-radius:999px;padding:6px 13px}
 .mini-btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
 .mini-btn.primary:hover{background:var(--ink-2)}
+/* Kayıt sil (5 Aralık): sakin, üstüne gelince kırmızı. */
+.mini-btn.danger{background:transparent;color:#b42318;border-color:#f1c4bf}
+.mini-btn.danger:hover{background:#fdecea;border-color:#b42318}
 .det-tab{border-radius:999px}
 .det-tab.active{background:var(--ink);border-color:var(--ink)}
 .badge-ses{color:var(--lime-ink);background:var(--teal-soft)}

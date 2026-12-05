@@ -278,3 +278,12 @@ body { font-size: 13px; }
 .sp-whats-x { border: 0; background: none; font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 2px; }
 .sp-whats ul { margin: 6px 0 0; padding-left: 18px; }
 .sp-whats li { margin: 3px 0; line-height: 1.45; }
+
+.sp-latest-right { display: flex; gap: 14px; align-items: center; }
+.sp-link.danger { color: var(--red); padding: 0; }
+.sp-record-actions .sp-link.danger { margin-left: auto; align-self: center; }
+.sp-confirm { margin-top: 10px; padding: 10px 12px; border: 1px solid #f1c4bf; border-radius: 10px; background: #fdf3f2; }
+.sp-confirm b { display: block; color: var(--red); font-size: 13px; }
+.sp-confirm small { display: block; color: var(--muted); margin: 3px 0 9px; line-height: 1.4; }
+.sp-confirm-actions { display: flex; gap: 6px; }
+.sp-btn.danger { background: var(--red); border-color: var(--red); color: #fff; }

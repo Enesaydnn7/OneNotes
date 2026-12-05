@@ -164,6 +164,9 @@ class SidePanelScriptTests(unittest.TestCase):
     def test_never_signs_saves_or_deletes(self):
         # Kaydet ve İmzala doktorda; yan panel COMED'e doğrudan hiçbir şey yazmaz.
         code = re.sub(r"/\*.*?\*/|//[^\n]*", "", self.js.lower(), flags=re.S)
+        # Tek istisna (5 Aralık): doktor OneNotes'taki kendi görüşme kaydını siler; COMED'e dokunmaz.
+        self.assertEqual(code.count('method: "delete"'), 1)
+        code = re.sub(r"api\(`/api/v1/mobile/records/\$\{encodeuricomponent\(id\)\}`,\s*\{method: \"delete\"", "", code)
         for forbidden in (r"/sign", r"sign/", r"imzala", r"/delete", r'method: "delete"', r"/tr-tr/api/json"):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, code)

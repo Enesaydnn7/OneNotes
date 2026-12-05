@@ -638,6 +638,40 @@ function renderReview(t) {
   return `${written}${todo}${checks}`;
 }
 
+let deleteAsk = null;
+
+function deleteControl(r, running) {
+  if (running) return "";
+  if (deleteAsk === r.id) {
+    return `<div class="sp-confirm" role="alertdialog">
+      <b>Bu görüşme kaydı silinsin mi?</b>
+      <small>Ses kaydı ve raporları kalıcı olarak silinir; geri alınamaz. COMED'e yazılmış olan COMED'de kalır.</small>
+      <div class="sp-confirm-actions">
+        <button class="sp-btn small danger" type="button" data-delete-yes="${r.id}">Evet, sil</button>
+        <button class="sp-btn small" type="button" data-delete-no="1">Vazgeç</button>
+      </div></div>`;
+  }
+  return `<button class="sp-link danger" type="button" data-delete="${r.id}">Sil</button>`;
+}
+
+async function deleteRecord(id, button) {
+  button.disabled = true;
+  try {
+    await api(`/api/v1/mobile/records/${encodeURIComponent(id)}`,
+      {method: "DELETE", headers: {"X-OneNotes-Client": "eklenti"}});
+    deleteAsk = null;
+    data.records = data.records.filter((r) => r.id !== id);
+    epikrizOpen.delete(id);
+    epikrizCache.delete(id);
+    toast("Kayıt silindi.");
+    render();
+    refresh();
+  } catch (error) {
+    button.disabled = false;
+    toast(error.message, true);
+  }
+}
+
 function renderLatest(r) {
   const t = r.transfer;
   const info = transferInfo(t);
@@ -657,8 +691,12 @@ function renderLatest(r) {
     ${renderReview(t)}
     <div class="sp-latest-links">
       <button class="sp-link" type="button" data-epikriz="${r.id}">${open ? "Raporu gizle ▴" : "Raporu göster ▾"}</button>
-      <button class="sp-link muted" type="button" data-open-panel="${r.id}">Panelde aç</button>
+      <span class="sp-latest-right">
+        <button class="sp-link muted" type="button" data-open-panel="${r.id}">Panelde aç</button>
+        ${deleteAsk === r.id ? "" : deleteControl(r, info.running)}
+      </span>
     </div>
+    ${deleteAsk === r.id ? deleteControl(r, info.running) : ""}
     <div class="sp-epikriz${open ? "" : " hidden"}" id="epikriz-${r.id}">${open ? epikrizHTML(r.id) : ""}</div>
   </div>`;
 }
@@ -673,7 +711,9 @@ function renderRecord(r) {
       ${info.running ? "" : `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
         ${t && t.status !== "removed" ? "Formu yeniden doldur" : "Formu doldur"}</button>`}
       <button class="sp-btn small" type="button" data-epikriz="${r.id}">${epikrizOpen.has(r.id) ? "Raporu gizle" : "Rapor"}</button>
-      <button class="sp-btn small" type="button" data-open-panel="${r.id}">Panelde aç</button></div>
+      <button class="sp-btn small" type="button" data-open-panel="${r.id}">Panelde aç</button>
+      ${deleteAsk === r.id ? "" : deleteControl(r, info.running)}</div>
+    ${deleteAsk === r.id ? deleteControl(r, info.running) : ""}
     <div class="sp-epikriz${epikrizOpen.has(r.id) ? "" : " hidden"}">${epikrizOpen.has(r.id) ? epikrizHTML(r.id) : ""}</div>
   </div>`;
 }
@@ -1287,6 +1327,15 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (target.dataset.transfer) return transfer(target.dataset.transfer, target);
+  if (target.dataset.delete) {
+    deleteAsk = Number(target.dataset.delete);
+    return renderCard();
+  }
+  if (target.dataset.deleteNo) {
+    deleteAsk = null;
+    return renderCard();
+  }
+  if (target.dataset.deleteYes) return deleteRecord(Number(target.dataset.deleteYes), target);
   if (target.dataset.epikriz) return toggleEpikriz(Number(target.dataset.epikriz));
   if (target.dataset.repJump) return $(target.dataset.repJump)?.scrollIntoView({behavior: "smooth", block: "start"});
   if (target.id === "reload-comed") {
