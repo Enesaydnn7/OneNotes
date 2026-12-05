@@ -398,7 +398,7 @@ async def _run_transcription_job(job_id: str) -> None:
         logger.exception("Mobil STT işi hatası [%s] job=%s", error_id, job_id[:12])
         db.transcription_job_fail(
             job_id,
-            f"{public_error_message(exc)} (hata kodu: {error_id})",
+            f"{public_error_message(exc, islem='ses')} (hata kodu: {error_id})",
         )
 
 
@@ -920,7 +920,7 @@ async def transcribe(file: UploadFile):
         error_id = uuid.uuid4().hex[:8]
         logger.exception("Ses döküm hatası [%s]", error_id)
         return JSONResponse(
-            {"error": public_error_message(e), "error_id": error_id},
+            {"error": public_error_message(e, islem="ses"), "error_id": error_id},
             status_code=503,
         )
 

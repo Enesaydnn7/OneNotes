@@ -1,7 +1,7 @@
 # OneNotes — Ürün ve Mimari
 _Güncellik: 4 Aralık 2026_
 
-Canlı sunucu v4.5.0, mağazadaki eklenti 4.4.2. Eklenti 4.5.0 mağaza incelemesinde (bkz. 00_guncel_durum.md).
+Canlı sunucu v4.5.0, mağazadaki eklenti 4.5.0 (bkz. 00_guncel_durum.md).
 
 ## 1. OneNotes tek cümlede
 
@@ -123,7 +123,7 @@ Servis adları, token ve maliyet **doktora ve hastane yöneticisine gösterilmez
 ## 9. Sürümleme
 
 - Biçim `vX.Y.Z`; sunucu, eklenti ve mobil aynı numarayla çıkar. Yalnız sunucuyu ilgilendiren küçük düzeltmeler numara değiştirmeden "sunucu düzeltmesi" olarak yayınlanabilir.
-- Güncel: canlı sunucu **v4.5.0**, mağazadaki eklenti **4.4.2**, eklenti **4.5.0** mağaza incelemesinde, son APK **4.4.0**.
+- Güncel: canlı sunucu **v4.5.0**, mağazadaki eklenti **4.5.0** (yayında), son APK **4.4.0**.
 - Sürüm geçmişinin kısa özeti: 08_sss_ve_kararlar.md, "Sürüm zaman çizelgesi".
 
 ## 10. Bilinen açık işler (ürün)

@@ -140,6 +140,15 @@ def sistem_durumu() -> str:
                 f"doktor {h.get('active_doctor_count', 0)} aktif / {h.get('doctor_count', 0)} "
                 f"(koltuk {seats}), aylık hak {quota}, bu ay {h.get('month_analyses', 0)} görüşme / "
                 f"{h.get('month_transfers', 0)} COMED aktarımı, hastane yöneticisi {managers.get(h['id'], 0)}")
+        # Eklenti sürümü belgeden değil, doktorların eklentisinin son bildirdiğinden
+        # (5 Aralık: belge "4.5.0 incelemede" derken 4.5.0 çoktan yayındaydı).
+        versions = {}
+        for row in db.extension_versions():
+            key = row.get("extension_version") or "henüz bağlanmadı"
+            versions[key] = versions.get(key, 0) + 1
+        if versions:
+            lines.append("Doktorların kullandığı eklenti sürümleri (son bildirilen): " + ", ".join(
+                f"{version}: {count} doktor" for version, count in sorted(versions.items(), reverse=True)))
         sites = db.extension_sites()
         if sites:
             lines.append("Eklentinin çalıştığı COMED adresleri: " + ", ".join(

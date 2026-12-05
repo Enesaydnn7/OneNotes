@@ -327,7 +327,8 @@ async function recProcess() {
       $("det-" + id)?.closest(".rec-item")?.scrollIntoView({behavior: "smooth", block: "start"});
     }
   } catch (e) {
-    recSet("error", {error: e.message || String(e)});
+    const msg = e.message || String(e);
+    recSet("error", {error: /Failed to fetch|NetworkError|Load failed|network/i.test(String(msg)) ? "İnternet bağlantısı yok ya da OneNotes sunucusuna ulaşılamadı. Kaydınız duruyor; bağlantı gelince «Tekrar dene»ye basın." : msg});
   }
 }
 

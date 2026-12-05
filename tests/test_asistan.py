@@ -340,7 +340,11 @@ class AsistanTests(unittest.TestCase):
 
     def test_system_summary_lists_hospitals_without_people(self):
         self.admin.post("/admin/api/yonetim/hospitals", headers=H, json={"name": "Deneme Hastanesi"})
-        summary = asistan.sistem_durumu()
+        with patch.object(db, "extension_versions", return_value=[
+                {"extension_version": "4.5.0"}, {"extension_version": "4.5.0"}, {"extension_version": ""}]):
+            summary = asistan.sistem_durumu()
+        self.assertIn("4.5.0: 2 doktor", summary)
+        self.assertIn("henüz bağlanmadı: 1 doktor", summary)
         self.assertIn("Deneme Hastanesi", summary)
         self.assertIn(config.APP_VERSION, summary)
         self.assertNotIn("@", summary)

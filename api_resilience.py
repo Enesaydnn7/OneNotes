@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import re
 import time
 from collections.abc import Callable
 from typing import TypeVar
@@ -48,13 +49,28 @@ def call_with_retry(
     raise RuntimeError("Ulaşılamayan yeniden deneme durumu")
 
 
-def public_error_message(exc: BaseException) -> str:
-    """İç servis ayrıntılarını sızdırmadan kullanıcıya işe yarar Türkçe mesaj ver."""
+# Doktora/hastaya giden hiçbir metinde yapay zekâ servisinin adı geçmez (5 Aralık).
+_VENDOR_NAMES = re.compile(
+    r"(?i)\b(open\s*ai|chat\s*gpt|gpt[\w.-]*|whisper|gemini[\w.-]*|google(\s+ai)?|"
+    r"generativelanguage[\w.]*|eleven\s*labs|anthropic|claude[\w.-]*)\b")
+
+
+def _without_vendor_names(text: str) -> str:
+    return _VENDOR_NAMES.sub("yapay zekâ servisi", text)
+
+
+def public_error_message(exc: BaseException, islem: str = "analiz") -> str:
+    """İç servis ayrıntılarını sızdırmadan kullanıcıya işe yarar Türkçe mesaj ver.
+    islem: "ses" (sesten yazıya) ya da "analiz"; yalnız son çaredeki mesajı değiştirir."""
+    return _without_vendor_names(_public_error_message(exc, islem))
+
+
+def _public_error_message(exc: BaseException, islem: str) -> str:
     message = str(exc).lower()
     safe_audio_errors = (
         "ses verisi boş", "ses dosyası çok büyük", "ses dosyası okunamadı",
         "ses dönüşümü", "ses biçimini", "desteklenmeyen ses biçimi", "ses metne dökülemedi",
-        "farklı openai ses modeli", "ses servisleri kayıtta",
+        "ses servisleri kayıtta", "konuşma bulamadı",
     )
     if isinstance(exc, ValueError) and any(marker in message for marker in safe_audio_errors):
         return str(exc)
@@ -66,4 +82,6 @@ def public_error_message(exc: BaseException) -> str:
         return "Yapay zekâ servisi şu anda yoğun veya geçici olarak erişilemiyor. Lütfen biraz sonra tekrar deneyin."
     if "json" in message or "expecting" in message:
         return "Yapay zekâ servisi beklenen rapor biçimini üretemedi. Lütfen tekrar deneyin."
+    if islem == "ses":
+        return "Ses metne dökülemedi; ses servisi şu an yanıt vermiyor. Kaydınız duruyor, biraz sonra tekrar deneyin."
     return "Analiz servisi isteği tamamlayamadı. Lütfen tekrar deneyin."

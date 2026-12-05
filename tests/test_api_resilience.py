@@ -53,7 +53,32 @@ class ApiResilienceTests(unittest.TestCase):
 
     def test_empty_result_after_both_stt_models_is_shown(self):
         exc = ValueError("İki farklı OpenAI ses modeli de konuşma bulamadı.")
-        self.assertEqual(public_error_message(exc), str(exc))
+        # Mesaj gösterilir ama servis adı olmadan (5 Aralık).
+        shown = public_error_message(exc)
+        self.assertIn("konuşma bulamadı", shown)
+        self.assertNotIn("OpenAI", shown)
+
+    def test_no_ai_vendor_name_ever_reaches_the_user(self):
+        """5 Aralık: doktor ve eklenti hata mesajında hiçbir yapay zekâ servisinin adını görmez."""
+        vendor = r"(?i)openai|gemini|gpt|google|elevenlabs|anthropic|claude|whisper"
+        samples = [
+            ValueError("Farklı OpenAI ses modeli denenemedi"),
+            ValueError("Ses metne dökülemedi: gpt-4o-transcribe-diarize boş döndü"),
+            RuntimeError("Error code: 503 - OpenAI service unavailable"),
+            RuntimeError("google.genai.errors.ServerError: 500 INTERNAL gemini-2.5-flash"),
+            RuntimeError("Anthropic API: claude-opus overloaded"),
+            ConnectionRefusedError("[Errno 111] Connection refused api.openai.com"),
+            PermissionError("permission denied for generativelanguage.googleapis.com"),
+        ]
+        for exc in samples:
+            for islem in ("analiz", "ses"):
+                with self.subTest(exc=str(exc), islem=islem):
+                    self.assertNotRegex(public_error_message(exc, islem), vendor)
+
+    def test_transcription_failure_is_named_as_audio_not_analysis(self):
+        msg = public_error_message(ConnectionRefusedError("refused"), islem="ses")
+        self.assertIn("Ses metne dökülemedi", msg)
+        self.assertNotIn("Analiz", msg)
 
 
 if __name__ == "__main__":
