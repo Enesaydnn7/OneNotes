@@ -311,11 +311,16 @@ def _doctor_can_hear(username: str) -> bool:
 
 def _without_vendor(record: dict | None) -> dict | None:
     """Doktora/hastaya giden kayıttan yalnız yöneticinin göreceklerini çıkar:
-    hangi yapay zekâ servisinin, kaç token ve ne maliyetle kullanıldığı (usage)
-    ve hastane yönetimine hazırlanan rapor (yonetim)."""
+    hangi yapay zekâ servisinin (provider, usage), kaç token ve ne maliyetle
+    kullanıldığı ve hastane yönetimine hazırlanan rapor (yonetim).
+    5 Aralık: analiz sonucundaki "provider" (ör. "Gemini · …") doktorun tarayıcısına
+    gidiyordu; ekranda görünmese de ağ yanıtında okunabiliyordu."""
     if record is None:
         return None
-    return {key: value for key, value in record.items() if key not in {"usage", "yonetim"}}
+    return {key: value for key, value in record.items() if key not in _VENDOR_KEYS}
+
+
+_VENDOR_KEYS = {"usage", "yonetim", "provider", "model", "stt_provider", "stt_model"}
 
 
 def _allowed_comed_host(username: str) -> tuple[str, str]:

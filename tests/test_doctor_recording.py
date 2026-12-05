@@ -134,6 +134,28 @@ class DoctorRecordingApiTests(unittest.TestCase):
         self.assertEqual(kwargs["metadata"]["comed_patient"]["visit_id"], "22207362")
         self.assertEqual(kwargs["ses"], b"ses")
 
+    def test_ai_vendor_name_never_reaches_the_doctor(self):
+        """5 Aralık: analiz sonucundaki "provider" (Gemini · …) doktorun tarayıcısına
+        gidiyordu. Doktor ağ yanıtında da hiçbir yapay zekâ servisinin adını görmemeli."""
+        async def fake_analyze(_text, progress=None):
+            return {"hasta": {}, "doktor": {"epikriz": {}}, "yonetim": {"skor": 9},
+                    "comed": {}, "usage": {"model": "gpt-4o-transcribe-diarize"},
+                    "provider": "Gemini · gemini-2.5-flash"}
+
+        with (
+            patch.object(main.llm, "analyze_all", side_effect=fake_analyze),
+            patch.object(main.db, "kaydet", return_value=78),
+            doctor_client() as client,
+        ):
+            response = client.post("/doctor/api/analyze/stream",
+                                   json={"transcript": "Doktor: Merhaba\nHasta: Ağrım var"})
+        result = next(json.loads(line)["data"] for line in response.text.splitlines()
+                      if json.loads(line)["type"] == "result")
+        for key in ("provider", "usage", "yonetim"):
+            self.assertNotIn(key, result)
+        self.assertNotRegex(response.text, r"(?i)gemini|openai|gpt|google|elevenlabs|anthropic|claude")
+        self.assertEqual(main._without_vendor({"provider": "x", "model": "y", "hasta": 1}), {"hasta": 1})
+
 
 class DoctorRecordingUiTests(unittest.TestCase):
     @classmethod
