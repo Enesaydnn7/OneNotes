@@ -231,9 +231,23 @@
 .c-flash{animation:c-flash .7s ease}
 @keyframes c-flash{0%{box-shadow:0 0 0 0 rgba(194,242,111,.9)}100%{box-shadow:0 0 0 8px rgba(194,242,111,0)}}
 
-.c-limit{display:flex;align-items:flex-end;gap:12px}
-.c-limit > label:first-child{flex:1}
+/* Kullanım hakları: iki ayrı blok, arada çizgi; her "Sınırsız" kendi kutusunun yanında (5 Aralık). */
+.c-limits{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.c-limit{display:flex;flex-direction:column;gap:6px;padding:4px 22px 4px 0;min-width:0}
+.c-limit + .c-limit{padding:4px 0 4px 22px;border-left:1px solid var(--line)}
+.c-limit-head{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--ink)}
+.c-limit-head .bi{color:var(--muted)}
+.c-limit-hint{margin:0;font-size:12px;color:var(--muted);line-height:1.4}
+.c-limit-row{display:flex;align-items:center;gap:14px;margin-top:2px}
+.c-limit-row input[type=number]{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font:inherit;font-size:14px;background:#fff}
+.c-limit-row input[type=number]:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
+.c-limit-row .c-switch{padding-bottom:0}
 .c-limit.is-unlimited input[type=number]{color:var(--muted);background:#f5f5f4;text-decoration:line-through}
+@media (max-width:640px){
+  .c-limits{grid-template-columns:1fr}
+  .c-limit,.c-limit + .c-limit{padding:10px 0}
+  .c-limit + .c-limit{border-left:0;border-top:1px solid var(--line)}
+}
 
 /* Aç/kapa anahtarı (checkbox'ın üstüne çizilir; klavye ve form davranışı aynı kalır) */
 .c-switch{position:relative;display:inline-flex !important;flex-direction:row !important;align-items:center;gap:9px;cursor:pointer;

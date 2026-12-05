@@ -187,3 +187,86 @@ input:focus { outline: 2px solid #cfe7a4; border-color: var(--teal-2); }
 .sp-comed-row small.bad { color: var(--red); }
 .sp-transcript summary { cursor: pointer; font-weight: 600; }
 .sp-transcript div { white-space: pre-wrap; margin-top: 6px; max-height: 360px; overflow: auto; background: var(--bg); border-radius: 8px; padding: 8px; }
+
+:root { --lime: #c2f26f; --lime-ink: #4b7f17; --soft: #f7f7f5; }
+body { font-size: 13px; }
+.sp-head { background: #0d0d0d; padding: 10px 12px; gap: 9px; box-shadow: 0 1px 0 #ffffff14; }
+.sp-logo { width: 30px; height: 30px; border-radius: 8px; }
+.sp-brand b { font-size: 14.5px; letter-spacing: -.01em; }
+.sp-brand small { font-size: 11.5px; opacity: .7; }
+.sp-icon-btn { position: relative; background: #ffffff1a; width: 32px; height: 32px; border-radius: 9px; }
+.sp-icon-btn:hover { background: #ffffff2e; }
+.sp-speed .sp-speed-ico { font-size: 16px; line-height: 1; }
+.sp-speed.off { opacity: .45; }
+.sp-tip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: max-content; max-width: 220px; padding: 7px 9px;
+  border-radius: 8px; background: #fff; color: var(--ink); font: 500 11.5px/1.35 system-ui, sans-serif; text-align: left;
+  box-shadow: 0 6px 20px #0003; border: 1px solid var(--line); opacity: 0; transform: translateY(-3px); pointer-events: none;
+  transition: opacity .12s, transform .12s; }
+.sp-speed:hover .sp-tip, .sp-speed:focus-visible .sp-tip { opacity: 1; transform: none; }
+.sp-foot { text-align: center; color: var(--muted); font-size: 11px; padding: 6px 0 18px; opacity: .8; }
+
+.sp-section { padding: 12px; }
+.sp-link { color: var(--ink); font-weight: 600; }
+.sp-patient { border-radius: 12px; padding: 12px; gap: 11px; }
+.sp-patient b { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.sp-avatar { background: #eef6dc; color: var(--lime-ink); }
+.sp-row { border-radius: 11px; padding: 10px; }
+.sp-row.current { box-shadow: inset 3px 0 0 var(--lime-ink); border-color: #cfe3a8; }
+
+.sp-latest { border-radius: 12px; padding: 12px; box-shadow: 0 1px 2px #0d0d0d0a; }
+.sp-record-head { margin-bottom: 6px; }
+.sp-kicker { font-size: 10.5px; letter-spacing: .05em; }
+.sp-summary { font-size: 13.5px; line-height: 1.5; margin: 4px 0 12px; }
+.sp-btn svg { width: 16px; height: 16px; }
+.sp-btn.big.primary { background: #0d0d0d; border-color: #0d0d0d; box-shadow: 0 6px 16px #0d0d0d22; }
+.sp-btn.big.primary svg { stroke: var(--lime); }
+.sp-btn.sp-redo { width: 100%; padding: 8px 10px; color: var(--ink); }
+.sp-review { background: var(--soft); border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 0 10px 10px 0; }
+.sp-review b { color: var(--ink); }
+.sp-review.sp-ai { background: var(--soft); border-color: var(--line); border-left-color: #5b7bd5; }
+.sp-review.sp-ai b { color: var(--ink); }
+.sp-latest-links { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--line); }
+.sp-epikriz { border-top: 0; padding-top: 4px; gap: 10px; }
+
+.sp-rep-nav { top: 52px; gap: 6px; padding: 8px 0; margin: 0 -2px; border-bottom: 1px solid var(--line); }
+.sp-rep-nav .sp-chip { background: #fff; color: var(--ink); font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+.sp-rep-nav .sp-chip:hover { border-color: var(--ink); }
+.sp-rep-sec { border-top: 0; padding-top: 4px; gap: 8px; }
+.sp-rep-sec > h4, .sp-rep-title h4 { margin: 6px 0 0; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+.sp-rep-title { display: flex; flex-direction: column; gap: 4px; }
+.sp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+
+.sp-form-sec { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.sp-form-sec header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.sp-form-no { width: 20px; height: 20px; min-width: 20px; border-radius: 6px; background: #0d0d0d; color: var(--lime);
+  display: grid; place-items: center; font: 700 10.5px system-ui, sans-serif; }
+.sp-form-sec h4 { flex: 1; margin: 0; font-size: 13.5px; font-weight: 650; }
+.sp-form-count { font-size: 10.5px; font-weight: 700; color: var(--lime-ink); background: #eef6dc; border-radius: 999px; padding: 1px 7px; }
+.sp-form-count.empty { color: var(--muted); background: #efefec; font-weight: 600; }
+.sp-field { padding: 7px 0 2px; }
+.sp-field + .sp-field { border-top: 1px dashed var(--line); }
+.sp-field-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sp-field-label { font-size: 10.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.sp-field-count { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+.sp-field-val { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; }
+.sp-field-val.empty { color: #9a9a95; }
+.sp-vitals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 6px; }
+.sp-vital { background: var(--soft); border-radius: 9px; padding: 6px 8px; display: flex; flex-direction: column; min-width: 0; }
+.sp-vital span { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+.sp-vital b { font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-vital.empty b { color: #a8a8a3; font-weight: 500; }
+.sp-items { list-style: none; margin: 3px 0 0; padding: 0; }
+.sp-items li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.sp-items li + li { border-top: 1px dotted var(--line); }
+.sp-items li span:first-child { min-width: 0; }
+.sp-badge { flex: none; font: 600 10.5px/1.6 system-ui, sans-serif; border-radius: 999px; padding: 0 7px; background: #efefec; color: var(--muted); white-space: nowrap; }
+.sp-badge.ok { background: #e4f4ea; color: var(--green); }
+.sp-badge.ai { background: #fff1d6; color: #8a5a00; }
+.sp-badge.bad { background: #fdecea; color: var(--red); }
+
+.sp-ep-row { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.sp-ep-row span { color: var(--muted); font-size: 10.5px; letter-spacing: .05em; }
+.sp-coach { background: #fff; border: 1px solid var(--line); }
+.sp-transcript { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.sp-rep-sec > .sp-rep-list { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px 9px 28px; margin: 0; }
+.sp-rep-sec > .sp-rep-list li { margin: 3px 0; line-height: 1.5; }

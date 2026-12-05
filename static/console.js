@@ -849,10 +849,10 @@
       hForm.elements.audio_store.checked = h.audio_store !== false;
       hForm.elements.audio_manager.checked = h.audio_manager !== false;
     } else {
-      // Yeni hastane: lisans bugün başlar, bir yıl sürer (değiştirilebilir).
+      // Yeni hastane: lisans bugün başlar, 1 ay sürer (5 Aralık; uzat düğmeleri ya da
+      // "Süresiz" ile değiştirilir).
       hForm.elements.license_from.value = state.today;
-      // Yeni hastane: lisans bugün başlar, bitiş boş = süresiz (uzat düğmeleriyle verilir).
-      hForm.elements.license_until.value = "";
+      hForm.elements.license_until.value = addMonths(state.today, 1);
     }
     $("#h-sso-link").value = (h && h.sso_consent_url) || "";
     $("#h-sso-found").classList.add("hidden");

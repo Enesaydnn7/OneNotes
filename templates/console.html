@@ -111,14 +111,22 @@
         </fieldset>
         <fieldset class="c-box">
           <legend><i class="bi bi-sliders"></i> Kullanım hakları</legend>
-          <div class="c-grid">
+          <div class="c-limits">
             <div class="c-limit">
-              <label>Doktor koltuğu <small>(yönetici olan doktorlar dahil; doktor olmayan yönetici koltuk kullanmaz)</small><input name="seat_limit" type="number" min="1" value="10"></label>
-              <label class="c-switch"><input type="checkbox" name="seat_unlimited"><span class="c-switch-ui" aria-hidden="true"></span> Sınırsız</label>
+              <div class="c-limit-head"><i class="bi bi-person-badge"></i> Doktor koltuğu</div>
+              <p class="c-limit-hint">Yönetici olan doktorlar dahil; doktor olmayan yönetici koltuk kullanmaz.</p>
+              <div class="c-limit-row">
+                <input name="seat_limit" type="number" min="1" value="10" aria-label="Doktor koltuğu">
+                <label class="c-switch"><input type="checkbox" name="seat_unlimited"><span class="c-switch-ui" aria-hidden="true"></span> Sınırsız</label>
+              </div>
             </div>
             <div class="c-limit">
-              <label>Aylık görüşme hakkı <small>(hastanedeki bütün doktorların toplamı)</small><input name="monthly_quota" type="number" min="1" value="500"></label>
-              <label class="c-switch"><input type="checkbox" name="quota_unlimited"><span class="c-switch-ui" aria-hidden="true"></span> Sınırsız</label>
+              <div class="c-limit-head"><i class="bi bi-chat-square-text"></i> Aylık görüşme hakkı</div>
+              <p class="c-limit-hint">Hastanedeki bütün doktorların toplamı.</p>
+              <div class="c-limit-row">
+                <input name="monthly_quota" type="number" min="1" value="500" aria-label="Aylık görüşme hakkı">
+                <label class="c-switch"><input type="checkbox" name="quota_unlimited"><span class="c-switch-ui" aria-hidden="true"></span> Sınırsız</label>
+              </div>
             </div>
           </div>
         </fieldset>

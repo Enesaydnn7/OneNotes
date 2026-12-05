@@ -1,3 +1,28 @@
+## v4.6.0 — 5 Aralık 2026 · Yeni yan panel, "Formu doldur", hız düğmesi; admin düzeltmeleri
+
+**Eklenti (önce TEST paketi; mağazaya PoC/test sonrası):**
+- Yan panel baştan düzenlendi: düz koyu üst çubuk, net kartlar, bölümler.
+- "COMED'e aktar" düğmesinin adı **"Formu doldur"**, "Yeniden aktar" → **"Formu yeniden doldur"**.
+- Rapor **COMED muayene formunun düzeninde**: 1 Yakınması (Şikayeti, Başlangıç tarihi, Öyküsü),
+  2 Fizik muayene bulguları (Kilo, Boy, Ateş, Nabız, Tansiyon, SpO2 kutucukları + Muayene notu),
+  3 Tanılar, 4 Özgeçmiş, 5 Soygeçmiş, 6 Sistem sorgulama, 7 Ağrı, 8 Düşme riski, 9 Tedavi,
+  10 Kontrol, 11 İstemler (Laboratuvar / Radyoloji / Hizmet / İlaç). Her alanın yanında durumu:
+  "Yazıldı", "Kartta vardı", "AI" (kontrol edin), "Doktor girmeli", "Yazılamadı".
+- Üst çubukta **gölge fare hız düğmesi**: kaplumbağa = normal, tıklayınca tavşan = hızlı;
+  üstüne gelince açıklama. Sürüm numarası panelin en altına taşındı.
+
+**Admin paneli (canlı):**
+- Yeni hastanede lisans bitişi varsayılan **1 ay** (önceden süresiz).
+- Kullanım hakları: doktor koltuğu ve aylık görüşme hakkı ayrı bloklarda, arada çizgi; her
+  "Sınırsız" kendi kutusunun yanında.
+- Asistan **kontrol noktası**: son 12 yayın kaydı (CHANGELOG) asistana kendiliğinden eklenir;
+  bilgi bankası son yayının gerisinde kalırsa test düşer. Asistan › Ayarlar'da görünür.
+
+**Gizlilik ve güvenlik:**
+- Yapay zekâ servis adı (provider) doktorun tarayıcısına giden analiz yanıtından çıkarıldı;
+  doktora giden her hata mesajı servis adlarından süzülür; ses hatası "Ses metne dökülemedi".
+- Mobil: Android yedeklemesi kapalı (bekleyen görüşme sesleri Google yedeğine gitmez).
+
 ## v4.5.0 (sunucu) — 4 Aralık 2026 · Admin paneli Asistanı
 
 - Admin üst menüsünde yeni **Asistan** sayfası (`/admin/asistan`): kodu görmeyen ekip

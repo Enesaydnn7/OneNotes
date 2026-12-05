@@ -338,6 +338,27 @@ class AsistanTests(unittest.TestCase):
         for pattern in forbidden:
             self.assertIsNone(re.search(pattern, text), pattern)
 
+    def test_checkpoint_knowledge_base_is_not_behind_the_latest_release(self):
+        """Kontrol noktası (5 Aralık): her yayında CHANGELOG'a kayıt düşülür; bilgi
+        bankasının "güncel durum" belgesi o tarihten eski kalırsa bu test düşer."""
+        check = asistan.kontrol_noktasi()
+        self.assertIsNotNone(check["bilgi_bankasi"], "00_guncel_durum.md başlığında tarih yok")
+        self.assertIsNotNone(check["son_kayit_tarihi"], "CHANGELOG'un ilk başlığında tarih yok")
+        self.assertFalse(check["geride"],
+                         f"Bilgi bankası ({check['bilgi_bankasi']}) son yayından "
+                         f"({check['son_kayit']}) eski: asistan_bilgi/00_guncel_durum.md güncellenmeli")
+
+    def test_latest_changes_reach_the_assistant_without_secrets(self):
+        entries = asistan.son_degisiklikler()
+        self.assertGreaterEqual(len(entries), 3)
+        text = asistan.system_blocks()[0]["text"]
+        self.assertIn("<son_degisiklikler", text)
+        self.assertIn(entries[0]["baslik"], text)
+        changes = asistan.degisiklik_metni()
+        for pattern in (r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", r"[\w.+-]+@[\w-]+\.[a-z]{2,}", r"sk-ant-"):
+            self.assertIsNone(re.search(pattern, changes), pattern)
+        self.assertIn("kontrol_noktasi", self.admin.get(f"{API}/durum").json())
+
     def test_system_summary_lists_hospitals_without_people(self):
         self.admin.post("/admin/api/yonetim/hospitals", headers=H, json={"name": "Deneme Hastanesi"})
         with patch.object(db, "extension_versions", return_value=[

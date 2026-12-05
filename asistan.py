@@ -112,6 +112,62 @@ def bilgi_bankasi() -> tuple[str, list[dict]]:
     return _bilgi_cache["metin"], _bilgi_cache["belgeler"]
 
 
+# ---------------------------------------------------------------- kontrol noktası
+# Asistan kendini güncel tutar (5 Aralık): her yayında CHANGELOG'a yazılanlar bilgi
+# bankasının yanına kendiliğinden eklenir; "güncel durum" belgesinin tarihi en son
+# yayının gerisinde kalırsa test başarısız olur (tests/test_asistan.py).
+CHANGELOG = Path(__file__).resolve().parent / "CHANGELOG.md"
+CHANGELOG_ENTRIES = 12          # asistana giden en son kayıt sayısı
+_AYLAR = {ay: i for i, ay in enumerate(
+    ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos",
+     "eylül", "ekim", "kasım", "aralık"], start=1)}
+_TARIH = re.compile(r"(\d{1,2})\s+(" + "|".join(_AYLAR) + r")\s+(\d{4})", re.I)
+# Değişiklik kayıtlarından asistana gitmemesi gerekenler (IP, e-posta, TC biçimli sayı).
+_GIZLE = re.compile(r"\b\d{1,3}(\.\d{1,3}){3}\b|[\w.+-]+@[\w-]+\.[\w.]+|\b[1-9]\d{10}\b")
+
+
+def tarih_oku(text: str):
+    """"4 Aralık 2026" → date; bulunamazsa None."""
+    match = _TARIH.search(text or "")
+    if not match:
+        return None
+    from datetime import date
+    return date(int(match.group(3)), _AYLAR[match.group(2).lower()], int(match.group(1)))
+
+
+def son_degisiklikler(limit: int = CHANGELOG_ENTRIES) -> list[dict]:
+    """CHANGELOG'un en son kayıtları: [{baslik, tarih, metin}]."""
+    if not CHANGELOG.is_file():
+        return []
+    entries, current = [], None
+    for line in CHANGELOG.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            if current:
+                entries.append(current)
+            if len(entries) >= limit:
+                current = None
+                break
+            current = {"baslik": line[3:].strip(), "tarih": tarih_oku(line), "satirlar": []}
+        elif current is not None:
+            current["satirlar"].append(line)
+    if current and len(entries) < limit:
+        entries.append(current)
+    return [{"baslik": e["baslik"], "tarih": e["tarih"],
+             "metin": _GIZLE.sub("[gizli]", "\n".join(e["satirlar"]).strip())} for e in entries]
+
+
+def kontrol_noktasi() -> dict:
+    """Bilgi bankasının tarihi ile en son yayın kaydının tarihi."""
+    kb_path = BILGI_DIR / "00_guncel_durum.md"
+    kb_date = tarih_oku(kb_path.read_text(encoding="utf-8")[:400]) if kb_path.is_file() else None
+    entries = son_degisiklikler(1)
+    last = entries[0] if entries else {}
+    return {"bilgi_bankasi": kb_date.isoformat() if kb_date else None,
+            "son_kayit": last.get("baslik"),
+            "son_kayit_tarihi": last["tarih"].isoformat() if last.get("tarih") else None,
+            "geride": bool(kb_date and last.get("tarih") and kb_date < last["tarih"])}
+
+
 LOGIN_MODES = {"password": "şifreli", "microsoft": "Microsoft (Entra) ile", "ldap": "LDAP/Active Directory ile"}
 
 
@@ -158,12 +214,23 @@ def sistem_durumu() -> str:
     return "\n".join(lines)
 
 
+def degisiklik_metni() -> str:
+    parts = [f"### {e['baslik']}\n{e['metin']}" for e in son_degisiklikler()]
+    return "\n\n".join(parts)
+
+
 def system_blocks() -> list[dict]:
     metin, _ = bilgi_bankasi()
+    degisiklikler = degisiklik_metni()
     return [
         # Değişmeyen kısım 1 saat önbellekte: aynı saat içindeki sorular bilgi
-        # bankasını 1/20 fiyatına okur.
-        {"type": "text", "text": f"{PERSONA}\n<bilgi_bankasi>\n{metin}\n</bilgi_bankasi>",
+        # bankasını 1/20 fiyatına okur. Son değişiklik kayıtları da (yalnız yayında
+        # değişir) bu kısımdadır.
+        {"type": "text", "text": (
+            f"{PERSONA}\n<bilgi_bankasi>\n{metin}\n</bilgi_bankasi>\n"
+            "<son_degisiklikler kaynak=\"CHANGELOG\" not=\"Her yayında kendiliğinden eklenir. "
+            "Bilgi bankasıyla çelişirse daha yeni tarihli olan geçerlidir.\">\n"
+            f"{degisiklikler}\n</son_degisiklikler>"),
          "cache_control": {"type": "ephemeral", "ttl": "1h"}},
         {"type": "text", "text": f"<sistem_durumu>\n{sistem_durumu()}\n</sistem_durumu>"},
     ]
@@ -289,6 +356,7 @@ async def asistan_status(session: dict = Depends(console_admin)):
     _, belgeler = bilgi_bankasi()
     return {"anahtar": _key_view(), "model": model_label(config.ASISTAN_MODEL),
             "effort": config.ASISTAN_EFFORT, "belgeler": belgeler, "maliyet": db.asistan_maliyet(),
+            "kontrol_noktasi": kontrol_noktasi(),
             "fiyat": pricing.CLAUDE_PRICES.get(config.ASISTAN_MODEL), "varsayilan_model": config.ASISTAN_MODEL,
             "modeller": [{**m, "fiyat": pricing.CLAUDE_PRICES.get(m["id"])} for m in MODELS]}
 

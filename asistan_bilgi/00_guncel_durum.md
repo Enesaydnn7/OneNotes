@@ -1,12 +1,13 @@
-# Güncel durum ve kesin bilgiler (4 Aralık 2026)
-_Güncellik: 4 Aralık 2026_
+# Güncel durum ve kesin bilgiler (5 Aralık 2026)
+_Güncellik: 5 Aralık 2026_
 
 Bu belge ürün sahibiyle geliştirici arasında 4 Aralık 2026'ya kadar netleşen son durumu
 yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
 
 ## Sürümler ve ortamlar
 
-- **Canlı** (comed.onenotes.ai): sunucu **v4.5.0** (4 Aralık; admin paneli Asistanı bu sürümle geldi). Hastaneler ve doktorlar bunu kullanır.
+- **Canlı** (comed.onenotes.ai): sunucu **v4.6.0** (5 Aralık). Hastaneler ve doktorlar bunu kullanır.
+- **Eklenti 4.6.0** (yeni yan panel, "Formu doldur", COMED form düzeninde rapor, hız düğmesi) önce **TEST paketiyle** deneniyor; mağazada hâlâ 4.5.0.
 - **Chrome Web Store'daki eklenti: 4.5.0** (mağazada yayında; doktorlar kullanıyor — 5 Aralık'ta sunucu kayıtlarıyla teyit edildi). Bir önceki sürüm 4.4.2'ydi.
 - **Test ortamı** (comed-test.onenotes.ai): her sayfada turuncu "TEST ORTAMI" etiketi vardır.
   Yeni işler önce burada denenir, sonra canlıya alınır. Test ortamının verisi canlının bir
@@ -135,3 +136,22 @@ yazar. Başka bir belgeyle çelişirse **bu belge geçerlidir**.
   **Sonnet 5.5** (daha hızlı, yaklaşık yarı fiyat; saatin ilk sorusu ~0,4 $). Kritik müşteri
   sorularında Opus önerilir.
 - Admin sayfalarının sağ altındaki yuvarlak düğme (baloncuk) Asistan'ı küçük bir pencerede açar.
+
+## 5 Aralık 2026 değişiklikleri
+
+- **Yan panel (eklenti 4.6.0, test aşamasında):** "COMED'e aktar" düğmesinin adı artık **"Formu doldur"**
+  ("Yeniden aktar" → "Formu yeniden doldur"). Rapor, COMED muayene formunun düzeninde 11 başlıkla
+  gösterilir: Yakınması (Şikayeti, Başlangıç tarihi, Öyküsü), Fizik muayene bulguları, Tanılar,
+  Özgeçmiş, Soygeçmiş, Sistem sorgulama, Ağrı, Düşme riski, Tedavi, Kontrol, İstemler. Her alanın
+  yanında durum rozeti: Yazıldı / Kartta vardı / AI (kontrol edin) / Doktor girmeli / Yazılamadı.
+  Üst çubukta gölge fare hız düğmesi: kaplumbağa = normal, tıklayınca tavşan = hızlı.
+- **Admin paneli:** yeni hastanede lisans bitişi varsayılan 1 ay. Kullanım hakları ekranında koltuk ve
+  aylık görüşme hakkı ayrı bloklarda.
+- **Gizlilik:** doktor, eklenti ve mobil hiçbir yerde yapay zekâ servisinin adını görmez (analiz
+  yanıtındaki servis adı alanı kaldırıldı; hata mesajları süzülür). Hastane ağı OpenAI/Google'ı
+  engellese de sistem çalışır; yapay zekâ çağrılarını yalnız sunucu yapar.
+- **Mobil:** Android yedeklemesi kapalı; gönderilemeyip telefonda bekleyen ses kayıtları Google
+  yedeğine ya da yeni telefona gitmez (kayıt telefonda durur, "Tekrar dene" ile gönderilir).
+- **Bu Asistan:** son yayın kayıtlarını (CHANGELOG) kendiliğinden okur; bilgi bankası tarihi
+  Asistan › Ayarlar'daki "Kontrol noktası"nda görünür.
+

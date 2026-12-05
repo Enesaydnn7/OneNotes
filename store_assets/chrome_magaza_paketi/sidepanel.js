@@ -21,6 +21,17 @@ const TRANSFER_TEXT = {
   removed: ["Karttan silinmiş", ""],
 };
 
+const ICON = {
+  form: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 12l2 2 4-4"/></svg>',
+  redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+};
+
+const SPEED_UI = {
+  slow: {icon: "🐢", label: "Yavaş", next: "fast"},
+  normal: {icon: "🐢", label: "Normal", next: "fast"},
+  fast: {icon: "🐇", label: "Hızlı", next: "normal"},
+};
+
 const $ = (id) => document.getElementById(id);
 let saved = {};
 let page = {kind: "", tabId: null, visitId: "", host: "", url: "", comed: "", comedTabId: null, permission: null};
@@ -241,6 +252,36 @@ $("ms-login").addEventListener("click", () => {
   loginStatus("Açılan sekmede giriş yapın; bu panel kendiliğinden bağlanır.");
 });
 $("open-settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+async function renderSpeed() {
+  let saved = {};
+  try { saved = await chrome.storage.local.get(["ghostSpeed", "ghostCursor"]); } catch (_) { /* ilk açılış */ }
+  const speed = SPEED_UI[saved.ghostSpeed] ? saved.ghostSpeed : "normal";
+  const ui = SPEED_UI[speed];
+  const off = saved.ghostCursor === false;
+  const button = $("ghost-speed");
+  button.querySelector(".sp-speed-ico").textContent = ui.icon;
+  button.dataset.speed = speed;
+  button.classList.toggle("off", off);
+  const tip = off
+    ? "Gölge fare kapalı · Ayarlar'dan açılır"
+    : `Gölge fare hızı: ${ui.label} · tıklayınca ${SPEED_UI[ui.next].label}`;
+  $("ghost-speed-tip").textContent = tip;
+  button.setAttribute("aria-label", tip);
+}
+
+$("ghost-speed").addEventListener("click", async () => {
+  const current = $("ghost-speed").dataset.speed || "normal";
+  const next = (SPEED_UI[current] || SPEED_UI.normal).next;
+  await chrome.storage.local.set({ghostSpeed: next});
+  await renderSpeed();
+  toast(`Gölge fare hızı: ${SPEED_UI[next].label} ${SPEED_UI[next].icon}`);
+});
+
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area === "local" && (changes.ghostSpeed || changes.ghostCursor)) renderSpeed();
+});
+renderSpeed();
 $("connect").addEventListener("click", login);
 $("password").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
 $("user").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
@@ -543,7 +584,7 @@ function renderCard() {
 }
 
 function transferInfo(t) {
-  if (!t) return {label: "COMED'e aktarılmadı", tone: "", running: false};
+  if (!t) return {label: "Form doldurulmadı", tone: "", running: false};
   if (t.stale) return {label: "Aktarım takıldı", tone: "bad", running: false};
   if (["ready_for_review", "completed"].includes(t.status) && t.card_state && t.card_state.text === false) {
     return {label: "Kartta muayene metni yok", tone: "bad", running: false, missing: true};
@@ -557,7 +598,7 @@ function renderReview(t) {
   if (transferInfo(t).missing) {
     return `<p class="sp-error">Aktarılan muayene metni şu an COMED kartında görünmüyor (silinmiş ya da
       Kaydet'e basılmadan kapatılmış).${t.card_state.plan ? " İstemler kartta duruyor." : ""}
-      Gerekirse yeniden aktarın.</p>`;
+      Gerekirse formu yeniden doldurun.</p>`;
   }
   const review = (t.review || []).filter((r) => r.status !== "ai");
   const ai = (t.review || []).filter((r) => r.status === "ai");
@@ -579,11 +620,11 @@ function renderLatest(r) {
   const t = r.transfer;
   const info = transferInfo(t);
   const action = info.running
-    ? '<button class="sp-btn big" type="button" disabled><span class="sp-spin"></span>COMED\'e yazılıyor…</button>'
+    ? '<button class="sp-btn big" type="button" disabled><span class="sp-spin"></span>Form dolduruluyor…</button>'
     : t && !t.stale && !info.missing && !["failed", "removed"].includes(t.status)
-      ? `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>Yeniden aktar</button>`
+      ? `<button class="sp-btn small sp-redo" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>${ICON.redo}Formu yeniden doldur</button>`
       : `<button class="sp-btn big primary" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
-          ${t && t.status !== "removed" ? "Yeniden aktar" : "COMED'e aktar"}</button>`;
+          ${ICON.form}${t && t.status !== "removed" ? "Formu yeniden doldur" : "Formu doldur"}</button>`;
   const open = epikrizOpen.has(r.id);
   return `<div class="sp-latest" id="record-${r.id}">
     <div class="sp-record-head"><span class="sp-kicker">Son görüşme · ${esc(fmtTime(r.olusturma))}</span>
@@ -608,7 +649,7 @@ function renderRecord(r) {
     ${r.ozet ? `<p>${esc(r.ozet)}</p>` : ""}
     <div class="sp-record-actions">
       ${info.running ? "" : `<button class="sp-btn small" type="button" data-transfer="${r.id}" ${lock.allowed ? "" : "disabled"}>
-        ${t && t.status !== "removed" ? "Yeniden aktar" : "COMED'e aktar"}</button>`}
+        ${t && t.status !== "removed" ? "Formu yeniden doldur" : "Formu doldur"}</button>`}
       <button class="sp-btn small" type="button" data-epikriz="${r.id}">${epikrizOpen.has(r.id) ? "Raporu gizle" : "Rapor"}</button>
       <button class="sp-btn small" type="button" data-open-panel="${r.id}">Panelde aç</button></div>
     <div class="sp-epikriz${epikrizOpen.has(r.id) ? "" : " hidden"}">${epikrizOpen.has(r.id) ? epikrizHTML(r.id) : ""}</div>
@@ -624,7 +665,7 @@ function missing(value) {
 }
 
 const REPORT_PARTS = [["epikriz", "Epikriz"], ["iletisim", "İletişim"], ["hasta", "Hasta özeti"],
-  ["comed", "COMED"], ["metin", "Metin"]];
+  ["metin", "Metin"]];
 
 function repSection(id, key, title, body) {
   return `<section class="sp-rep-sec" id="rep-${id}-${key}"><h4>${title}</h4>${body}</section>`;
@@ -686,18 +727,114 @@ function hastaSection(id, k) {
     + repRows([["Kontrol", h.kontrol], ["Kapanış", h.kapanis]]));
 }
 
-const COMED_OK = ["yazıldı", "zaten vardı"];
 const COMED_BAD = ["yazılamadı", "doktor girmeli"];
 
-function comedSection(id, k) {
-  const rows = (k.comed_rows || []).filter((r) => r && (r.deger || r.kaynak === "eksik"));
-  const body = rows.length ? rows.map((r) => {
-    const tone = COMED_OK.includes(r.durum) ? "ok" : COMED_BAD.includes(r.durum) ? "bad" : "";
-    const source = r.kaynak && r.kaynak !== "görüşme" ? ` · ${esc(r.kaynak)}` : "";
-    return `<div class="sp-comed-row"><span>${esc(r.alan)}${r.zorunlu ? " · zorunlu" : ""}</span>
-      <p>${r.deger ? esc(r.deger) : "—"}</p><small class="${tone}">${esc(r.durum || "")}${source}</small></div>`;
-  }).join("") : '<div class="sp-empty small">COMED taslağı bulunmuyor.</div>';
-  return repSection(id, "comed", "COMED taslağı", body);
+const FORM_SECTIONS = [
+  {title: "Yakınması", fields: [["patient_complaint", "Şikayeti"], ["complaint_start_date", "Başlangıç tarihi"],
+    ["patient_story", "Öyküsü"]]},
+  {title: "Fizik muayene bulguları", vitals: [["vitals.weight", "Kilo"], ["vitals.height", "Boy"],
+    ["vitals.temperature_v2", "Ateş"], ["vitals.pulse", "Nabız"], ["vitals.pressure", "Tansiyon"], ["vitals.spo2", "SpO₂"]],
+  fields: [["exam_simple_textarea", "Muayene notu"]]},
+  {title: "Tanılar (ICD-10)", list: "diagnoses", empty: "Tanı yazılmadı"},
+  {title: "Özgeçmiş", groups: [["profile.diseases", "Kronik hastalık"], ["profile.operations", "Ameliyat"],
+    ["profile.pharmacy_products", "Kullandığı ilaç"], ["profile.allergies", "Alerji"], ["profile.addictions", "Alışkanlık"]],
+  empty: "Özellik yok"},
+  {title: "Soygeçmiş", list: "profile.family_history", empty: "Özellik yok"},
+  {title: "Sistem sorgulama", fields: [["review_of_system", "Sistem sorgusu"], ["psychological_status", "Psikolojik durum"]]},
+  {title: "Ağrı", fields: [["pain", "Ağrı"]]},
+  {title: "Düşme riski", fields: [["fall_risk", "Düşme riski"]]},
+  {title: "Tedavi", fields: [["treatment_plan_label", "Tedavi planı"], ["treatment_note_v2", "Tedavi notu"],
+    ["is_surgery_will_planned", "Ameliyat planı"]]},
+  {title: "Kontrol", fields: [["is_control_suggested", "Kontrol önerisi"], ["control_note", "Kontrol notu"]]},
+  {title: "İstemler", orders: ["Laboratuvar istemi", "Radyoloji istemi", "Hizmet istemi", "Tetkik istemi", "İlaç istemi"]},
+];
+
+function formBadge(r) {
+  if (!r) return "";
+  const durum = r.durum || "";
+  if (COMED_BAD.includes(durum)) {
+    return `<span class="sp-badge bad">${durum === "doktor girmeli" ? "Doktor girmeli" : "Yazılamadı"}</span>`;
+  }
+  if (["AI çıkarımı", "varsayılan"].includes(r.kaynak)) {
+    return '<span class="sp-badge ai" title="Görüşmede açıkça geçmedi; AI görüşmeden çıkardı. Kontrol edin.">AI</span>';
+  }
+  if (durum === "yazıldı") return '<span class="sp-badge ok">Yazıldı</span>';
+  if (durum === "zaten vardı") return '<span class="sp-badge ok">Kartta vardı</span>';
+  if (["aktarılmadı", "boş bırakıldı"].includes(durum)) return '<span class="sp-badge">Doldurulmadı</span>';
+  return "";
+}
+
+function formField(label, rows) {
+  const filled = rows.filter((r) => !missing(r.deger));
+  const value = filled.map((r) => esc(r.deger)).join("<br>");
+  return `<div class="sp-field">
+    <div class="sp-field-top"><span class="sp-field-label">${esc(label)}</span>${formBadge(filled[0] || rows[0])}</div>
+    <p class="sp-field-val${value ? "" : " empty"}">${value || "—"}</p></div>`;
+}
+
+function formItems(rows, empty) {
+  const filled = rows.filter((r) => !missing(r.deger));
+  return filled.length
+    ? `<ul class="sp-items">${filled.map((r) => `<li><span>${esc(r.deger)}</span>${formBadge(r)}</li>`).join("")}</ul>`
+    : `<p class="sp-field-val empty">${esc(empty)}</p>`;
+}
+
+function comedFormSection(id, k) {
+  const byKey = new Map();
+  for (const r of k.comed_rows || []) {
+    if (!r) continue;
+    if (!byKey.has(r.anahtar)) byKey.set(r.anahtar, []);
+    byKey.get(r.anahtar).push(r);
+  }
+  const rowsOf = (key) => byKey.get(key) || [];
+  const sections = FORM_SECTIONS.map((sec, index) => {
+    let body = "";
+    let count = 0;
+    if (sec.vitals) {
+      const tiles = sec.vitals.map(([key, label]) => {
+        const r = rowsOf(key).find((x) => !missing(x.deger));
+        if (r) count += 1;
+        return `<div class="sp-vital${r ? "" : " empty"}"><span>${esc(label)}</span><b>${r ? esc(r.deger) : "—"}</b></div>`;
+      }).join("");
+      body += `<div class="sp-vitals">${tiles}</div>`;
+    }
+    for (const [key, label] of sec.fields || []) {
+      if (rowsOf(key).some((r) => !missing(r.deger))) count += 1;
+      body += formField(label, rowsOf(key));
+    }
+    if (sec.list) {
+      const rows = rowsOf(sec.list);
+      count += rows.filter((r) => !missing(r.deger)).length;
+      body += formItems(rows, sec.empty);
+    }
+    if (sec.groups) {
+      const parts = sec.groups.map(([key, label]) => {
+        const rows = rowsOf(key).filter((r) => !missing(r.deger));
+        count += rows.length;
+        return rows.length ? `<div class="sp-field"><div class="sp-field-top"><span class="sp-field-label">${esc(label)}</span></div>
+          ${formItems(rows, "")}</div>` : "";
+      }).join("");
+      body += parts || `<p class="sp-field-val empty">${esc(sec.empty)}</p>`;
+    }
+    if (sec.orders) {
+      const orders = [...rowsOf("requested_services"), ...rowsOf("requested_drugs")].filter((r) => !missing(r.deger));
+      count += orders.length;
+      const groups = sec.orders.map((name) => {
+        const rows = orders.filter((r) => r.bolum === name);
+        return rows.length ? `<div class="sp-field"><div class="sp-field-top"><span class="sp-field-label">${esc(name)}</span>
+          <span class="sp-field-count">${rows.length}</span></div>${formItems(rows, "")}</div>` : "";
+      }).join("");
+      body += groups || '<p class="sp-field-val empty">İstem yok</p>';
+    }
+    return `<section class="sp-form-sec">
+      <header><span class="sp-form-no">${index + 1}</span><h4>${esc(sec.title)}</h4>
+        ${count ? `<span class="sp-form-count">${count}</span>` : '<span class="sp-form-count empty">boş</span>'}</header>
+      ${body}</section>`;
+  }).join("");
+  return `<section class="sp-rep-sec sp-form" id="rep-${id}-form">
+    <div class="sp-rep-title"><h4>COMED formu</h4>
+      <span class="sp-legend"><span class="sp-badge ok">Yazıldı</span> karta yazıldı · <span class="sp-badge ai">AI</span> kontrol edin</span></div>
+    ${sections}</section>`;
 }
 
 function metinSection(id, k) {
@@ -713,10 +850,12 @@ function epikrizHTML(id) {
   if (entry.error) return `<p class="sp-error">${esc(entry.error)}</p>`;
   const full = Boolean(entry.doktor);
   const k = full ? entry : {doktor: {epikriz: entry.epikriz || {}}};
-  const nav = full ? `<nav class="sp-rep-nav">${REPORT_PARTS.map(([key, label]) =>
+  const form = full && (k.comed_rows || []).length;
+  const parts = [[form ? "form" : "epikriz", form ? "COMED formu" : "Epikriz"], ...REPORT_PARTS.slice(1)];
+  const nav = full ? `<nav class="sp-rep-nav">${parts.map(([key, label]) =>
     `<button type="button" class="sp-chip" data-rep-jump="rep-${id}-${key}">${label}</button>`).join("")}</nav>` : "";
-  return nav + epikrizSection(id, k)
-    + (full ? iletisimSection(id, k) + hastaSection(id, k) + comedSection(id, k) + metinSection(id, k) : "");
+  return nav + (form ? comedFormSection(id, k) : epikrizSection(id, k))
+    + (full ? iletisimSection(id, k) + hastaSection(id, k) + metinSection(id, k) : "");
 }
 
 async function toggleEpikriz(id) {
@@ -1047,7 +1186,7 @@ async function recProcess() {
     if (!rec.transcription) rec.transcription = await recTranscribe();
     const result = await recAnalyze(rec.transcription);
     recSet("idle", {patient: null, blob: null, transcription: null, progress: ""});
-    toast("Görüşme analiz edildi. Kontrol edip COMED'e aktarabilirsiniz.");
+    toast("Görüşme analiz edildi. Kontrol edip formu doldurabilirsiniz.");
     await refresh();
     if (!epikrizOpen.has(Number(result.kayit_id))) await toggleEpikriz(Number(result.kayit_id));
     const card = $(`record-${result.kayit_id}`);
@@ -1069,7 +1208,7 @@ async function transfer(recordId, button) {
       const url = created.clinical_card_url || patient.clinical_card_url;
       if (url) await sendMessage({type: "onenotes-open-comed", url});
     }
-    toast("Aktarım başladı: COMED kartı dolduruluyor. Kontrol edip Kaydet'e siz basın.");
+    toast("Form dolduruluyor: COMED kartına yazılıyor. Kontrol edip Kaydet'e siz basın.");
     watchTransfer(created.id);
     await refresh();
   } catch (error) {

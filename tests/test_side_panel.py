@@ -188,9 +188,41 @@ class SidePanelScriptTests(unittest.TestCase):
         # 3 Aralık: yan panel yalnız epikrizi gösteriyordu; doktor panelindekilerin
         # hepsi alt alta (iletişim önerileri dahil). Yönetici raporu ve maliyet yok.
         self.assertIn("api(`/api/v1/mobile/records/${encodeURIComponent(id)}`)", self.js)
-        for part in ("AI epikriz", "Güçlü yönler", "İletişim önerileri", "Hasta özeti", "COMED taslağı", "Görüşme metni"):
+        for part in ("AI epikriz", "COMED formu", "Güçlü yönler", "İletişim önerileri", "Hasta özeti", "Görüşme metni"):
             with self.subTest(part=part):
                 self.assertIn(f'"{part}"', self.js)
         self.assertNotIn("yonetim", self.js)
         self.assertNotIn("cost_usd", self.js)
 
+
+
+class SidePanelDesign46Tests(unittest.TestCase):
+    """5 Aralık: rapor COMED formu düzeninde, "Formu doldur", gölge fare hız düğmesi."""
+
+    def setUp(self):
+        self.js = (ROOT / "comed_bridge_extension" / "sidepanel.js").read_text(encoding="utf-8")
+        self.html = (ROOT / "comed_bridge_extension" / "sidepanel.html").read_text(encoding="utf-8")
+
+    def test_report_follows_the_comed_form_sections(self):
+        for title in ("Yakınması", "Fizik muayene bulguları", "Tanılar (ICD-10)", "Özgeçmiş", "Soygeçmiş",
+                      "Sistem sorgulama", "Ağrı", "Düşme riski", "Tedavi", "Kontrol", "İstemler"):
+            with self.subTest(title=title):
+                self.assertIn(f'title: "{title}"', self.js)
+        for sub in ("Şikayeti", "Başlangıç tarihi", "Öyküsü", "Muayene notu"):
+            self.assertIn(f'"{sub}"', self.js)
+
+    def test_transfer_button_is_called_fill_the_form(self):
+        self.assertIn("Formu doldur", self.js)
+        self.assertIn("Formu yeniden doldur", self.js)
+        self.assertNotIn("COMED'e aktar\"", self.js)
+        self.assertNotIn("Yeniden aktar", self.js)
+
+    def test_ghost_speed_button_in_header(self):
+        self.assertIn('id="ghost-speed"', self.html)
+        self.assertIn("ghostSpeed", self.js)
+        self.assertIn("🐢", self.js)
+        self.assertIn("🐇", self.js)
+        # Sürüm numarası üst çubuktan alttaki satıra taşındı.
+        head = self.html.split("</header>")[0]
+        self.assertNotIn("ext-version", head)
+        self.assertIn('id="ext-version"', self.html)

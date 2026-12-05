@@ -715,6 +715,12 @@
       + "Model, yazma kutusunun altından değiştirilir (tarayıcı son seçimi hatırlar)."
       + (rows ? `<ul class="as-docs" style="margin-top:8px">${rows}</ul>` : "")
       + (price ? '<span class="as-set-note">Bilgi bankası her saat ilk soruda önbelleğe yazılır (o soru pahalıdır); aynı saat içindeki sorular çok daha ucuzdur. Model değiştirmek önbelleği yeniden yazdırır.</span>' : "");
+    const check = status.kontrol_noktasi || {};
+    const trDay = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("tr-TR", {day: "numeric", month: "long", year: "numeric"}) : "—");
+    $("m-check").innerHTML = `<b>Kontrol noktası</b> · bilgi bankası ${esc(trDay(check.bilgi_bankasi))}`
+      + ` · son yayın kaydı ${esc(trDay(check.son_kayit_tarihi))}`
+      + (check.son_kayit ? `<br><span class="as-set-note">Son ${esc(String(12))} yayın kaydı (CHANGELOG) her soruda kendiliğinden eklenir. En son: ${esc(check.son_kayit)}</span>` : "")
+      + (check.geride ? '<br><span class="as-set-msg bad">Bilgi bankası en son yayının gerisinde; güncellenmeli.</span>' : "");
     $("m-docs").innerHTML = status.belgeler.length
       ? status.belgeler.map((b) => `<li>${esc(b.baslik)}<span>${num(b.kelime)} kelime</span></li>`).join("")
       : '<li>Belge yok</li>';
